@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101714">
+  <link rel="icon" href="data:,">
+  <title>MycoMind — Your private app builder</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20261206-32">
+  <link rel="stylesheet" href="/static/tool-gateway.css?v=20261206-16">
+  <link rel="stylesheet" href="/static/adaptive-workspace.css?v=20261206-08">
+</head>
+<body>
+  <aside class="sidebar" id="mainSidebar">
+    <a class="brand" href="/" aria-label="MycoMind home">
+      <span class="brand-symbol">m</span><span class="brand-name">myco<span>mind</span></span>
+    </a>
+    <nav class="sidebar-pinned" aria-label="Pinned navigation">
+      <button class="sidebar-nav-item" type="button" data-sidebar-nav="new-project"><span class="nav-label">New project</span></button>
+      <button class="sidebar-nav-item" type="button" data-sidebar-nav="projects"><span class="nav-label">Projects</span></button>
+      <button class="sidebar-nav-item" type="button" data-sidebar-nav="library"><span class="nav-label">Library</span></button>
+      <button class="sidebar-nav-item" type="button" data-sidebar-nav="plugins"><span class="nav-label">Plugins</span></button>
+    </nav>
+    <div class="sidebar-divider"></div>
+    <section class="sidebar-section sidebar-projects-section">
+      <div class="sidebar-section-heading">Projects</div>
+      <div class="project-list" id="projectList" aria-label="Your applications"></div>
+    </section>
+    <section class="sidebar-section sidebar-recent-section">
+      <div class="sidebar-section-heading">Recent conversations</div>
+      <div class="recent-conversation-list" id="recentConversationList" aria-label="Recent conversations"></div>
+    </section>
+    <div class="sidebar-bottom">
+      <div class="sidebar-foot">PRIVATE · LOCAL WORKSPACE</div>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-project"><div class="crumb">MYCOMIND <span>/</span></div><h1 id="projectTitle">Choose an application</h1></div>
+      <div class="topbar-actions">
+        <span class="connection-pill" id="connection"><i></i> Checking ChatGPT…</span>
+        <span class="stack-pill">TANSTACK + YOUR LIBRARY</span>
+        <button class="adaptive-launch-button" id="adaptiveWorkspaceToggle" type="button">✧ Adaptive workspace</button>
+        <button class="icon-button" id="newChat" title="Start a fresh agent conversation" aria-label="Start a fresh agent conversation">↻</button>
+        <button class="preview-button" id="openPreview">Open preview <span>↗</span></button>
+      </div>
+    </header>
+    <section class="workspace" id="workspace">
+      <section class="chat-column">
+        <div class="conversation" id="conversation" aria-live="polite">
+          <div class="welcome" id="welcome"><img class="welcome-logo" src="/static/mycomind-logo.webp" alt="MycoMind"><p>Describe the app or change you want. MycoMind will inspect your reusable components, build the project in its own folder, run the checks, and give you a live preview.</p><div class="suggestions">
+            <button data-project="appeal-mail" data-prompt="Build a polished, responsive landing page for Appeal Mail. Use the existing UI components and legal evidence UI from my library. Frontend only."><span>✳</span><b>Build Appeal Mail</b><small>Landing page using your library</small></button>
+            <button data-prompt="Improve the visual quality and usability of the current application's interface. Inspect the existing components first, make focused improvements, and run the tests."><span>◇</span><b>Refine this app</b><small>Polish layout, interactions, and details</small></button>
+            <button data-action="new-project"><span>▧</span><b>Start a new app</b><small>Create a separate TanStack project</small></button>
+          </div></div>
+        </div>
+      </section>
+      <button class="open-panels-rail" id="openPanels" type="button" aria-label="Open project panels" title="Open project panels">☷</button>
+      <aside class="inspector" id="inspector">
+        <div class="inspector-head"><div class="inspector-tabs" role="tablist" aria-label="Project tools">
+          <button class="tab" data-pane="preview" role="tab" aria-selected="false" hidden>Preview</button><button class="tab" id="computerTab" data-pane="computer" role="tab" aria-selected="false">Computer</button><button class="tab" data-pane="agents" role="tab" aria-selected="false">Agents</button><button class="tab" data-pane="jobs" role="tab" aria-selected="false">Jobs</button><button class="tab" data-pane="approvals" role="tab" aria-selected="false">Approvals</button><button class="tab" data-pane="tools" role="tab" aria-selected="false">Tools</button><button class="tab" data-pane="files" role="tab" aria-selected="false">Files</button><button class="tab" data-pane="library" role="tab" aria-selected="false">Library</button><button class="tab" data-pane="activity" role="tab" aria-selected="false">Activity</button>
+        </div><button class="close-inspector" id="closeInspector" aria-label="Close panel">×</button></div>
+        <div class="inspector-body" id="inspectorBody"></div>
+      </aside>
+    </section>
+    <section class="adaptive-workspace" id="adaptiveWorkspace" aria-label="Adaptive task workspace" hidden>
+      <header class="adaptive-toolbar">
+        <div class="adaptive-toolbar-left"><span class="adaptive-kicker">MYCOMIND / ADAPTIVE WORKSPACE</span><h2 id="adaptiveTitle">Writing studio</h2></div>
+        <div class="adaptive-toolbar-actions">
+          <label class="workspace-picker-label" for="workspaceMode">MODE</label>
+          <select id="workspaceMode" aria-label="Choose task workspace">
+            <option value="writing">Book & writing</option><option value="image">Image creation</option><option value="video">Video editing</option><option value="development">App development</option>
+          </select>
+          <input id="workspaceTask" class="adaptive-task-input" type="text" maxlength="500" placeholder="Describe your task to adapt the workspace…" aria-label="Describe your task">
+          <button class="adaptive-button adaptive-detect-button" id="adaptWorkspace" type="button">✧ Adapt</button>
+          <button class="adaptive-icon-button" id="toggleContext" type="button" aria-label="Toggle task context" title="Toggle task context">☷</button>
+          <select id="savedWorkspaceLayouts" class="adaptive-saved-layouts" aria-label="Load a saved workspace layout"><option value="">Saved layouts…</option></select>
+          <button class="adaptive-quiet-button" id="saveWorkspaceLayout" type="button">Save layout</button>
+          <button class="adaptive-quiet-button" id="resetWorkspaceLayout" type="button">Reset</button>
+          <button class="adaptive-quiet-button" id="adaptiveBack" type="button">← App builder</button>
+          <span class="adaptive-notice" id="adaptiveNotice" role="status" aria-live="polite">Choose a mode or describe your task to adapt this workspace.</span>
+        </div>
+      </header>
+      <div class="adaptive-body" id="adaptiveBody">
+        <aside class="adaptive-rail" id="adaptiveRail"><button class="adaptive-rail-toggle" id="adaptiveRailToggle" type="button" aria-label="Collapse navigation" title="Collapse navigation">⇤</button><div class="adaptive-rail-items" id="adaptiveRailItems"></div><div class="adaptive-rail-bottom"><span class="adaptive-status-dot"></span><span>LOCAL WORKSPACE</span></div></aside>
+        <main class="adaptive-canvas" id="adaptiveCanvas"></main><aside class="adaptive-context" id="adaptiveContext"></aside>
+      </div>
+    </section>
+    <div class="composer-wrap" id="globalComposer"><form class="composer" id="composer"><textarea id="prompt" rows="1" placeholder="Message MycoMind…" aria-label="Message MycoMind"></textarea><div class="composer-bottom"><div class="composer-context"><span class="context-dot"></span><span id="activeProject">Select an app</span></div><mycomind-voice-control id="voiceControl"></mycomind-voice-control><button type="submit" id="sendButton" aria-label="Send message" title="Send message"><b>↑</b></button></div></form></div>
+  </main>
+  <dialog id="githubDialog" class="project-dialog"><form id="githubImportForm"><h2>Import a GitHub repository</h2><p>MycoMind will clone a separate local copy. Your original GitHub repository will not be changed.</p><input id="githubRepoUrl" type="url" required placeholder="https://github.com/owner/repository" autocomplete="url"><input id="githubBranch" type="text" maxlength="200" placeholder="Branch (optional)" autocomplete="off"><input id="githubProjectName" type="text" maxlength="80" placeholder="Project name (optional)" autocomplete="off"><div class="dialog-actions"><button type="button" id="cancelGithub">Cancel</button><button type="submit">Import repository</button></div></form></dialog>
+  <dialog id="projectDialog" class="project-dialog"><form id="projectNameForm"><h2>Create a new app</h2><p>Give your application a name. MycoMind will create it in your separate projects workspace.</p><input id="projectNameInput" type="text" maxlength="80" required placeholder="e.g. My New App" autocomplete="off"><div class="dialog-actions"><button type="button" id="cancelProject">Cancel</button><button type="submit">Create app</button></div></form></dialog>
+  <script src="/static/alkove-wake.js?v=20261206-01"></script>
+  <script type="module" src="/static/app.js?v=20261206-32"></script>
+  <script type="module" src="/static/adaptive-workspace.js?v=20261206-04"></script>
+</body>
+</html>

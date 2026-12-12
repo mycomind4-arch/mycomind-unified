@@ -1,0 +1,32 @@
+import { callPluginTool } from './plugin-manager';
+import { expireToolApproval, failApprovedToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
+
+export function getApprovals(status = 'pending') {
+  if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','expired'].includes(status)) throw new Error('Invalid approval status.');
+  const rows = listToolApprovals(status);
+  for (const row of rows) if (row.status === 'pending' && row.expires_at <= new Date().toISOString()) expireToolApproval(row.id);
+  return listToolApprovals(status);
+}
+export function rejectApproval(id: string) {
+  const row = getToolApproval(id);
+  if (!row) throw new Error('Approval request not found.');
+  if (row.status !== 'pending') throw new Error('This approval is no longer pending.');
+  if (!transitionToolApproval(id, 'pending', 'rejected', true)) throw new Error('This approval expired or was already decided.');
+  return getToolApproval(id);
+}
+export async function approveAndExecute(id: string) {
+  const row = getToolApproval(id);
+  if (!row) throw new Error('Approval request not found.');
+  if (row.status !== 'pending') throw new Error('This approval is no longer pending.');
+  if (row.expires_at <= new Date().toISOString()) { expireToolApproval(id); throw new Error('This approval request expired. Ask the agent to submit it again.'); }
+  if (!transitionToolApproval(id, 'pending', 'approved', true)) throw new Error('This approval expired or was already decided.');
+  try {
+    const result = await callPluginTool('original-tools', 'mycomind_execute_approved_tool', { approvalId: id }) as { isError?: boolean; content?: { type: string; text?: string }[] };
+    if (result?.isError) throw new Error(result.content?.map(item => item.text || '').join('\n') || 'Approved tool execution failed.');
+    return { approval: getToolApproval(id), result };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Approved tool execution failed.';
+    failApprovedToolApproval(id, message);
+    throw new Error(message);
+  }
+}

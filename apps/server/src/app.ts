@@ -1,0 +1,413 @@
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import { desc, eq } from 'drizzle-orm';
+import { cp, mkdir, access, readdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
+import { resolve, sep, basename, extname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { homedir } from 'node:os';
+import { simpleGit } from 'simple-git';
+import { rollbackRun } from './checkpoint-manager';
+import { db, schema } from './db';
+import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
+import { sqlite } from './db';
+import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
+import { finishGoogleDriveOAuth, startGoogleDriveOAuth } from './google-drive-auth';
+import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
+
+export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
+export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
+export function slugify(name: string): string { return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64); }
+const exists = async (path: string) => access(path).then(() => true).catch(() => false);
+const ignoredImportParts = new Set(['node_modules', '.next', '.nuxt', '.output', '.turbo', '.cache', 'dist', 'build', 'coverage', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', '.gradle', 'Pods', '.DS_Store']);
+const hiddenFileParts = new Set(['.git', 'node_modules', '.next', '.nuxt', '.output', '.turbo', '.cache', 'dist', 'build', 'coverage']);
+const safeProjectFile = (root: string, relative: string) => {
+  const normalized = relative.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!normalized || normalized.split('/').some(part => !part || part === '.' || part === '..' || hiddenFileParts.has(part) || /^\.env($|\.)/i.test(part) || /^(credentials|secret)/i.test(part))) throw new Error('That file path is not editable.');
+  const target = resolve(root, normalized);
+  if (!target.startsWith(resolve(root) + sep)) throw new Error('File path is outside this project.');
+  return { normalized, target };
+};
+async function listProjectFiles(root: string, directory = '', depth = 0, output: { path: string; type: 'file' | 'directory'; size?: number }[] = []) {
+  if (depth > 6 || output.length >= 1800) return output;
+  const absolute = resolve(root, directory);
+  const entries = await readdir(absolute, { withFileTypes: true });
+  for (const entry of entries.sort((a,b) => a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1)) {
+    if (/^\.env($|\.)/i.test(entry.name) || /^(credentials|secret)/i.test(entry.name)) continue;
+    if (hiddenFileParts.has(entry.name) || ignoredImportParts.has(entry.name) || entry.isSymbolicLink()) continue;
+    const relative = directory ? directory + '/' + entry.name : entry.name;
+    const full = resolve(root, relative);
+    if (entry.isDirectory()) {
+      output.push({ path: relative, type: 'directory' });
+      await listProjectFiles(root, relative, depth + 1, output);
+    } else if (entry.isFile()) {
+      const info = await lstat(full);
+      output.push({ path: relative, type: 'file', size: info.size });
+    }
+    if (output.length >= 1800) break;
+  }
+  return output;
+}
+export const app = new Hono();
+const execFileAsync = promisify(execFile);
+const soundscapeOutputRoot = resolve(homedir(), '.mycomind-xx1', 'soundscapes');
+
+const defaultAppSettings = {
+  appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
+  workspace: { confirmDestructiveActions: true, autoRefreshFiles: true },
+  agent: { defaultMode: 'codex', streamActivity: true },
+  preview: { autoStartOnProjectOpen: false, openInNewTab: true }
+};
+function readAppSettings() {
+  const row = sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('app') as { value_json: string } | undefined;
+  if (!row) return defaultAppSettings;
+  try {
+    const saved = JSON.parse(row.value_json);
+    return {
+      appearance: { ...defaultAppSettings.appearance, ...(saved.appearance || {}) },
+      workspace: { ...defaultAppSettings.workspace, ...(saved.workspace || {}) },
+      agent: { ...defaultAppSettings.agent, ...(saved.agent || {}) },
+      preview: { ...defaultAppSettings.preview, ...(saved.preview || {}) }
+    };
+  } catch { return defaultAppSettings; }
+}
+app.get('/api/settings', (c) => c.json({ settings: readAppSettings(), workspacePath: projectsRoot }));
+app.put('/api/settings', async (c) => {
+  const body = await c.req.json<{ settings?: Record<string, any> }>().catch((): { settings?: Record<string, any> } => ({}));
+  const input = body.settings || {};
+  const current = readAppSettings();
+  const valid = {
+    appearance: {
+      density: ['comfortable', 'compact'].includes(input.appearance?.density) ? input.appearance.density : current.appearance.density,
+      sidebarBehavior: ['auto', 'expanded', 'collapsed'].includes(input.appearance?.sidebarBehavior) ? input.appearance.sidebarBehavior : current.appearance.sidebarBehavior
+    },
+    workspace: {
+      confirmDestructiveActions: typeof input.workspace?.confirmDestructiveActions === 'boolean' ? input.workspace.confirmDestructiveActions : current.workspace.confirmDestructiveActions,
+      autoRefreshFiles: typeof input.workspace?.autoRefreshFiles === 'boolean' ? input.workspace.autoRefreshFiles : current.workspace.autoRefreshFiles
+    },
+    agent: {
+      defaultMode: ['codex', 'fake'].includes(input.agent?.defaultMode) ? input.agent.defaultMode : current.agent.defaultMode,
+      streamActivity: typeof input.agent?.streamActivity === 'boolean' ? input.agent.streamActivity : current.agent.streamActivity
+    },
+    preview: {
+      autoStartOnProjectOpen: typeof input.preview?.autoStartOnProjectOpen === 'boolean' ? input.preview.autoStartOnProjectOpen : current.preview.autoStartOnProjectOpen,
+      openInNewTab: typeof input.preview?.openInNewTab === 'boolean' ? input.preview.openInNewTab : current.preview.openInNewTab
+    }
+  };
+  sqlite.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run('app', JSON.stringify(valid));
+  return c.json({ ok: true, settings: valid });
+});
+app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
+
+// Local-only render smoke test. It deliberately uses synthetic test video/audio,
+// never consumes provider credits, and is clearly labelled as non-production media.
+app.post('/api/soundscape/test-render', async (c) => {
+  const fileName = `soundscape-test-${Date.now()}.mp4`;
+  const output = resolve(soundscapeOutputRoot, fileName);
+  try {
+    await mkdir(soundscapeOutputRoot, { recursive: true });
+    await execFileAsync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24:duration=12',
+      '-f', 'lavfi', '-i', 'anoisesrc=color=pink:sample_rate=48000:duration=12',
+      '-vf', 'hue=h=70:s=0.65,eq=contrast=1.1:brightness=-0.05',
+      '-af', 'lowpass=f=3800,highpass=f=110,volume=0.045',
+      '-t', '12', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', output
+    ], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024 });
+    return c.json({ ok: true, fileName, durationSeconds: 12, kind: 'synthetic-pipeline-test', paidGeneration: false, message: 'Synthetic test pattern and filtered pink noise. This is not rainforest footage or recorded rain.' }, 201);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Local FFmpeg test render failed.' }, 500);
+  }
+});
+app.get('/api/soundscape/test-render/:file', async (c) => {
+  const fileName = c.req.param('file');
+  if (!/^soundscape-test-\d+\.mp4$/.test(fileName)) return c.json({ error: 'Invalid test render name.' }, 400);
+  try {
+    const filePath = resolve(soundscapeOutputRoot, fileName);
+    const bytes = await readFile(filePath);
+    return c.body(bytes, 200, { 'Content-Type': 'video/mp4', 'Content-Length': String(bytes.byteLength), 'Cache-Control': 'no-store', 'Content-Disposition': `inline; filename=\"${fileName}\"` });
+  } catch { return c.json({ error: 'Test render was not found.' }, 404); }
+});
+
+app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
+app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
+app.post('/api/approvals/:id/approve', async (c) => { try { return c.json(await approveAndExecute(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not execute approved tool.' }, 400); } });
+app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
+app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
+app.post('/api/plugins/google-drive/connect', async (c) => { try { const body = await c.req.json<{ clientId?: string; clientSecret?: string }>(); const auth = startGoogleDriveOAuth(body.clientId || '', body.clientSecret || ''); return c.json(auth); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Google Drive sign-in.' }, 400); } });
+app.get('/', async (c) => { const code = c.req.query('code'); const state = c.req.query('state'); const providerError = c.req.query('error'); if (!code && !providerError) return c.text('MycoMind XX1 local API'); if (providerError) return c.html('<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive sign-in was not completed</h2><p>Return to MycoMind and try connecting again.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>', 400); try { await finishGoogleDriveOAuth(code || '', state || ''); registerGoogleDrivePlugin(); const connected = await connectPlugin('google-drive'); return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connected</h2><p>MycoMind discovered ${connected.tools.length} Drive tools. You can return to MycoMind.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a><script>setTimeout(()=>location.href='http://127.0.0.1:5174',1800)</script></body></html>`); } catch (error) { const message = error instanceof Error ? error.message.replace(/[<>]/g, '') : 'Google Drive connection failed.'; return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connection failed</h2><p>${message}</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>`, 400); } });
+app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.req.json()); return c.json({ plugin }, 201); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save plugin.' }, 400); } });
+app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
+app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
+app.get('/api/plugins/:id/tools', async (c) => { try { return c.json({ tools: await getPluginTools(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); } });
+app.post('/api/plugins/:id/tools/:tool/call', async (c) => { try { const body = await c.req.json<{ arguments?: Record<string, unknown> }>().catch(() => ({ arguments: {} })); return c.json({ result: await callPluginTool(c.req.param('id'), c.req.param('tool'), body.arguments || {}) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); } });
+app.delete('/api/plugins/:id', async (c) => { if (c.req.param('id') === 'google-drive') await removeBuiltInGoogleDrive(); else await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
+app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
+
+app.post('/api/projects/:id/runs', async (c) => {
+  const projectId = c.req.param('id');
+  const body: { prompt?: string; mode?: string } = await c.req.json<{ prompt?: string; mode?: string }>().catch(() => ({}));
+  const prompt = String(body.prompt || '').trim().slice(0, 6000);
+  const mode = (body.mode || 'codex') as RunMode;
+  if (!prompt) return c.json({ error: 'Enter a build request.' }, 400);
+  if (mode !== 'codex' && mode !== 'fake') return c.json({ error: 'Unknown agent mode.' }, 400);
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const projectPath = resolve(project.path);
+  if (!projectPath.startsWith(projectsRoot + sep) || !await exists(projectPath)) return c.json({ error: 'Project path is outside the local workspace.' }, 400);
+  const runId = startRun({ id: project.id, path: projectPath, agent_thread_id: project.agentThreadId }, prompt, mode);
+  return c.json({ run: getRun(runId) }, 202);
+});
+
+app.get('/api/runs/:id', (c) => {
+  const run = getRun(c.req.param('id'));
+  return run ? c.json({ run }) : c.json({ error: 'Run not found.' }, 404);
+});
+
+app.post('/api/runs/:id/cancel', (c) => {
+  const id = c.req.param('id');
+  const run = getRun(id);
+  if (!run) return c.json({ error: 'Run not found.' }, 404);
+  if (!cancelRun(id)) return c.json({ error: 'Run is no longer active.' }, 409);
+  return c.json({ ok: true, status: 'cancelling' }, 202);
+});
+
+app.get('/api/runs/:id/events', (c) => {
+  const id = c.req.param('id');
+  if (!getRun(id)) return c.json({ error: 'Run not found.' }, 404);
+  return streamSSE(c, async (stream) => {
+    let aborted = false;
+    let lastSeq = 0;
+    stream.onAbort(() => { aborted = true; });
+    while (!aborted) {
+      const events = getRunEvents(id, lastSeq);
+      for (const event of events) {
+        await stream.writeSSE({ id: String(event.seq), event: event.kind, data: event.payload_json });
+        lastSeq = event.seq;
+      }
+      const run = getRun(id);
+      if (!run || ['unverified', 'verified', 'failed', 'cancelled'].includes(run.status)) break;
+      await stream.sleep(250);
+    }
+  });
+});
+
+app.post('/api/projects', async (c) => {
+  const body: { name?: string } = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const name = String(body.name || '').trim().slice(0, 80);
+  const slug = slugify(name);
+  if (!name || !slug) return c.json({ error: 'Enter a project name.' }, 400);
+  await mkdir(projectsRoot, { recursive: true });
+  const target = resolve(projectsRoot, slug);
+  if (!target.startsWith(projectsRoot + sep) || await exists(target)) return c.json({ error: 'A project with that name already exists.' }, 409);
+  if (!await exists(templateRoot)) return c.json({ error: 'The local project template is missing.' }, 500);
+  try {
+    await cp(templateRoot, target, { recursive: true });
+    const git = simpleGit(target);
+    await git.init();
+    await git.addConfig('user.name', 'MycoMind');
+    await git.addConfig('user.email', 'mycomind@localhost');
+    await git.add('.');
+    await git.commit('mycomind: initial project');
+    const now = new Date().toISOString();
+    const project = { id: randomUUID(), slug, name, path: target, template: 'react-vite-tailwind', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    await db.insert(schema.projects).values(project);
+    return c.json({ project }, 201);
+  } catch (error) {
+    await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
+    return c.json({ error: error instanceof Error ? error.message : 'Project creation failed.' }, 500);
+  }
+});
+
+app.post('/api/projects/import', async (c) => {
+  const body: { path?: string; name?: string } = await c.req.json<{ path?: string; name?: string }>().catch(() => ({}));
+  const sourceInput = String(body.path || '').trim();
+  if (!sourceInput) return c.json({ error: 'Enter the full folder path of the project on this Mac.' }, 400);
+  let source: string;
+  try { source = await realpath(resolve(sourceInput.replace(/^~(?=\/|$)/, process.env.HOME || ''))); }
+  catch { return c.json({ error: 'That folder could not be found or accessed.' }, 400); }
+  const sourceInfo = await lstat(source);
+  if (!sourceInfo.isDirectory()) return c.json({ error: 'Choose a project folder, not an individual file.' }, 400);
+  if (source === projectsRoot || source.startsWith(projectsRoot + sep)) return c.json({ error: 'This folder is already inside the MycoMind workspace. Select it from Projects instead.' }, 409);
+  const name = String(body.name || basename(source)).trim().slice(0, 80) || basename(source);
+  const slug = slugify(name);
+  if (!slug) return c.json({ error: 'The project name must contain letters or numbers.' }, 400);
+  await mkdir(projectsRoot, { recursive: true });
+  const target = resolve(projectsRoot, slug);
+  if (!target.startsWith(projectsRoot + sep) || await exists(target)) return c.json({ error: 'A project with that name already exists in MycoMind.' }, 409);
+  try {
+    await cp(source, target, { recursive: true, dereference: false, filter: (entry) => {
+      const relative = entry.slice(source.length).split(sep).filter(Boolean);
+      return !relative.some(part => ignoredImportParts.has(part) || part === '.DS_Store');
+    }});
+    const git = simpleGit(target);
+    if (!await git.checkIsRepo()) {
+      await git.init();
+      await git.addConfig('user.name', 'MycoMind');
+      await git.addConfig('user.email', 'mycomind@localhost');
+      await git.add('.');
+      await git.commit('mycomind: imported project snapshot');
+    } else {
+      if (!(await git.getConfig('user.name')).value) await git.addConfig('user.name', 'MycoMind');
+      if (!(await git.getConfig('user.email')).value) await git.addConfig('user.email', 'mycomind@localhost');
+    }
+    const now = new Date().toISOString();
+    const project = { id: randomUUID(), slug, name, path: target, template: 'imported', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    await db.insert(schema.projects).values(project);
+    return c.json({ project, imported: true, gitHistoryPreserved: await git.checkIsRepo() }, 201);
+  } catch (error) {
+    await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
+    return c.json({ error: error instanceof Error ? error.message : 'Project import failed.' }, 500);
+  }
+});
+
+app.get('/api/projects/:id/files', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try { return c.json({ files: await listProjectFiles(project.path) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list project files.' }, 400); }
+});
+app.get('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const { target } = safeProjectFile(project.path, c.req.query('path') || '');
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 1024 * 1024) return c.json({ error: 'Choose a text file smaller than 1 MB.' }, 400);
+    const actual = await realpath(target);
+    if (!actual.startsWith(await realpath(project.path) + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    const content = await readFile(target, 'utf8');
+    if (content.includes('\0')) return c.json({ error: 'Binary files cannot be opened in the text editor.' }, 415);
+    return c.json({ path: c.req.query('path'), content });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not open this file.' }, 400); }
+});
+app.post('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const body: { path?: string } = await c.req.json<{ path?: string }>().catch(() => ({}));
+  try {
+    const { target } = safeProjectFile(project.path, String(body.path || ''));
+    const parent = await realpath(resolve(target, '..'));
+    const projectRoot = await realpath(project.path);
+    if (parent !== projectRoot && !parent.startsWith(projectRoot + sep)) return c.json({ error: 'New file must be inside this project.' }, 400);
+    if (await exists(target)) return c.json({ error: 'A file already exists at that path.' }, 409);
+    await writeFile(target, '', { flag: 'wx' });
+    return c.json({ ok: true, created: body.path }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create file.' }, 400); }
+});
+app.delete('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const { target } = safeProjectFile(project.path, c.req.query('path') || '');
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink()) return c.json({ error: 'Only regular files can be deleted.' }, 400);
+    const actual = await realpath(target);
+    if (!actual.startsWith(await realpath(project.path) + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    await import('node:fs/promises').then(({ rm }) => rm(target));
+    return c.json({ ok: true, deleted: c.req.query('path') });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not delete file.' }, 400); }
+});
+
+app.put('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const body: { path?: string; content?: string } = await c.req.json<{ path?: string; content?: string }>().catch(() => ({}));
+  if (typeof body.content !== 'string' || body.content.length > 1024 * 1024) return c.json({ error: 'File content must be text smaller than 1 MB.' }, 400);
+  try {
+    const { target } = safeProjectFile(project.path, String(body.path || ''));
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink()) return c.json({ error: 'Only existing regular files can be edited.' }, 400);
+    const actualParent = await realpath(resolve(target, '..'));
+    const projectRoot = await realpath(project.path);
+    if (actualParent !== projectRoot && !actualParent.startsWith(projectRoot + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    await writeFile(target, body.content, 'utf8');
+    return c.json({ ok: true, saved: body.path });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save this file.' }, 400); }
+});
+
+import { getPreview, listPreviews, startPreview, stopPreview } from './preview-manager';
+
+
+app.get('/api/projects/:id/checkpoints', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const latest = sqlite.prepare("SELECT * FROM runs WHERE project_id = ? AND mode = 'codex' AND pre_ref IS NOT NULL ORDER BY started_at DESC LIMIT 1").get(project.id) as { id: string; pre_ref: string; post_ref: string | null; status: string } | undefined;
+  if (!latest?.post_ref) return c.json({ checkpoint: null });
+  const git = simpleGit(project.path);
+  const raw = await git.raw(['diff', '--name-status', latest.pre_ref, latest.post_ref]);
+  const changes = raw.split('\n').filter(Boolean).map(line => { const [status, ...parts] = line.split('\t'); return { status, path: parts.join(' → ') }; });
+  const current = (await git.revparse(['HEAD'])).trim();
+  const clean = (await git.status()).isClean();
+  return c.json({ checkpoint: { runId: latest.id, preRef: latest.pre_ref, postRef: latest.post_ref, status: latest.status, changes, rollbackAvailable: latest.pre_ref !== latest.post_ref && current === latest.post_ref && clean, currentMatches: current === latest.post_ref, clean } });
+});
+
+app.post('/api/projects/:id/checkpoints/:runId/rollback', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const run = sqlite.prepare("SELECT pre_ref, post_ref FROM runs WHERE id = ? AND project_id = ? AND mode = 'codex'").get(c.req.param('runId'), project.id) as { pre_ref: string | null; post_ref: string | null } | undefined;
+  if (!run?.pre_ref || !run.post_ref) return c.json({ error: 'No complete Git checkpoint exists for this run.' }, 404);
+  try {
+    await rollbackRun(project.path, run.pre_ref, run.post_ref);
+    return c.json({ ok: true, message: 'Project restored to its pre-run Git checkpoint.' });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Rollback was not completed.' }, 409);
+  }
+});
+
+app.get('/api/previews', (c) => c.json({ previews: listPreviews() }));
+app.get('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ preview: getPreview(project.id) });
+});
+app.post('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const preview = await startPreview({ id: project.id, path: project.path }, projectsRoot);
+    return c.json({ preview }, 202);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Preview could not start.' }, 400);
+  }
+});
+app.delete('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ preview: stopPreview(project.id) });
+});
+app.get('/api/projects/:id/preview/events', async (c) => {
+  const id = c.req.param('id');
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return streamSSE(c, async (stream) => {
+    let aborted = false;
+    let lastSignature = '';
+    stream.onAbort(() => { aborted = true; });
+    while (!aborted) {
+      const preview = getPreview(id);
+      const signature = JSON.stringify({ status: preview.status, port: preview.port, url: preview.url, error: preview.error, logs: preview.logs });
+      if (signature !== lastSignature) {
+        await stream.writeSSE({ event: 'preview.update', data: JSON.stringify(preview) });
+        lastSignature = signature;
+      }
+      if (['failed', 'stopped'].includes(preview.status)) break;
+      await stream.sleep(300);
+    }
+  });
+});
+
+import { getLatestVerification, verifyProject } from './verification-manager';
+app.get('/api/projects/:id/verification', (c) => c.json({ verification: getLatestVerification(c.req.param('id')) }));
+app.post('/api/projects/:id/verification', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot);
+    return c.json({ verification }, verification.status === 'verified' ? 200 : 422);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
+  }
+});

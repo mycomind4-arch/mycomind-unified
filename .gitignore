@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.vite/
+*.log
+.logs/
+.env
+.env.*
+!.env.example
+.mycomind/
+workspace/projects/*
+!workspace/projects/.gitkeep
+playwright-report/
+test-results/
+.DS_Store
+__pycache__/
+*.py[cod]
+
+# The stable local component packages are shipped with their compiled output.
+!packages/mycomind-ui-components/dist/
+!packages/mycomind-ui-components/dist/**
+!packages/legal-evidence-components/dist/
+!packages/legal-evidence-components/dist/**
+
+# Newsletter component package build output
+!packages/newsletter-components/dist/
+!packages/newsletter-components/dist/**

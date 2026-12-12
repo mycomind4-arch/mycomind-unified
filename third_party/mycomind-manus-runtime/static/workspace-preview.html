@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SUPERAGENT // Spatial Operations</title>
+<link rel="stylesheet" href="/static/workspace-preview.css">
+</head>
+<body>
+<canvas id="field" aria-hidden="true"></canvas>
+<div class="scanline"></div>
+<header class="topbar">
+  <div class="identity"><span class="sigil">✳</span><span>SUPERAGENT</span><i class="live-dot"></i><small>LOCAL INSTANCE</small></div>
+  <div class="top-center"><span class="eyebrow">SPATIAL OPERATIONS ENVIRONMENT</span><span class="divider"></span><span class="mono">SESSION / MAIN</span></div>
+  <div class="top-right"><span class="health"><i></i> SYSTEM NOMINAL</span><span class="clock" id="clock">--:--:--</span><button class="icon-btn" id="layoutReset" title="Reset window layout">↺</button></div>
+</header>
+<aside class="rail">
+ <div class="rail-group"><button class="rail-btn active" title="Workspace">⌘<small>CORE</small></button><button class="rail-btn" data-open="agents" title="Agents">◈<small>AGENTS</small></button><button class="rail-btn" data-open="api" title="API control">⌁<small>API</small></button><button class="rail-btn" data-open="build" title="Build monitor">▦<small>BUILD</small></button><button class="rail-btn" data-open="activity" title="Activity">≋<small>LOG</small></button></div>
+ <div class="rail-bottom"><span class="rail-label">ENV</span><span class="env-dot"></span><span class="rail-label">LOCAL</span></div>
+</aside>
+<main class="viewport">
+ <div class="scene-label"><span class="crosshair">＋</span><div><b>OPERATIONS THEATER</b><small>LIVE WORKSPACE MAP <span>·</span> INTERACTIVE LAYOUT</small></div></div>
+ <div class="scene-hud hud-left"><small>COORDINATES</small><b>LOCAL / 00.000</b><small>RENDER MODE</small><b>LIGHTWEIGHT 2D FIELD</b></div>
+ <div class="scene-hud hud-right"><span>01 <small>PROJECTS</small></span><span>04 <small>AGENTS</small></span><span>07 <small>LINKS</small></span></div>
+ <div class="node-map" aria-label="Agent and project relationship map">
+   <svg viewBox="0 0 900 570" preserveAspectRatio="xMidYMid meet"><defs><filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+   <g class="links"><path d="M450 280 L245 150 L105 235 M450 280 L690 145 L805 250 M450 280 L250 430 M450 280 L680 430 M245 150 L690 145 M250 430 L680 430"/></g>
+   <g class="orbits"><ellipse cx="450" cy="280" rx="340" ry="170"/><ellipse cx="450" cy="280" rx="230" ry="115" transform="rotate(-18 450 280)"/></g>
+   <g class="map-node central" transform="translate(450 280)"><circle r="35"/><circle r="26"/><path d="M-12 0H12M0-12V12"/><text y="54">SUPERAGENT CORE</text></g>
+   <g class="map-node" transform="translate(245 150)"><circle r="23"/><text y="42">RESEARCH</text><text class="sub" y="56">AGENT 01</text></g>
+   <g class="map-node" transform="translate(690 145)"><circle r="23"/><text y="42">ENGINEERING</text><text class="sub" y="56">AGENT 02</text></g>
+   <g class="map-node" transform="translate(105 235)"><circle r="17"/><text y="34">KNOWLEDGE</text></g>
+   <g class="map-node" transform="translate(805 250)"><circle r="17"/><text y="34">PROVIDERS</text></g>
+   <g class="map-node" transform="translate(250 430)"><circle r="23"/><text y="42">TESTING</text><text class="sub" y="56">AGENT 03</text></g>
+   <g class="map-node" transform="translate(680 430)"><circle r="23"/><text y="42">SUPERVISOR</text><text class="sub" y="56">AGENT 04</text></g>
+ </svg>
+ </div>
+ <div class="scene-footer"><span><i class="pulse"></i> SPATIAL FIELD ACTIVE</span><span>DRAG WINDOWS · RESIZE FROM CORNERS · SELECT RAIL ITEMS TO RESTORE</span></div>
+</main>
+<section class="window" id="agents" style="left:7.5%;top:15%;width:290px;height:290px;z-index:4">
+ <header class="window-head"><span class="window-icon">◈</span><b>AGENT OPERATIONS</b><small>04 ONLINE</small><button class="win-min" title="Minimize">−</button><button class="win-close" title="Close">×</button></header>
+ <div class="window-body"><div class="section-kicker">ACTIVE PERSONNEL</div>
+  <div class="agent-row"><i class="agent-led"></i><span><b>Research</b><small>Gathering source material</small></span><em>ACTIVE</em></div>
+  <div class="agent-row"><i class="agent-led"></i><span><b>Engineering</b><small>Standing by</small></span><em class="idle">IDLE</em></div>
+  <div class="agent-row"><i class="agent-led"></i><span><b>Testing</b><small>Waiting for build</small></span><em class="idle">IDLE</em></div>
+  <div class="agent-row"><i class="agent-led"></i><span><b>Supervisor</b><small>Coordinating mission</small></span><em>ACTIVE</em></div>
+  <div class="window-foot">MISSION STATUS <b>READY</b></div>
+ </div>
+</section>
+<section class="window" id="api" style="right:5%;top:17%;width:310px;height:300px;z-index:5">
+ <header class="window-head"><span class="window-icon">⌁</span><b>API CONTROL</b><small>PROVIDERS</small><button class="win-min" title="Minimize">−</button><button class="win-close" title="Close">×</button></header>
+ <div class="window-body"><div class="provider"><span class="provider-mark">G</span><span><b>Google Gemini</b><small>Configured locally · key masked</small></span><i class="status-ok">READY</i></div>
+  <div class="provider"><span class="provider-mark muted-mark">◎</span><span><b>OpenAI</b><small>Not configured</small></span><i class="status-off">OFFLINE</i></div>
+  <div class="provider"><span class="provider-mark muted-mark">A</span><span><b>Anthropic</b><small>Not configured</small></span><i class="status-off">OFFLINE</i></div>
+  <div class="rule"></div><div class="metric-pair"><div><small>REQUEST QUEUE</small><b>—</b></div><div><small>LAST RESPONSE</small><b>—</b></div></div>
+  <p class="disclaimer">Preview only. Live provider settings remain in Superagent's existing API panel.</p>
+ </div>
+</section>
+<section class="window" id="build" style="left:27%;bottom:11%;width:340px;height:205px;z-index:3">
+ <header class="window-head"><span class="window-icon">▦</span><b>BUILD MONITOR</b><small>WORKSPACE</small><button class="win-min" title="Minimize">−</button><button class="win-close" title="Close">×</button></header>
+ <div class="window-body"><div class="build-title"><b>Awaiting mission</b><span>NO ACTIVE BUILD</span></div><div class="progress"><i style="width:0%"></i></div><div class="build-steps"><span>PLAN</span><span>IMPLEMENT</span><span>VERIFY</span><span>REVIEW</span></div><div class="window-foot">WORKSPACE <b>LOCAL</b></div></div>
+</section>
+<section class="window" id="activity" style="right:6%;bottom:10%;width:300px;height:185px;z-index:2">
+ <header class="window-head"><span class="window-icon">≋</span><b>SYSTEM ACTIVITY</b><small>EVENT STREAM</small><button class="win-min" title="Minimize">−</button><button class="win-close" title="Close">×</button></header>
+ <div class="window-body"><div class="event"><time>NOW</time><span>Spatial interface initialized</span></div><div class="event"><time>READY</time><span>Local workspace detected</span></div><div class="event"><time>READY</time><span>Agent channels awaiting events</span></div><div class="window-foot">EVENTS SHOWN <b>3</b></div></div>
+</section>
+<div class="command-dock"><span class="dock-mark">✳</span><span class="dock-label">COMMAND</span><input id="command" placeholder="Describe a mission for Superagent…" aria-label="Mission command"><button id="commandBtn">↗</button><span class="dock-hint">ENTER TO SUBMIT · PREVIEW ONLY</span></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/workspace-preview.js"></script>
+</body></html>

@@ -1,0 +1,26 @@
+# LLM guidance — mycomindxx1
+
+## Purpose and status
+MycoMind XX1 local-first project-building workspace. TypeScript monorepo, Hono API, Vite/React UI, SQLite/Drizzle, Codex adapter plus deterministic fake adapter, SSE run events, independent verifier, bounded repair, Git checkpoints, project import/editor/preview. Read README.md and docs/architecture/ before changes. A successful model response is not verification; only recorded independent checks can mark a project verified.
+
+## Repository orientation
+- Read `README.md` and project-specific instructions if accessible; inspect the actual file tree and commit history.
+- Verify whether this repository is active, archived, a snapshot, a duplicate, or empty before any changes.
+- Distinguish local files and uncommitted work from the GitHub default branch.
+
+## Agent workflow
+1. Establish the canonical source of truth and the requested scope.
+2. Read relevant architecture, security, product, and vendor documentation.
+3. Prefer a small, independently testable change and reuse existing libraries.
+4. Preserve source history, user data, package licenses, and safe configuration.
+5. Run available tests/builds and report exact results; do not imply unrun checks passed.
+
+## Integrity rules
+- Never invent functionality, verification, or repository contents.
+- Do not commit secrets, private keys, local databases, or personal runtime data.
+- Do not rewrite published history or bypass branch protections.
+- Do not deploy archived or empty repositories as if they were maintained products.
+
+
+## Precedence
+This file supplements project-specific `AGENTS.md`, README, architecture decisions, licenses, and source code. If the current repository state contradicts this guidance, inspect and report the mismatch before acting.

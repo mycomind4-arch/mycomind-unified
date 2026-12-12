@@ -1,0 +1,16 @@
+# MycoMind Unified engineering rules
+- Local-only, single-user app. Bind services to 127.0.0.1. No accounts, cloud, telemetry, multi-tenancy or paid provider fallback.
+- Adopt maintained packages and reusable repositories before writing infrastructure. Preserve upstream licenses/notices. Do not copy restricted/fair-source portions.
+- Preserve the visual direction: solid black surfaces, text-first ChatGPT-style navigation, subtle controls, and a persistent low-profile composer.
+- One small working capability at a time. The agent builds; MycoMind independently verifies.
+- Keep acceptance tests outside generated project folders. The build agent cannot edit its own grading criteria.
+- One agent, one thread, one prompt layer for v1. No swarms, registries, routers or autonomous self-modification until the milestone suite passes.
+- GhostDesk and desktop-control tools are deferred; use only if ordinary workspace and browser tools cannot do the job.
+- Never label a run verified based on an agent's self-report or a successful process exit alone.
+- The original application at ~/Standalone is a read-only reference. Never edit its source, databases, credentials, runtime data or running processes.
+- Before building a UI, search the MycoMind library and inspect existing components. Prefer @mycomind/ui-components and @mycomind/legal-evidence-components before writing equivalents.
+- The local workspace contains copied, license-preserving component packages under packages/ and a curated ReUI source intake under packages/component-foundry/. ReUI is source reference, not a drop-in package: inspect imports and declared dependencies before adapting it.
+- Use mycomind_library_search, mycomind_library_inspect and mycomind_library_read_file to discover and inspect library code. Stage only the specific package needed using mycomind_library_stage; never bulk-copy the library or execute staged code without reviewing its scripts and dependencies.
+- Use original MycoMind MCP tools when they fit the task. mycomind_original_tools_catalog describes the full inventory and each tool's availability. Only low-risk, non-blocked tools are exposed for execution in XX1. Medium/high-risk tools are intentionally withheld until an XX1 approval workflow exists; blocked shell, arbitrary HTTP, legacy browser and project lifecycle tools must not be bypassed.
+- MCP tool schemas are authoritative. Validate required inputs, stay within the active project workspace, prefer read-only discovery first, and never claim a tool ran unless it returned a successful result.
+- Never modify ~/Standalone, ~/MycoMind-Experiments, or archive/python-prototype as part of normal development.

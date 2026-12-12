@@ -1,0 +1,16 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { CaseAuditTrail, ClaimEvidenceMatrix, DocumentAnnotationList, DocumentComparison, EvidenceExhibitCard, EvidenceTimeline, ProceduralStatusBadge, SourceCitation, SourceProvenancePanel } from "../src/index.js";
+
+describe("legal evidence components", () => {
+  it("renders neutral procedural statuses", () => { render(<ProceduralStatusBadge status="insufficient-evidence"/>); expect(screen.getByRole("status")).toHaveTextContent("Insufficient evidence"); });
+  it("shows source provenance and opens selected source", () => { const onOpen=vi.fn(); render(<SourceCitation source={{id:"s1",title:"Agency notice",publisher:"Agency",locator:"Page 2"}} onOpen={onOpen}/>); fireEvent.click(screen.getByRole("button")); expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({id:"s1"})); });
+  it("renders exhibit and exposes selection", () => { const onSelect=vi.fn(); render(<EvidenceExhibitCard item={{id:"A-1",title:"Notice",status:"observed"}} onSelect={onSelect}/>); fireEvent.click(screen.getByRole("button",{name:"Notice"})); expect(onSelect).toHaveBeenCalled(); });
+  it("sorts timeline chronologically", () => { render(<EvidenceTimeline events={[{id:"2",title:"Later",date:"2026-02-01"},{id:"1",title:"Earlier",date:"2026-01-01"}]}/>); const headings=screen.getAllByRole("heading",{level:3}); expect(headings[0]).toHaveTextContent("Earlier"); });
+  it("distinguishes support from contradiction in claim matrix", () => { render(<ClaimEvidenceMatrix rows={[{id:"c1",claim:"Claim one",evidence:[{id:"e1",label:"Record A",relation:"supports"},{id:"e2",label:"Record B",relation:"contradicts"}]}]}/>); expect(screen.getByText("Supports")).toBeInTheDocument(); expect(screen.getByText("Contradicts")).toBeInTheDocument(); });
+  it("records evidence selection against its claim", () => { const select=vi.fn(); render(<ClaimEvidenceMatrix rows={[{id:"c1",claim:"Claim",evidence:[{id:"e1",label:"Source",relation:"context"}]}]} onEvidenceSelect={select}/>); fireEvent.click(screen.getByRole("button",{name:"Source"})); expect(select).toHaveBeenCalledWith("c1","e1"); });
+  it("renders audit history", () => { render(<CaseAuditTrail entries={[{id:"a1",action:"Document added",actor:"Reviewer",timestamp:"2026-01-01T10:00:00Z",reference:"doc-1"}]}/>); expect(screen.getByText("Document added")).toBeInTheDocument(); });
+  it("renders provenance records", () => { render(<SourceProvenancePanel records={[{label:"Origin",value:"Uploaded by user"}]}/>); expect(screen.getByText("Uploaded by user")).toBeInTheDocument(); });
+  it("compares two documents side by side", () => { render(<DocumentComparison columns={[{id:"a",title:"Original",content:"Alpha"},{id:"b",title:"Revised",content:"Beta"}]}/>); expect(screen.getByText("Alpha")).toBeInTheDocument(); expect(screen.getByText("Beta")).toBeInTheDocument(); });
+  it("renders annotations and supports navigation", () => { const go=vi.fn(); render(<DocumentAnnotationList annotations={[{id:"n1",quote:"Quoted text",note:"Review this",page:3}]} onSelect={go}/>); fireEvent.click(screen.getByRole("button",{name:"Go to annotation"})); expect(go).toHaveBeenCalledWith(expect.objectContaining({page:3})); });
+});

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MycoMind</title>
+<link rel="stylesheet" href="/static/styles.css" />
+<!-- The chat surface streams server-sent events from POST /api/chat. -->
+</head>
+<body>
+<aside>
+  <div class="brand"><i class="dot"></i><b>MycoMind</b><span id="modeTag">ask</span></div>
+  <button class="new" id="newConv">+ New conversation</button>
+  <div class="convs" id="convs"></div>
+  <div class="sidefoot">
+    <button data-drawer="files">Workspace files</button>
+    <button data-drawer="terminal">Terminal</button>
+    <button data-drawer="timeline">Checkpoints</button>
+    <button data-drawer="knowledge">Knowledge base</button>
+    <button data-drawer="workflows">Scheduled workflows</button>
+    <button data-drawer="memory">Memory</button>
+    <button data-drawer="lab">Research & Engineering Lab</button>
+    <button data-drawer="provider">API keys & model</button>
+    <button data-drawer="skills">Skills</button>
+    <button data-drawer="admin">Admin</button>
+  </div>
+</aside>
+
+<main>
+  <header>
+    <h1 id="title">MycoMind</h1>
+    <select class="pill" id="modelSelect" title="Model for this conversation"></select>
+    <span class="pill" id="codexPill" title="Codex CLI account status">Codex</span>
+    <span class="pill" id="modePill" title="Operating mode">ask</span>
+    <span class="pill" id="sandboxPill" title="Shell confinement">shell</span>
+    <span class="spacer"></span>
+    <span class="meter" id="meter"></span>
+    <button class="pill" id="panelToggle">Panel</button>
+  </header>
+
+  <div class="work" id="work">
+    <div class="chatwrap">
+      <div id="log">
+        <div class="empty" id="empty">
+          <h2>What are we building today?</h2>
+          <p>Describe an app in plain English. I will inspect your private component library, assemble a TanStack project, test it, and show you a local preview.</p>
+          <div>
+            <button data-prompt="/init">Create AGENTS.md</button>
+            <button data-prompt="Build a polished front end for a new app called [APP NAME]. Use my private MycoMind component and engine library, create a separate TanStack project, run the checks, and show me a local preview.">Build with my library</button>
+            <button data-prompt="Research the current state of local-first AI agents and write a cited brief.">Research a topic</button>
+            <button data-prompt="Write a file called notes.md with a short plan for today, then read it back to verify.">Write and verify a file</button>
+          </div>
+        </div>
+      </div>
+      <div class="composer">
+        <form id="form">
+          <textarea id="input" rows="1" placeholder="Tell MycoMind what app to build or what to improve..."></textarea>
+          <button id="send" type="submit">Send</button>
+        </form>
+        <div class="hint">App-building requests use Codex CLI with your ChatGPT login and the private MycoMind library. Projects stay local.</div>
+      </div>
+    </div>
+
+    <section class="panel" id="panel">
+      <header>
+        <button data-pane="files" class="on">Files</button>
+        <button data-pane="terminal">Terminal</button>
+        <button data-pane="preview">Preview</button>
+        <button data-pane="timeline">Timeline</button>
+        <button data-pane="knowledge">Knowledge</button>
+        <button data-pane="lab">Lab</button>
+        <button data-pane="provider">API</button>
+        <button data-pane="admin">Admin</button>
+        <span class="spacer"></span>
+        <button id="panelClose">×</button>
+      </header>
+      <div class="panelbody" id="panelbody"></div>
+    </section>
+  </div>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
