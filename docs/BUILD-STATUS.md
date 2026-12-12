@@ -107,13 +107,13 @@ The isolated API/database/project workspace was created under `/tmp/mycomind-uni
 - First attempt: blocked by stale Codex model metadata for `gpt-6-astra` before generation.
 - Second attempt: blocked by an empty session metadata file referenced by the isolated test project's stored thread ID. That one test-project DB field was cleared so a fresh thread could be created; no global session files were edited.
 - Third attempt: surfaced the skill-catalog budget warning. The app was updated to use the supported 10,000-token metadata budget.
-- Fourth attempt with the updated SDK, `gpt-6-luna`, and expanded skills budget: Codex reported the account usage limit and said access would resume December 31, 2026 at 2:28 PM. No task code was generated and the independent verifier did not run.
+- Fourth attempt with the updated SDK, `gpt-6-luna`, and expanded skills budget: Codex reported that the account's current usage limit had been reached. No task code was generated and the independent verifier did not run.
 
 **M7 remains pending.** These pilot attempts are not benchmark results and cannot be counted as generated-app successes or failures. The five-app / three-consecutive-run acceptance target remains unchanged. Do not implement the GitHub clone/import parity feature until M7 can be exercised with a live model-backed build.
 
 ### Post-update checks
 
-Before this note was written, after the SDK and adapter changes:
+After the SDK, model-selection, and skills-budget changes, the full local validation sequence passed:
 - TypeScript typecheck passed.
 - Application tests: 8 files, 25 tests passed.
 - Component tests: 9 files, 62 tests passed.
