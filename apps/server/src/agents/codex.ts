@@ -13,13 +13,18 @@ export async function* runCodexAdapter(
   process.env.MYCOMIND_PROJECT_PATH = workingDirectory;
   try {
     const mcpServers = codexMcpServers();
-    const codex = new Codex({ config: Object.keys(mcpServers).length ? { mcp_servers: mcpServers as never } : undefined });
+    const codexConfig = {
+      skills: { max_context_tokens: 10000 },
+      ...(Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
+    };
+    const codex = new Codex({ config: codexConfig as never });
     const options = {
       workingDirectory,
+      model: process.env.MYCOMIND_CODEX_MODEL?.trim() || undefined,
       sandboxMode: 'workspace-write' as const,
       approvalPolicy: 'on-request' as const,
       networkAccessEnabled: false,
-      threadSource: 'mycomind-xx1'
+      threadSource: 'mycomind-unified'
     };
     const thread = existingThreadId ? codex.resumeThread(existingThreadId, options) : codex.startThread(options);
     const pluginIds = Object.keys(mcpServers);

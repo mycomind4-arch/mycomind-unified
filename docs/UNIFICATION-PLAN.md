@@ -67,3 +67,35 @@ Executed in this isolated copy after clean dependency installation:
 - Production build: passed; Vite transformed 1,582 modules and emitted the web bundle.
 
 These are local build/test results. They do not certify a live Codex-generated build, production runtime, Cloudflare deployment, or the future feature integrations from the older original application.
+
+
+## M7 pilot and Codex environment update — 2026-12-12
+
+### Confirmed fixes
+
+- Generated React/Vite template: repaired the template lockfile so a clean `npm ci` resolves all three local component packages (MycoMind UI, Legal Evidence, Newsletter). A clean install passed in an isolated generated pilot project, installing 90 packages.
+- Codex SDK: updated the unified project from `@openai/codex-sdk` 0.174.0 to 0.177.3, which also updates its embedded platform Codex CLI to 0.177.3. The global Codex installation and `~/.codex/config.toml` were not changed.
+- Model selection: added optional `MYCOMIND_CODEX_MODEL` support to the unified agent adapter. It is blank by default; the isolated pilot used `gpt-6-luna`, which was present in the CLI's effective model catalog.
+- Skills catalog: the unified app now passes `skills.max_context_tokens=10000` to its Codex subprocess only. This avoids changing the user-wide skills configuration.
+- Thread identity: new agent threads use `mycomind-unified` as their source identifier.
+
+### M7 live pilot outcome
+
+The isolated API/database/project workspace was created under `/tmp/mycomind-unified-m7-pilot`; generated project files and test data did not touch the user's normal projects or protected original installation.
+
+- First attempt: blocked by stale Codex model metadata for `gpt-6-astra` before generation.
+- Second attempt: blocked by an empty session metadata file referenced by the isolated test project's stored thread ID. That one test-project DB field was cleared so a fresh thread could be created; no global session files were edited.
+- Third attempt: surfaced the skill-catalog budget warning. The app was updated to use the supported 10,000-token metadata budget.
+- Fourth attempt with the updated SDK, `gpt-6-luna`, and expanded skills budget: Codex reported the account usage limit and said access would resume December 31, 2026 at 2:28 PM. No task code was generated and the independent verifier did not run.
+
+**M7 remains pending.** These pilot attempts are not benchmark results and cannot be counted as generated-app successes or failures. The five-app / three-consecutive-run acceptance target remains unchanged. Do not implement the GitHub clone/import parity feature until M7 can be exercised with a live model-backed build.
+
+### Post-update checks
+
+Before this note was written, after the SDK and adapter changes:
+- TypeScript typecheck passed.
+- Application tests: 8 files, 25 tests passed.
+- Component tests: 9 files, 62 tests passed.
+- Production build: passed; Vite transformed 1,582 modules.
+
+These checks validate the platform source and dependency update, not a model-generated project. Re-run the full sequence after any further implementation changes.

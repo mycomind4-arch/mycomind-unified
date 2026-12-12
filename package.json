@@ -20,7 +20,7 @@
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@mycomind/newsletter-components": "file:packages/newsletter-components",
-    "@openai/codex-sdk": "^0.174.0",
+    "@openai/codex-sdk": "^0.177.3",
     "better-sqlite3": "^12.2.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.9.0",
