@@ -1,4 +1,4 @@
-# MycoMind XX1 build status
+# MycoMind unified build status
 
 ## M0 — local foundation: passed
 
@@ -21,7 +21,7 @@
 - Cancellation smoke test passed: cancel request accepted, terminal `cancelled` state and persisted cancellation event.
 - Fake adapter unit tests cover deterministic event delivery and abort handling.
 
-The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion remains unverified until the M3 verifier passes; M4 now invokes that verifier automatically after a real Codex run.
+The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The last live attempt reported an account usage limit. A later CLI check confirmed that the global Codex CLI is signed in, but login status does not establish whether model usage is currently available. A fake run is never represented as a real build. Real agent completion remains unverified until the M3 verifier passes; M4 now invokes that verifier automatically after a real Codex run.
 
 ## M2 — local preview manager: implemented and smoke-tested
 
