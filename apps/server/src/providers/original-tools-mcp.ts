@@ -1,3 +1,4 @@
+import '../config/paths';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -18,8 +19,8 @@ const blocked = new Set([
 const server = new Server({ name: 'mycomind-original-tools', version: '1.0.0' }, { capabilities: { tools: {} } });
 const runtimePath = process.env.MYCOMIND_TOOLS_RUNTIME || resolve(process.cwd(), 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py');
 const python = process.env.MYCOMIND_PYTHON || 'python3';
-const dataDir = process.env.MYCOMIND_DATA_DIR || resolve(homedir(), '.mycomind-xx1/original-tools-data');
-const workspace = process.env.MYCOMIND_PROJECT_PATH || resolve(homedir(), '.mycomind-xx1/tool-workspace');
+const dataDir = process.env.MYCOMIND_DATA_DIR || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-data');
+const workspace = process.env.MYCOMIND_PROJECT_PATH || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'tool-workspace');
 let child: ChildProcessWithoutNullStreams | undefined;
 let sequence = 0;
 let tools: ToolSpec[] = [];
@@ -33,7 +34,7 @@ function startRuntime() {
       ...process.env,
       WORKSPACE: workspace,
       DATA_DIR: dataDir,
-      PUBLIC_DIR: process.env.MYCOMIND_PUBLIC_DIR || resolve(dataDir, '../original-tools-public'),
+      PUBLIC_DIR: process.env.MYCOMIND_PUBLIC_DIR || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-public'),
       AGENT_MODE: 'ask',
       GATED_RISKS: 'medium,high',
       PYTHONPATH: dirname(runtimePath)

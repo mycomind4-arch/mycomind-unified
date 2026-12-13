@@ -1,3 +1,4 @@
+import './config/paths';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';

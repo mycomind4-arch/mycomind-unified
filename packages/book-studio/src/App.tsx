@@ -45,7 +45,7 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview }: { onToggleAI: () => void; 
       {/* Logo */}
       <div className="flex items-center gap-2 mr-4">
         <img src="/perchreedsy/app-icon.svg" alt="PerchReedsy" className="h-6 w-6" />
-        <span className="font-bold text-stone-800 tracking-tight text-base">PerchReedsy</span>
+        <span className="font-bold text-stone-800 tracking-tight text-base">Book Studio</span>
       </div>
 
       <div className="h-5 w-px bg-stone-200" />

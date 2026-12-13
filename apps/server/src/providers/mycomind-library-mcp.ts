@@ -1,3 +1,4 @@
+import '../config/paths';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -9,7 +10,7 @@ type Item = { name: string; version?: string; description?: string; kind?: strin
 type Component = { name: string; package: string; category: string; import: string; sourcePath: string; sourceFile: string; manifestFile: string; runtime: string; license: string; status: string; notes: string };
 const root = resolve(process.env.MYCOMIND_LIBRARY_ROOT || join(homedir(), 'Standalone', 'library'));
 const indexPath = resolve(process.env.MYCOMIND_LIBRARY_INDEX || join(process.cwd(), 'packages/component-foundry/library-index.json'));
-const projectRoot = resolve(process.env.MYCOMIND_PROJECT_PATH || join(homedir(), '.mycomind-xx1/tool-workspace'));
+const projectRoot = resolve(process.env.MYCOMIND_PROJECT_PATH || join(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'), 'tool-workspace'));
 const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || join(process.cwd(), 'workspace/projects'));
 const server = new Server({ name: 'mycomind-library', version: '1.1.0' }, { capabilities: { tools: {} } });
 let items: Item[] = [];

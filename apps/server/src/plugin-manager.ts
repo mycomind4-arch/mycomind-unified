@@ -1,3 +1,4 @@
+import './config/paths';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -19,10 +20,10 @@ process.env.MYCOMIND_LIBRARY_ROOT ||= resolve(originalRoot, 'library');
 process.env.MYCOMIND_LIBRARY_INDEX ||= resolve(projectRoot, 'packages/component-foundry/library-index.json');
 process.env.MYCOMIND_TOOLS_RUNTIME ||= resolve(projectRoot, 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py');
 process.env.MYCOMIND_PYTHON ||= resolve(originalRoot, '.venv/bin/python');
-process.env.MYCOMIND_DATA_DIR ||= resolve(homedir(), '.mycomind-xx1/original-tools-data');
-process.env.MYCOMIND_APPROVAL_DB ||= resolve(homedir(), '.mycomind-xx1/approvals.sqlite');
-process.env.MYCOMIND_PUBLIC_DIR ||= resolve(homedir(), '.mycomind-xx1/original-tools-public');
-process.env.MYCOMIND_PROJECT_PATH ||= resolve(homedir(), '.mycomind-xx1/tool-workspace');
+process.env.MYCOMIND_DATA_DIR ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-data');
+process.env.MYCOMIND_APPROVAL_DB ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'approvals.sqlite');
+process.env.MYCOMIND_PUBLIC_DIR ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-public');
+process.env.MYCOMIND_PROJECT_PATH ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'tool-workspace');
 process.env.MYCOMIND_PROJECTS_ROOT ||= resolve(projectRoot, 'workspace/projects');
 function ensureGitHubToken() {
   if (process.env.GITHUB_TOKEN) return;

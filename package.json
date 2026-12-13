@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:components": "npm run test --workspace=@mycomind/ui-components && npm run test --workspace=@mycomind/legal-evidence-components && npm run test --prefix packages/newsletter-components",
-    "m7:functional": "node scripts/m7-functional-check.mjs"
+    "m7:functional": "node scripts/m7-functional-check.mjs",
+    "dev:local": "bash scripts/dev-local.sh"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

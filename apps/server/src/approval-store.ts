@@ -1,3 +1,4 @@
+import './config/paths';
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -10,7 +11,7 @@ export type ToolApproval = {
   args_json: string; status: ToolApprovalStatus; requested_at: string; expires_at: string;
   decided_at: string|null; executed_at: string|null; result_json: string|null; error: string|null;
 };
-const dbPath = resolve(process.env.MYCOMIND_APPROVAL_DB || resolve(homedir(), '.mycomind-xx1/approvals.sqlite'));
+const dbPath = resolve(process.env.MYCOMIND_APPROVAL_DB || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'approvals.sqlite'));
 mkdirSync(dirname(dbPath), { recursive: true });
 export const approvalDb = new Database(dbPath);
 approvalDb.pragma('journal_mode = WAL');

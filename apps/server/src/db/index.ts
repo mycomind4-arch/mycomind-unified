@@ -1,10 +1,11 @@
+import '../config/paths';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import * as schema from './schema';
-const dbPath = resolve(process.env.MYCOMIND_DB_PATH || `${homedir()}/.mycomind-xx1/db.sqlite`);
+const dbPath = resolve(process.env.MYCOMIND_DB_PATH || `${process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind')}/db.sqlite`);
 mkdirSync(dirname(dbPath), { recursive: true });
 export const sqlite = new Database(dbPath);
 sqlite.pragma('journal_mode = WAL');

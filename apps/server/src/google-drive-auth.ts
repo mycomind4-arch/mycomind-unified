@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
-const SERVICE = 'MycoMind-XX1-Google-Drive';
-export const GOOGLE_REDIRECT_URI = 'http://127.0.0.1:4326';
+const SERVICE = 'MycoMind-Google-Drive';
+export const GOOGLE_REDIRECT_URI = process.env.MYCOMIND_GOOGLE_REDIRECT_URI || `http://127.0.0.1:${process.env.PORT || 4326}`;
 const pending = new Map<string, { verifier: string; createdAt: number }>();
 function keychainWrite(account: string, value: string) {
   execFileSync('/usr/bin/security', ['add-generic-password', '-U', '-s', SERVICE, '-a', account, '-w', value], { stdio: 'ignore' });

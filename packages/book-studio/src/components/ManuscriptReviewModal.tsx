@@ -5,6 +5,7 @@ import { analyzeManuscript } from '../lib/manuscript-analysis';
 import EditorialReviewPanel from './EditorialReviewPanel';
 import IllustrationPlannerPanel from './IllustrationPlannerPanel';
 import BookBiblePanel from './BookBiblePanel';
+import PublishingReadinessPanel from './PublishingReadinessPanel';
 
 interface Props {
   onClose: () => void;
@@ -46,6 +47,7 @@ export default function ManuscriptReviewModal({ onClose }: Props) {
         </div>
 
         <div className="overflow-y-auto p-5 space-y-6">
+          <PublishingReadinessPanel book={book} />
           <section>
             <div className="flex items-center gap-2 mb-3">
               {analysis.diagnostics.length ? <AlertTriangle size={16} className="text-amber-600" /> : <CheckCircle2 size={16} className="text-emerald-600" />}

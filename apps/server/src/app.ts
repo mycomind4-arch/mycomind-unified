@@ -1,3 +1,4 @@
+import './config/paths';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { desc, eq } from 'drizzle-orm';
@@ -13,7 +14,7 @@ import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
-import { finishGoogleDriveOAuth, startGoogleDriveOAuth } from './google-drive-auth';
+import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -51,7 +52,7 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
 }
 export const app = new Hono();
 const execFileAsync = promisify(execFile);
-const soundscapeOutputRoot = resolve(homedir(), '.mycomind-xx1', 'soundscapes');
+const soundscapeOutputRoot = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'soundscapes');
 
 const defaultAppSettings = {
   appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
@@ -72,7 +73,7 @@ function readAppSettings() {
     };
   } catch { return defaultAppSettings; }
 }
-app.get('/api/settings', (c) => c.json({ settings: readAppSettings(), workspacePath: projectsRoot }));
+app.get('/api/settings', (c) => c.json({ settings: readAppSettings(), workspacePath: projectsRoot, googleRedirectUri: GOOGLE_REDIRECT_URI }));
 app.put('/api/settings', async (c) => {
   const body = await c.req.json<{ settings?: Record<string, any> }>().catch((): { settings?: Record<string, any> } => ({}));
   const input = body.settings || {};
@@ -143,7 +144,24 @@ app.post('/api/approvals/:id/approve', async (c) => { try { return c.json(await 
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
 app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
 app.post('/api/plugins/google-drive/connect', async (c) => { try { const body = await c.req.json<{ clientId?: string; clientSecret?: string }>(); const auth = startGoogleDriveOAuth(body.clientId || '', body.clientSecret || ''); return c.json(auth); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Google Drive sign-in.' }, 400); } });
-app.get('/', async (c) => { const code = c.req.query('code'); const state = c.req.query('state'); const providerError = c.req.query('error'); if (!code && !providerError) return c.text('MycoMind local API'); if (providerError) return c.html('<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive sign-in was not completed</h2><p>Return to MycoMind and try connecting again.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>', 400); try { await finishGoogleDriveOAuth(code || '', state || ''); registerGoogleDrivePlugin(); const connected = await connectPlugin('google-drive'); return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connected</h2><p>MycoMind discovered ${connected.tools.length} Drive tools. You can return to MycoMind.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a><script>setTimeout(()=>location.href='http://127.0.0.1:5174',1800)</script></body></html>`); } catch (error) { const message = error instanceof Error ? error.message.replace(/[<>]/g, '') : 'Google Drive connection failed.'; return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connection failed</h2><p>${message}</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>`, 400); } });
+const mycomindWebOrigin = process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174';
+app.get('/', async (c) => {
+  const code = c.req.query('code');
+  const state = c.req.query('state');
+  const providerError = c.req.query('error');
+  const returnLink = `<a style="color:#aaa" href="${mycomindWebOrigin}">Return to MycoMind</a>`;
+  if (!code && !providerError) return c.text('MycoMind local API');
+  if (providerError) return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive sign-in was not completed</h2><p>Return to MycoMind and try connecting again.</p>${returnLink}</body></html>`, 400);
+  try {
+    await finishGoogleDriveOAuth(code || '', state || '');
+    registerGoogleDrivePlugin();
+    const connected = await connectPlugin('google-drive');
+    return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connected</h2><p>MycoMind discovered ${connected.tools.length} Drive tools. You can return to MycoMind.</p>${returnLink}<script>setTimeout(()=>location.href='${mycomindWebOrigin}',1800)</script></body></html>`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message.replace(/[<>]/g, '') : 'Google Drive connection failed.';
+    return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connection failed</h2><p>${message}</p>${returnLink}</body></html>`, 400);
+  }
+});
 app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.req.json()); return c.json({ plugin }, 201); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save plugin.' }, 400); } });
 app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
 app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
