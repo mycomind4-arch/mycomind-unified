@@ -38,7 +38,7 @@ Included in the native module:
 - Book Bible, editorial review, writing assistant, and illustration planning interfaces.
 
 Not yet fully connected:
-- The AI writing and illustration panels still call PerchReedsy's `/api/ai/text` and `/api/ai/illustrate` endpoints. The unified MycoMind Hono API does not yet proxy those routes to an approved provider. Do not treat AI generation as integrated until the provider adapter is implemented and tested.
+- The AI writing and illustration panels still call PerchReedsy's `/api/ai/text` and `/api/ai/illustrate` endpoints. The unified MycoMind Hono API now returns a clear HTTP 503 explaining that no provider is connected; no cloud or paid provider is called. Do not treat AI generation as integrated until the provider adapter is implemented and tested.
 - The existing PerchReedsy Cloudflare Worker is a possible opt-in provider, but it is not silently enabled. No new cloud AI usage is initiated by this integration.
 - Reedsy Bridge remains a separate Chrome extension. MycoMind can import its `.djbook` output; direct browser-extension control is a later step.
 - Existing standalone IndexedDB manuscripts still need to be exported and imported by the user. No old library records have been modified or deleted.
@@ -46,7 +46,7 @@ Not yet fully connected:
 ## Verification performed
 
 - Unified MycoMind TypeScript typecheck: passed.
-- Unified MycoMind app tests: 9 files, 29 tests passed, including four new safe-import tests.
+- Unified MycoMind app tests: 9 files, 30 tests passed, including four new safe-import tests and the local-only AI boundary check.
 - Existing component tests: 9 files, 62 tests passed in the preceding validation run.
 - Production build: passed; the Book Studio is bundled into the same MycoMind web application.
 - Browser smoke: opened Book Studio from the MycoMind sidebar, opened a chapter, typed manuscript text, reloaded MycoMind, reopened the chapter, and confirmed the text persisted. No page errors or horizontal overflow at desktop/mobile viewport sizes.
