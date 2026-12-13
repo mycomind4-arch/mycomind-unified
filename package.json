@@ -14,7 +14,8 @@
     "build": "npm run build --prefix packages/mycomind-ui-components && npm run build --prefix packages/legal-evidence-components && npm run build --prefix packages/newsletter-components && npm run typecheck && vite build --config apps/web/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:components": "npm run test --workspace=@mycomind/ui-components && npm run test --workspace=@mycomind/legal-evidence-components && npm run test --prefix packages/newsletter-components"
+    "test:components": "npm run test --workspace=@mycomind/ui-components && npm run test --workspace=@mycomind/legal-evidence-components && npm run test --prefix packages/newsletter-components",
+    "m7:functional": "node scripts/m7-functional-check.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -36,8 +37,11 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.24",
     "concurrently": "^9.2.0",
     "playwright": "^1.65.2",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19",
     "tsx": "^4.20.0",
     "typescript": "~5.7.2",
     "vite": "^6.4.6",

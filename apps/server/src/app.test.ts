@@ -8,6 +8,11 @@ import { eq } from 'drizzle-orm';
 describe('MycoMind local API', () => {
   it('reports local-only health', async () => { const response = await app.request('/health'); expect(response.status).toBe(200); await expect(response.json()).resolves.toMatchObject({ ok: true, localOnly: true }); });
   it('normalizes project names into safe slugs', () => { expect(slugify('My First Project!')).toBe('my-first-project'); expect(slugify('../../bad')).toBe('bad'); });
+  it('keeps Book Studio AI disabled until an explicit local provider adapter is added', async () => {
+    const response = await app.request('/api/ai/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'Write a paragraph.' }) });
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('not connected in this local build') });
+  });
   it('lists projects as a collection', async () => { const response = await app.request('/api/projects'); expect(response.status).toBe(200); await expect(response.json()).resolves.toHaveProperty('projects'); });
   it('imports a project, exposes editable files and rejects path traversal', async () => {
     const source = await mkdtemp(join(tmpdir(), 'mycomind-import-source-'));

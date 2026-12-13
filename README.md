@@ -5,9 +5,10 @@ A local-first project-building workspace. This unified development line uses the
 ## Interface
 
 - Solid black, borderless workspace with text-first ChatGPT-style navigation.
-- New chat, Apps, Library, Plugins, Projects and recent conversations.
+- New chat, Apps, Book Studio, Library, Plugins, Projects and recent conversations.
 - Persistent low-profile composer and streamed run activity.
 - Project file browser/editor with live preview.
+- Native PerchReedsy Book Studio with Tiptap editing, book library, manuscript import, autosave, revision history and EPUB/PDF/JSON exports.
 
 ## Architecture
 
@@ -51,6 +52,8 @@ XX1 includes the original MycoMind UI and Legal Evidence component packages, sel
 - The original MycoMind tool registry is connected through a separate MCP worker. It catalogs 149 tools: 60 low-risk tools are executable in XX1, 30 remain blocked, and 59 medium/high-risk tools are withheld until XX1 has its own approval queue.
 - The GitHub subset uses the existing local `gh` authentication when available; the token is passed only to the read-only worker in memory, not stored in the project or plugin database.
 - The original installation at `~/Standalone` remains read-only.
+
+See [docs/BOOK-STUDIO-INTEGRATION.md](docs/BOOK-STUDIO-INTEGRATION.md) for the native editor integration, safe library transfer and remaining AI-provider work.
 
 See [docs/ORIGINAL-LIBRARY-AND-TOOLS.md](docs/ORIGINAL-LIBRARY-AND-TOOLS.md) for component compatibility, tool availability and verification limits.
 

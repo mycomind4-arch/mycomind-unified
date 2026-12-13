@@ -1,6 +1,6 @@
 # MycoMind Unified — consolidation plan
 
-Status: new isolated working copy created; feature consolidation is not yet complete.
+Status: unified MycoMind target active. The XX1 foundation and selected original-MycoMind capabilities are retained; PerchReedsy is now integrated as a native Book Studio module. Full feature, data and provider consolidation remains in progress.
 
 ## Decision
 
@@ -99,3 +99,14 @@ After the SDK, model-selection, and skills-budget changes, the full local valida
 - Production build: passed; Vite transformed 1,582 modules.
 
 These checks validate the platform source and dependency update, not a model-generated project. Re-run the full sequence after any further implementation changes.
+
+
+## Native Book Studio integration — 2026-12-12
+
+The first substantial capability port is complete in the isolated unified working copy on branch `feature/native-book-studio`. PerchReedsy is mounted directly in the MycoMind React application as `packages/book-studio`; it is not an iframe or imported-project preview. The original PerchReedsy repository remains intact.
+
+The integrated module includes the Tiptap editor, section navigation, book library, IndexedDB persistence, revision history, manuscript import utilities and EPUB/PDF/JSON export. Reedsy Bridge `.djbook` files and full-library `.djlib` backups are accepted through the native Library import flow. Import merging now skips identical manuscripts and preserves conflicting IDs as separate copies with fresh section IDs rather than overwriting existing books.
+
+Validation performed: unified TypeScript typecheck passed; app tests passed (9 files, 29 tests); existing component suites passed (9 files, 62 tests); production build passed; browser smoke verified chapter editing and IndexedDB persistence after reload, with no page errors or horizontal overflow at desktop/mobile sizes.
+
+Remaining work is explicit: the existing AI writing/illustration UI still needs an opt-in provider adapter to MycoMind's provider settings; standalone PerchReedsy library data must be transferred by export/import because browser IndexedDB is origin-scoped; direct Reedsy Bridge extension control is not yet wired; and the wider original-MycoMind/XX1 feature-gap audit continues. See [BOOK-STUDIO-INTEGRATION.md](BOOK-STUDIO-INTEGRATION.md).
