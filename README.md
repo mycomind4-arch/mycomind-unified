@@ -14,7 +14,7 @@ A local-first project-building workspace. This unified development line uses the
 
 - TypeScript monorepo; Hono API on `127.0.0.1:4326`, Vite + React UI on `127.0.0.1:5174`.
 - SQLite with Drizzle; local database under `~/.mycomind/` by default (`MYCOMIND_HOME` can override it).
-- Project workspaces under `workspace/projects/`.
+- Project workspaces under `~/.mycomind/workspace/projects/` by default (`MYCOMIND_PROJECTS_ROOT` can override it).
 - Official Codex TypeScript SDK adapter and deterministic fake adapter for pipeline tests.
 - Persisted run events stream/replay over Server-Sent Events; cancellation uses an abort signal.
 - Independent verifier checks dependencies, typecheck, tests, build and browser/preview smoke. A successful agent response or process exit alone is never treated as verification.
