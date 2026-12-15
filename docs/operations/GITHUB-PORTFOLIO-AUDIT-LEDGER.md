@@ -8,169 +8,172 @@
 
 ### Work completed
 
-- Rechecked `mycomind4-arch/ParcelProof` as the pilot.
-- Retrieved its default-branch tree, package manifest, lockfile, CI workflow, Cloudflare Pages workflow, README, HTML entry point, latest commits, open PRs, and Actions run history.
-- Added Open Graph and Twitter summary metadata on branch `audit/parcelproof-social-metadata-20261215`.
-- Opened [ParcelProof PR #7](https://github.com/mycomind4-arch/ParcelProof/pull/7). GitHub Actions run [49618004008](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49618004008) completed successfully, including `npm ci`, `npm test`, and `npm run build`. This validates the metadata change against the repository's current CI; it does not prove search indexing or production deployment.
-- Confirmed ParcelProof PRs #3–#6 remain open and draft. Their files do not overlap `index.html`: #3 adds Dependabot/CodeQL, #4 changes mobile navigation and tests, #5 changes the Cloudflare production branch guard, and #6 adds Cloudflare Pages headers/build verification and adjusts Vercel CSP.
-- Confirmed ParcelProof's latest main CI run [47995368921](https://github.com/mycomind4-arch/ParcelProof/actions/runs/47995368921) passed on 2026-12-08. The latest listed Cloudflare Pages workflow run [47995366616](https://github.com/mycomind4-arch/ParcelProof/actions/runs/47995366616) failed. A branch-push run [49617979411](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49617979411) also failed and exposed no job details. Deployment is not verified.
-- Reconciled PerchReedsy [PR #6](https://github.com/mycomind4-arch/perchreedsy/pull/6): Worker image MIME allowlist, base64 validation, signature checks, decoded-size cap and direct Worker tests. Its GitHub Actions run [49365838090](https://github.com/mycomind4-arch/perchreedsy/actions/runs/49365838090) passed; Cloudflare reported the preview build failed and not deployed. Remaining risk: request body is parsed before an explicit streaming size bound; signature checks do not establish complete image decodability.
-- Reconciled MailMyPDF Platform [PR #34](https://github.com/mycomind4-arch/mailmypdf-platform/pull/34): fixes cached-result retrieval and adds retry, failure-release and in-progress concurrency tests. The PR records passing typecheck, lint, tests, build and package verification in Actions run [49365468539](https://github.com/mycomind4-arch/mailmypdf-platform/actions/runs/49365468539). The adapter remains in-memory and is not durable across processes/restarts. Existing PR #32 remains separate.
-- Reconciled MycoMind Unified [PR #1](https://github.com/mycomind4-arch/mycomind-unified/pull/1): documentation-only corrections for Node >=22.13 and default local data/workspace paths, grounded in source and lockfile. No application build was run for this docs-only PR.
-- Compared live root manifests for MycoMind Unified and XX1. Both expose nearly identical workspace build scripts and packages; Unified additionally exposes `m7:functional`. Manifest comparison alone does not establish canonical successor status.
-- Inspected QuoteCheck's manifest and recursive tree: TanStack Start/Vite app, Cloudflare Wrangler config, Vitest and Playwright tests, and a dedicated `src/lib/quotecheck-engine/tests` suite.
-- Inspected MycoMind Portfolio's manifest and Wrangler configuration: static web build/prerender, Playwright E2E, and Cloudflare Pages output directory `dist/client`.
-- Inspected Capitol Lens review router and package manifest. Bulk approval currently checks explicit confirmation plus a pending queue count; it does not bind the request to a reviewed candidate-ID set and content hashes.
-- Inspected PermitSignal CI workflow: Python 3.11/3.12 matrix, Ruff, pytest, and pip-audit are configured. Configuration is not proof of a current successful run.
-- Inspected AccessForge root manifest and workspace tree: analyzer build is part of the root build; API/web test scripts and coverage scripts exist. Package-level analyzer portability and process isolation remain unverified.
-- Inspected TrustTrace manifest and CI workflow tree: Next.js, Vitest, Playwright, lint/build scripts, Node >=22.0 declared.
-- Inspected Advanced Search manifest and workflow tree: multiple CI/evolution/intelligence/UI workflows; no root runtime dependencies are declared in the inspected manifest, so workspace/package scope requires further inspection.
-- Inspected Redact Desk workflow/tree; root `package.json` returned 404, so no root manifest is recorded.
-- Inspected MycoMind Project Configs tree and README. It is intentionally a private source of truth for agent/project bootstrap configuration; this audit ledger is therefore kept in this private MycoMind Unified operations documentation rather than that config repository.
+- Rechecked `mycomind4-arch/ParcelProof` as the pilot. Its default-branch tree, package manifest, lockfile, CI workflow, Cloudflare Pages workflow, README, HTML entry point, latest commits, open PRs and Actions history were inspected.
+- Added Open Graph and Twitter summary metadata on `audit/parcelproof-social-metadata-20261215`; opened [PR #7](https://github.com/mycomind4-arch/ParcelProof/pull/7). Actions [49618004008](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49618004008) completed successfully on 2026-12-15, including `npm ci`, `npm test` and `npm run build`. This verifies CI for the metadata change, not search indexing or production deployment.
+- Confirmed ParcelProof PRs #3–#6 remain open and draft. Their files do not overlap `index.html`: #3 Dependabot/CodeQL, #4 mobile navigation accessibility, #5 Cloudflare production branch guard, #6 Pages security headers/build verifier and Vercel CSP.
+- Confirmed ParcelProof main CI [47995368921](https://github.com/mycomind4-arch/ParcelProof/actions/runs/47995368921) passed on 2026-12-08. Cloudflare Pages workflow [47995366616](https://github.com/mycomind4-arch/ParcelProof/actions/runs/47995366616) failed. Branch run [49617979411](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49617979411) also failed with no job details returned. Deployment is not verified.
+- ParcelProof manifest pins React 19.2.7, Vite 8.1.5, TypeScript 7.0.2, Vitest 4.1.10 and Node >=22.13. Lockfile root metadata is stale (0.1.0 vs manifest 0.2.0; root specs show `latest`). Treat as reproducibility warning, not proven install failure: the historical main CI passed `npm ci`. Do not switch deploy workflow from `npm install` to `npm ci` until the lockfile is regenerated and verified.
+- Reconciled PerchReedsy [PR #6](https://github.com/mycomind4-arch/perchreedsy/pull/6): Worker image allowlist, base64 validation, signatures, decoded-size cap and Worker tests. GitHub Actions [49365838090](https://github.com/mycomind4-arch/perchreedsy/actions/runs/49365838090) passed; Cloudflare preview failed and was not deployed. Remaining issue: request body is parsed before an explicit streaming limit; signature checks do not establish full image decodability.
+- Reconciled MailMyPDF Platform [PR #34](https://github.com/mycomind4-arch/mailmypdf-platform/pull/34): fixes cached-result retrieval and adds retry, failure-release and concurrency tests. Actions [49365468539](https://github.com/mycomind4-arch/mailmypdf-platform/actions/runs/49365468539) completed successfully. The adapter remains in-memory, not durable across process restarts/multiple instances. PR #32 remains separate.
+- Reconciled MycoMind Unified [PR #1](https://github.com/mycomind4-arch/mycomind-unified/pull/1): documentation-only Node >=22.13 and default data/workspace path corrections.
+- Created this durable ledger in private MycoMind Unified operations docs on branch `docs/github-portfolio-audit-ledger-20261215`; [PR #2](https://github.com/mycomind4-arch/mycomind-unified/pull/2) is open and draft. It is not on main until reviewed/merged.
+- Inspected MycoMind Unified and XX1 root manifests. Both have similar workspaces and build scripts; Unified adds `m7:functional`. No canonical successor decision made.
+- Inspected QuoteCheck manifest/tree: TanStack Start/Vite, Wrangler, Vitest/Playwright, and dedicated quote engine tests under `src/lib/quotecheck-engine/tests`.
+- Inspected MycoMind Portfolio manifest and Wrangler config: static build/prerender, Playwright E2E, Cloudflare Pages output `dist/client`.
+- Inspected Capitol Lens `backend/app/routers/review.py`: bulk approval checks explicit confirmation and queue count but is not bound to exact candidate IDs and document hashes.
+- Inspected PermitSignal CI: Python 3.11/3.12 matrix, Ruff, pytest and pip-audit configured; no current successful run claimed.
+- Inspected AccessForge manifest/workflow tree; analyzer build is part of root build, but analyzer package tests/portability and PDF isolation remain to verify.
+- Inspected TrustTrace manifest/CI. Workflow lacked an explicit GITHUB_TOKEN permission block. Existing PR #15 modifies CSP/tests and #16 DNS/URL security/tests, not the workflow. Added only `permissions: contents: read` on `security/ci-readonly-token-20261215`; opened [PR #17](https://github.com/mycomind4-arch/TrustTrace/pull/17). No matching Actions run was returned at inspection time, so this is **pending CI validation**, not yet verified.
+- Inspected Advanced Search manifest/workflow tree; separate CodeRadar workflow runs Node tests on `coderadar/**`; application execution authorization still needs source-level audit.
+- Inspected Redact Desk workflow/tree; root `package.json` returned 404, so root manifest is not established.
+- Inspected MycoMind Project Configs README/tree. It is intentionally a private bootstrap configuration source, so this ledger lives in Unified operations docs instead.
 
-### Open pull requests created or previously established
+## Current PR register
 
-| Repository | PR | Scope | Current evidence |
+| Repository | PR | Scope | Evidence |
 |---|---:|---|---|
-| ParcelProof | [#7](https://github.com/mycomind4-arch/ParcelProof/pull/7) | SEO/social metadata | CI passed |
-| PerchReedsy | [#6](https://github.com/mycomind4-arch/perchreedsy/pull/6) | Worker image validation | GitHub CI passed; Cloudflare preview failed/not deployed |
-| MailMyPDF Platform | [#34](https://github.com/mycomind4-arch/mailmypdf-platform/pull/34) | In-memory idempotency cache | All listed CI checks passed |
+| ParcelProof | [#7](https://github.com/mycomind4-arch/ParcelProof/pull/7) | SEO/social metadata | Actions 49618004008 passed |
+| PerchReedsy | [#6](https://github.com/mycomind4-arch/perchreedsy/pull/6) | Worker image validation | Actions 49365838090 passed; Cloudflare preview failed/not deployed |
+| MailMyPDF Platform | [#34](https://github.com/mycomind4-arch/mailmypdf-platform/pull/34) | In-memory idempotency cache | Actions 49365468539 passed |
 | MycoMind Unified | [#1](https://github.com/mycomind4-arch/mycomind-unified/pull/1) | Setup documentation | Source/lockfile cross-check; docs-only |
+| MycoMind Unified | [#2](https://github.com/mycomind4-arch/mycomind-unified/pull/2) | Durable private audit ledger | Documentation-only; draft |
+| TrustTrace | [#17](https://github.com/mycomind4-arch/TrustTrace/pull/17) | Read-only CI token permissions | Awaiting Actions run |
 
-### Pilot current state — ParcelProof
+## Repository inventory snapshot
 
-- Repository default branch: `main`.
-- Main head at inspection: `b69109beead9806ee5c7e42a83979f379cefb22b`.
-- Main tree is not a deployment receipt.
-- Manifest: React 19.2.7, Vite 8.1.5, TypeScript 7.0.2, Vitest 4.1.10, Node >=22.13, MIT.
-- `package-lock.json` root metadata differs from `package.json`: lock root version 0.1.0 versus manifest 0.2.0, and lock root dependency specs show `latest` while manifest pins versions. This is a reproducibility maintenance warning; historical `npm ci` success does not prove the current lockfile has been regenerated from the current manifest.
-- Current `.github/workflows/ci.yml` runs `npm ci`, tests, and build on push/PR.
-- Current Cloudflare Pages workflow is manually triggered in the inspected default-branch file. Recent Actions API records show failed workflow runs; exact failure reason remains unavailable from the returned job details.
-- SEO metadata PR #7 is one-file-only and does not invent a canonical URL or preview image.
-- Existing open draft PRs #3–#6 are preserved; do not create duplicate Dependabot, CodeQL, nav accessibility, deployment guard, or security-header work.
+GitHub returned 76 repositories for `mycomind4-arch` on 2026-12-15: 63 non-archived and 13 archived. This is inventory metadata, not a claim that all non-archived repositories were audited.
 
-## Repository audit status
+### Targeted source audits this run
 
-Status key:
-- **Pilot / source audited:** current tree and selected source/configuration files inspected; not a full production-readiness certification.
-- **Targeted audit:** specific source/config/manifest areas inspected; remaining audit scope listed.
-- **Inventory only:** repository metadata discovered; no substantive source audit completed.
-- **Archived:** excluded from active improvement queue unless a successor relationship requires review.
-
-| Repository | Status | Evidence / next action |
+| Repository | State | Next action |
 |---|---|---|
-| ParcelProof | Pilot / source audited | PRs #3–#7; inspect CSP/deployment PR diffs and resolve lockfile reproducibility without overlapping existing work. |
-| PerchReedsy | Targeted audit | PR #6; add pre-parse streaming request limit and full decode tests after Cloudflare failure details are understood. |
-| MailMyPDF Platform | Targeted audit | PR #32 and #34; review root/package license and persistent idempotency requirements. |
-| MycoMind Unified | Targeted audit | PR #1; compare app/server/package source with XX1 before canonicalization. |
-| MycoMind XX1 | Targeted audit | Existing PRs #1–#3; compare source, tests and package deltas against Unified. |
-| QuoteCheck | Targeted audit | Manifest/tree and engine test paths inspected; inspect auth, upload/parser boundaries, SEO, deployment and live build evidence. |
-| MycoMind Portfolio | Targeted audit | Manifest/Wrangler config inspected; inspect portfolio inventory data, asset integrity, accessibility and deployed evidence. |
-| Capitol Lens | Targeted audit | Review approval route; design exact candidate-ID/hash-bound approval with regression tests. |
-| PermitSignal | Targeted audit | CI workflow inspected; inspect CSV import boundaries, SQLite persistence, tests and deployment evidence. |
-| AccessForge | Targeted audit | Root manifest/workflow tree; inspect analyzer package manifest/tests, SSRF boundaries and PDF process isolation. |
-| TrustTrace | Targeted audit | Manifest/CI tree; inspect URL/DNS validation, redirect handling, persistence and deployment evidence. |
-| Advanced Search | Targeted audit | Root manifest/workflow tree; inspect execution authorization, sandbox boundaries and app workspace manifests. |
-| Redact Desk | Targeted audit | Workflow/tree inspected; root package manifest not found at root. Locate actual app manifests and redaction tests. |
-| MycoMind Project Configs | Targeted audit | Private bootstrap-config repo; keep audit ledger out of this repo by design. |
-| FairProcess Maps | Inventory / prior deployment evidence only | Prior Actions deployment step was recorded successful; re-check current deployment and live health. |
-| CivicLedger | Inventory / existing PRs | Reconcile existing CI and npm portability PRs before new work. |
-| Case Evidence | Inventory / existing PR | Review manifest validation PR and privacy/evidence freshness. |
-| MycoCommander | Inventory / prior source finding | Symlink/race boundary test plan remains open. |
-| Appeal Mail | Inventory / existing PR | Verify canonical runtime/pricing package consumption. |
-| Deal Intelligence Command Center | Inventory / privacy flag | Public repo has agent-memory/config paths; review exposure without reading/reproducing private memory content. |
-| Humboldt Records Watch | Inventory / prior CI evidence | Re-check lockfile/workspace and ingestion limits. |
-| Humboldt Digital Commons | Inventory | Schema validation and deployment evidence pending. |
-| CivicLedger Hub | Inventory | Auth/adapters audit pending. |
-| Code Sale Finder | Inventory | Full source/stack audit pending. |
-| ContentForge AI | Inventory | Full source/stack audit pending. |
-| Pixel Perfect Replica | Inventory | Determine whether this is an active distinct product or successor/duplicate before work. |
-| Humboldt Blues Forge | Inventory | Full source/stack audit pending. |
-| Ruthless Investigator | Inventory | Full source/stack audit pending. |
-| Image Upscale | Inventory | Full source/stack audit pending. |
-| Agent X | Inventory | Determine active role and overlap with God’s Eye SuperAgent. |
-| Gov Reply | Inventory | Compare with Permit Response/Permit Reply before audit. |
-| Permit Response | Inventory | Compare with Gov Reply/Permit Reply before audit. |
-| Debt Defense | Inventory | Full source/stack audit pending. |
-| MailMyPDF All | Inventory | Treat as legacy/successor candidate; compare against Mail-A-PDF and Platform before new changes. |
-| Permit Reply | Inventory | Compare with Gov Reply/Permit Response before audit. |
-| Project Unify | Inventory | Determine successor relationship to MycoMind Unified. |
-| Bolt.diy- | Inventory | Full source/stack audit pending. |
-| Exact Page Builder | Inventory | Compare with MycoMind Studio and starter before audit. |
-| Atelier | Inventory | Historical builder; compare with Base44 Atelier and current MycoMind. |
-| Base44 Atelier | Inventory | Historical/experimental; compare before audit. |
-| Base44 | Inventory | Vendor/source archive candidate; avoid duplicate maintenance. |
-| Lovable | Inventory | Vendor/source archive candidate; avoid duplicate maintenance. |
-| Manus | Inventory | Vendor/source archive candidate; avoid duplicate maintenance. |
-| Mail-A-PDF | Inventory | Candidate successor; compare with MailMyPDF Platform and portfolio integration. |
-| Appeal Desk 2 | Inventory | Compare with Appeal Mail before audit. |
-| Private Office 2 | Inventory | Determine whether this is a distinct active product. |
-| MycoMind TanStack Starter | Inventory | Reusable starter candidate; compare with portfolio's package dependencies. |
-| Standalone | Inventory | Large legacy platform; inspect before any extraction or consolidation. |
-| Mycomind | Inventory | Compare with MycoMind Unified/XX1; no canonical status assumed. |
-| Alves Roofing | Inventory | Product deployment and client handoff audit pending. |
-| Dennis Ellis Trellis | Inventory | Compare with archived Dennis Ellis variants; identify correct canonical source. |
-| TrusteeBridge | Inventory | New private product; inspect scope and stack. |
-| Gods Eye SuperAgent | Inventory | Large private platform; inspect security, execution permissions and successor relationships. |
-| Gods Eye Vendor Archive | Inventory | Archive; no active improvement unless dependency/license review requires it. |
-| MycoMind Studio | Inventory | Compare with Unified and starter; no duplicate engine work. |
-| MycoBurn | Inventory | New private product; inspect scope and stack. |
-| StatusLab FairProcess | Inventory | Compare with FairProcess Maps before work. |
-| LetterLark | Inventory | Active repository; exclude only when task scope or portfolio status says so, not by assumption. |
-| Blackfiles Intelligent Report | Inventory | Private active candidate; inspect data/security boundary. |
-| Anything | Inventory | Broad historical experiment; inspect only after active products and successor resolution. |
-| DennisEllisTrellis | Inventory | Older/duplicate candidate; compare with Dennis Ellis Trellis. |
-| Apex Solver | Inventory | Full source/stack audit pending. |
-| Ruth Solv Flow | Inventory | Full source/stack audit pending. |
-| Nocode Reviewed | Archived | Excluded from active queue. |
-| Custom Engrave Studio | Archived | Excluded from active queue. |
-| Direct Screen Dup | Archived | Excluded from active queue. |
-| Genesis Design | Archived | Excluded from active queue. |
-| Coastal Scribe | Archived | Excluded from active queue. |
-| Stellar Listing Glimmer | Archived | Excluded from active queue. |
-| Glassy Dreams | Archived | Excluded from active queue. |
-| No Code Reviews | Archived | Excluded from active queue. |
-| Nurture Build Verse | Archived | Excluded from active queue. |
-| Pixel Perfect Replica (archived variant) | Archived | Excluded unless needed for successor comparison. |
-| Instant Audience Engine | Archived | Excluded from active queue. |
-| DennisEllisTrellis archived variant | Archived | Excluded unless needed for canonical source comparison. |
-| QuoteCheck Legacy | Archived | Successor is QuoteCheck; no duplicate improvements. |
+| ParcelProof | Pilot/source and config audited | Resolve lockfile root mismatch; investigate failed Pages workflow; preserve PRs #3–#7 |
+| PerchReedsy | Worker/config/PR audited | Add bounded request streaming before JSON parse and full image decode tests after PR #6 review |
+| MailMyPDF Platform | Runtime/CI/PR audited | Review package license; persistent idempotency only if needed |
+| MycoMind Unified | Root manifest/docs audited | Compare app/server/package source against XX1 |
+| MycoMind XX1 | Root manifest/tree audited | Compare package and app capabilities against Unified |
+| QuoteCheck | Manifest/tree/CI audited | Audit auth, document upload/parser boundaries, SEO and deployment |
+| MycoMind Portfolio | Manifest/Wrangler/CI audited | Audit inventory data, assets, accessibility and deployed evidence |
+| Capitol Lens | Review router/manifest audited | Candidate-ID and content-hash-bound approval |
+| PermitSignal | CI workflow inspected | Audit CSV import, SQLite persistence, tests and deployment |
+| AccessForge | Manifest/workflow tree inspected | Inspect analyzer package tests, dependencies and PDF resource limits |
+| TrustTrace | Manifest/CI inspected | Audit URL/DNS revalidation and redirects; PR #17 pending CI |
+| Advanced Search | Manifest/workflow tree inspected | Audit execution authorization and sandbox boundaries |
+| Redact Desk | Workflow/tree inspected | Locate actual package manifest and redaction test suites |
+| MycoMind Project Configs | README/tree inspected | Keep purpose-specific bootstrap config separate from audit ledger |
 
-**Inventory count:** 76 repositories returned by GitHub for `mycomind4-arch` on 2026-12-15. 13 marked archived; 63 non-archived. This is a metadata snapshot, not a claim that all 63 have been source-audited.
+## Reusable engine registry
 
-## Reusable engine register
-
-| Candidate | Canonical path | Dependencies / tests / license | Portability and risk |
+| Candidate | Canonical path | Dependencies / tests / license | Portability / risk |
 |---|---|---|---|
-| QuoteCheck universal quote/document analysis | `QuoteCheck/src/lib/quotecheck-engine/` | Test suite present (money, ledger, exclusions, quality regressions, profiles, synthetic quotes); dependency/license review still required | High-value candidate; isolate parser and AI provider adapters before extraction. |
-| AccessForge document analyzer | `AccessForge/packages/analyzer/` | PDF.js, JSZip, fast-xml-parser and workspace package dependencies; root MIT; package-specific tests not confirmed | Promising, but workspace coupling and PDF resource exhaustion require work. |
-| MycoMind UI | Unified/XX1 `packages/mycomind-ui-components/` | React ecosystem; root MIT; Vitest config present | High within MycoMind; compare package trees before duplication. |
-| Legal evidence UI | Unified/XX1 `packages/legal-evidence-components/` | React ecosystem; root MIT; Vitest config present | High within MycoMind; preserve one canonical source after comparison. |
-| Newsletter components | Unified/XX1 `packages/newsletter-components/` | React ecosystem; tests/config present | High; verify package notices and standalone build. |
-| Book Studio | Unified `packages/book-studio/` | Tiptap, Mammoth, PDF.js, Tesseract, Zustand; root MIT | Medium; Book model/store coupling. |
-| MailMyPDF runtime | `mailmypdf-platform/packages/runtime/` | TypeScript/Node; in-memory idempotency repair PR #34; root/package licensing needs review | Medium; do not claim persistent idempotency. |
-| Deal triage | Deal Intelligence `src/pipeline/dealTriageEngine.ts` and `functions/dealTriageEngine.ts` | Deno-oriented; identical Git blob observed in both paths; repository license/tests not established | Low until environment adapters and repository privacy are addressed. |
+| QuoteCheck analysis engine | `QuoteCheck/src/lib/quotecheck-engine/` | Tests cover money, ledger, exclusions, quality regressions, profiles and synthetic quotes; dependency/license review remains | High value; isolate parser/provider adapters |
+| AccessForge analyzer | `AccessForge/packages/analyzer/` | PDF.js, JSZip, fast-xml-parser and workspace dependencies; root MIT; package-specific tests not confirmed | Promising; workspace coupling and PDF resource exhaustion |
+| MycoMind UI | Unified/XX1 `packages/mycomind-ui-components/` | React; root MIT; Vitest config | High within ecosystem; compare before duplication |
+| Legal evidence UI | Unified/XX1 `packages/legal-evidence-components/` | React; root MIT; Vitest config | High within ecosystem |
+| Newsletter UI | Unified/XX1 `packages/newsletter-components/` | React; tests/config present | High; verify standalone package build and notices |
+| Book Studio | Unified `packages/book-studio/` | Tiptap, Mammoth, PDF.js, Tesseract, Zustand; root MIT | Medium; internal Book model/store coupling |
+| MailMyPDF runtime | Platform `packages/runtime/` | TypeScript/Node; PR #34 fixes memory adapter; package license needs review | Medium; not persistent idempotency |
+| Deal triage | Deal Intelligence `src/pipeline/dealTriageEngine.ts` and `functions/dealTriageEngine.ts` | Deno-oriented; identical Git blob observed; tests/license not established | Low until environment adapters and privacy review |
 
-Do not copy an engine into a second project when a package or canonical source already exists. Record dependency/license/test status before extraction.
+## Full inventory names
+
+```text
+custom-engrave-studio [archived]
+nocodereviewed [archived]
+Anything
+dennisellistrellis
+direct-screen-dup [archived]
+apex-solver
+genesis-design [archived]
+coastal-scribe [archived]
+stellar-listing-glimmer [archived]
+glassy-dreams [archived]
+no-code-reviews [archived]
+nurture-build-verse [archived]
+ruth-solv-flow
+pixel-perfect-replica [archived]
+instant-audience-engine [archived]
+dennisellistrellis-437e7ec1 [archived]
+redact-desk
+AccessForge
+humboldt-digital-commons
+permitsignal
+ParcelProof
+code-sale-finder
+humboldt-records-watch
+civic-ledger
+civic-ledger-hub
+contentforge-ai
+TrustTrace
+deal-intelligence-command-center
+pixel-perfect-replica-fd2f279e
+fairprocessmaps
+humboldt-blues-forge
+capitol-lens
+ruthlessinvestigator
+appeal-mail
+advanced-search
+image-upscale
+mailmypdf-platform
+agent-x
+gov-reply
+permit-response
+debt-defense
+case-evidence
+mailmypdf-all
+permit-reply
+project-unify
+bolt.diy-
+exact-page-builder
+Atelier
+base44-atelier
+Base44
+lovable
+manus
+perchreedsy
+QuoteCheck-legacy [archived]
+QuoteCheck
+Mail-A-PDF
+Appeal-Desk-2
+Private-Office-2
+mycomind-tanstack-starter
+Standalone
+Mycomind
+mycomindxx1
+mycocommander
+alves-roofing
+mycomind-portfolio
+dennis-ellis-trellis
+mycomind-unified
+TrusteeBridge
+gods-eye-superagent
+gods-eye-vendor-archive
+mycomind-project-configs
+mycomind-studio
+mycoburn
+statuslab-fairprocess
+letterlark
+blackfiles-intelligent-report
+```
 
 ## Exact next actions
 
-1. **ParcelProof:** inspect #7 result (CI passed), preserve PRs #3–#6; investigate failed Cloudflare workflow runs and the lockfile root mismatch. Do not convert the current `npm install` deployment step to `npm ci` until lockfile consistency is fixed.
-2. **PerchReedsy:** inspect Cloudflare preview build failure details if accessible through GitHub evidence; add a streaming request-size limit before `request.json()` and full decoder tests in a separate branch after PR #6 scope is reconciled.
-3. **MailMyPDF Platform:** inspect PR #34 and #32 checks/diffs; retain distinction between in-memory and durable idempotency.
-4. **MycoMind Unified vs XX1:** compare app/server source, package trees, tests, and actual features; do not select a canonical successor from root manifests alone.
-5. **Capitol Lens:** exact candidate-ID and content-hash approval contract with transaction-safe revalidation and tests.
-6. **MycoCommander:** inspect filesystem path resolution and add symlink/TOCTOU tests.
-7. **AccessForge:** inspect analyzer package manifest/tests and isolate PDF parsing resource limits.
-8. Continue remaining active inventory in descending product value, resolving duplicate/successor families before edits.
+1. ParcelProof: check PR #7 (CI passed); investigate failed Pages workflow; do not use `npm ci` in deploy workflow until lockfile is regenerated and verified.
+2. PerchReedsy: Cloudflare preview failure details; request streaming limit before `request.json()`; full decoder tests.
+3. MailMyPDF Platform: review #32/#34; keep in-memory versus persistent idempotency distinct.
+4. MycoMind Unified/XX1: compare app/server source, package trees, tests and features before selecting canonical successor.
+5. Capitol Lens: exact candidate ID and document hash approval with transaction-safe revalidation.
+6. MycoCommander: symlink/TOCTOU regression tests.
+7. AccessForge: analyzer tests and PDF process isolation.
+8. Continue remaining active inventory in product-value order, resolving duplicate/successor families first.
 
-## Rules for updating this ledger
+## Ledger maintenance rules
 
-- Update the snapshot date and current run section only with live GitHub evidence.
-- Record branch names, PR numbers/URLs, head SHAs, exact Actions run URLs, and individual check outcomes.
-- Mark a repository source-audited only after inspecting its tree plus relevant source, manifest, tests, workflows, license, and deployment configuration.
-- Distinguish configured, CI-verified, preview-deployed, production-deployed, and live-health-verified.
-- Never count a PR's proposed change as part of `main`.
-- Never mark production readiness from a successful build alone.
-- Preserve historical findings but mark them superseded when live evidence disproves them.
-- Do not expose secrets, personal memory contents, or private customer data in this ledger.
+- Update only from live GitHub evidence.
+- Record branch names, PR URLs/numbers, head SHAs, Actions run URLs and exact outcomes.
+- Mark source-audited only after tree, source, manifest, tests, workflows, license and deployment configuration are inspected.
+- Distinguish configured, CI-verified, preview-deployed, production-deployed and live-health-verified.
+- Never count PR changes as main changes.
+- Never infer production readiness from a successful build.
+- Preserve historical findings but supersede them when new evidence disproves them.
+- Do not include secrets, personal memory contents or customer data.
