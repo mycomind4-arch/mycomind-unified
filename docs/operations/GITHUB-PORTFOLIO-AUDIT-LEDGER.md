@@ -261,3 +261,21 @@ blackfiles-intelligent-report
 - TrustTrace's Cloudflare check is failed/not deployed.
 - PerchReedsy's Cloudflare check remains failed/unresolved.
 - No production deployment, live health check, local command execution, merge, secret access, production data modification, paid resource or repository setting change was performed in this run.
+
+
+### Additional targeted inspections — 2026-12-16
+
+- Inspected MycoCommander package.json and CI workflow. It is a private self-hosted Mac control/MCP bridge, Node >=22.12, with @modelcontextprotocol/sdk, @wonderwhy-er/desktop-commander 0.3.5 and Zod. CI declares contents: read and runs npm install, environment check and node --test. Lockfile presence was not verified in this run, so do not replace npm install with npm ci until package-lock.json is confirmed. Security priority remains filesystem path/symlink/TOCTOU boundaries and strict separation between local and remote control.
+- Inspected MycoMind Studio package.json. It is a private local control-plane service with Node's built-in test runner, a syntax-check lint command, OpenTelemetry API and Temporal client. No test execution or deployment evidence retrieved this run.
+- Inspected IP Mint Hardhat config. Solidity 0.8.20; configured Polygon, legacy Mumbai and Base RPC endpoints; deployer account is populated from DEPLOYER_PRIVATE_KEY when supplied. This is configuration only. No key values were accessed. Mumbai is a legacy testnet target; verify current supported network before any future testnet work. Never run deploy scripts as part of this audit.
+- Attempted root package manifests for ContentForge AI and Private Office 2; both returned 404. This means the guessed root package.json path is absent or inaccessible, not that the repositories contain no build system. Locate their actual source trees before classifying.
+- Attempted IP Mint .github/workflows/ci.yml and MycoMind Portfolio .github/workflows/deploy.yml; both returned 404 at those exact paths. No CI absence or deployment absence is inferred from these path-specific misses.
+
+| Repository | Scope | Status / next action |
+|---|---|---|
+| MycoCommander | Root manifest and CI workflow | Node 22 MCP bridge; verify lockfile, tests and filesystem boundary |
+| MycoMind Studio | Root manifest | Local control plane; inspect source, tests and persistence |
+| IP Mint | Manifest and Hardhat config | Network configuration present; deployment not verified; audit contract/auth/storage/costs without deployment |
+| ContentForge AI | Guessed root manifest returned 404 | Locate actual project manifest/tree |
+| Private Office 2 | Guessed root manifest returned 404 | Locate actual project manifest/tree |
+
