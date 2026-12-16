@@ -191,3 +191,73 @@ blackfiles-intelligent-report
 - Never infer production readiness from a successful build.
 - Preserve historical findings but supersede them when new evidence disproves them.
 - Do not include secrets, personal memory contents or customer data.
+
+
+## Current run — 2026-12-16
+
+### Work completed
+
+- Refreshed the installed-repository inventory from GitHub: 76 accessible repositories, 63 non-archived and 13 archived. This is an inventory snapshot, not 76 completed audits.
+- Rechecked ParcelProof as the pilot. The default-branch index.html still has only the short generic description and title; the improvement is isolated in PR #7. PR #7 head is ea1a95cb81bdd2d8e9bd8626314b4c4b0e74b33c. GitHub Actions run [49618004008](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49618004008) completed successfully. The PR evidence reports npm ci, npm test, and npm run build passed. This verifies CI for the metadata branch only, not production indexing or deployment.
+- Confirmed ParcelProof CI workflow on main declares permissions: contents: read, Node 22.13.1, npm ci, tests and build. The previous lockfile root-metadata mismatch remains a warning, not a confirmed installation failure. Do not duplicate CI permission work or alter main.
+- Rechecked TrustTrace PR #17. Its head is 7ae7d37338a8c6e74179dc91ee54cd07d1de67a2. GitHub Actions run [49618419919](https://github.com/mycomind4-arch/TrustTrace/actions/runs/49618419919) completed successfully. The separate Cloudflare Workers preview check failed and the PR comment explicitly reports “Not deployed”; this is not a successful preview. The source workflow still uses npm install; inspect whether a committed lockfile exists before proposing npm ci.
+- Rechecked PerchReedsy PR #6 details. GitHub Actions pass as previously recorded; the Cloudflare build remains failed/unresolved. No deployment is claimed.
+- Inspected Capitol Lens backend/app/routers/review.py. The expected_count check uses isinstance(expected_count, int), which accepts Python booleans. Guessed test paths backend/tests/test_review.py and backend/test_review.py returned 404; no test path has been established, so no patch was made.
+- Inspected IP Mint package.json: Next.js 14, NextAuth, ethers, Stripe, PostgreSQL, Puppeteer, Pinata and Hardhat are declared. Contract deployment scripts target Polygon and legacy Mumbai testnet. These are configuration declarations only; no deployment or live app evidence was retrieved. Hosting/payment/storage costs and secret requirements must be mapped before activation; no spending or deployment proposed.
+- Inspected MycoMind Portfolio package.json: Vite/React, prerender script, Playwright E2E, and numerous local tarball dependencies under vendor/ including MailMyPDF and MycoMind engines. Verify tarball provenance, license notices and lockfile reproducibility before extracting or upgrading packages.
+- Recompared MycoMind Unified and XX1 manifests. Both declare the same npm workspace patterns and nearly identical build/test scripts. Unified additionally declares m7:functional, and its Codex SDK range is newer (^0.177.3 versus ^0.174.0). This alone does not establish the canonical successor; source-level app/server and package comparison remains required.
+- Inspected Appeal Mail manifest: it consumes versioned GitHub release tarballs for @mailmypdf/pricing and @mailmypdf/runtime, plus Supabase and Stripe. This is a useful integration boundary, but package release immutability, licensing and free-tier usage limits need verification.
+- Inspected Humboldt Records Watch manifest: pnpm 11.11.0, Node >=22, recursive build/lint/typecheck and Vitest. Lockfile and workflow details were not retrieved this run.
+- Inspected Redact Desk pyproject.toml: Python >=3.11, FastAPI, PDF/image processing, optional Presidio/Docling/PaddleOCR git dependencies, pytest and Ruff. Optional OCR/document engines may be resource-heavy; they should remain optional and should not be installed in a minimal free deployment by default.
+
+### Current PR status updates
+
+| Repository | PR | Current evidence |
+|---|---:|---|
+| ParcelProof | [#7](https://github.com/mycomind4-arch/ParcelProof/pull/7) | Draft/open; Actions 49618004008 passed |
+| TrustTrace | [#17](https://github.com/mycomind4-arch/TrustTrace/pull/17) | Draft/open; Actions 49618419919 passed; Cloudflare preview failed/not deployed |
+| PerchReedsy | [#6](https://github.com/mycomind4-arch/perchreedsy/pull/6) | Draft/open; GitHub CI passed; Cloudflare build failed/unresolved |
+| MailMyPDF Platform | [#34](https://github.com/mycomind4-arch/mailmypdf-platform/pull/34) | Draft/open; previous all-checks pass remains evidence |
+
+### Repositories inspected or rechecked this run
+
+| Repository | Scope | Status / next action |
+|---|---|---|
+| ParcelProof | Main HTML, CI workflow, PR #7 and Actions | Pilot remains active; metadata PR CI verified; investigate Cloudflare Pages failure and lockfile root mismatch |
+| TrustTrace | CI workflow, PR #17 and Actions | Read-only token PR CI verified; Cloudflare preview failed/not deployed; continue DNS/redirect audit |
+| PerchReedsy | PR #6 full diff/status | GitHub CI verified; Cloudflare build blocker; request streaming limit and full decoder validation remain |
+| Capitol Lens | Review endpoint and requirements | Boolean expected_count defect confirmed; locate actual test suite before patch |
+| IP Mint | Root package manifest | Activation/deployment not verified; audit contract config, environment requirements and free operating cost |
+| MycoMind Portfolio | Root package manifest | Audit local vendor tarballs, license/provenance and deployment asset paths |
+| QuoteCheck | Root package manifest | Vite/TanStack/Nitro/Cloudflare, Vitest and Playwright; continue analyzer/auth audit |
+| MycoMind Unified | Root package manifest | Compare source/packages with XX1; preserve current ledger PR |
+| MycoMind XX1 | Root package manifest | Compare source/packages with Unified; do not retire |
+| Appeal Mail | Root package manifest | Versioned runtime/pricing release dependencies; audit release provenance and lockfile |
+| Humboldt Records Watch | Root package manifest | Verify pnpm lockfile, workflows, DB migration safety and tests |
+| Redact Desk | Python project manifest | Optional OCR engines and PDF/image stack; locate source tests and deployment profile |
+
+### New audit findings and decisions
+
+- TrustTrace PR #17 is now CI-verified, but its Cloudflare preview is explicitly not deployed. Do not describe it as a successful deployment.
+- IP Mint is a dormant activation candidate until deployment evidence, wallet/auth boundaries, contract network configuration, and no-cost hosting assumptions are verified. Existing Stripe/Pinata/PostgreSQL declarations do not prove active billing or current spend.
+- MycoMind Portfolio vendors multiple internal packages as local tarballs. Treat those tarballs as release artifacts: preserve checksums/provenance and license notices; avoid copying source engines into the portfolio repo.
+- Appeal Mail's GitHub release tarball dependencies create a useful shared-runtime seam. Do not replace them with copied implementation files.
+- Capitol Lens boolean count validation should be fixed only after the real tests are located and an exact-candidate approval design is agreed in code. Count-only approval remains the more significant integrity risk; no partial patch submitted.
+
+### Exact next actions
+
+1. ParcelProof: investigate Cloudflare Pages workflow failure and verify lockfile consistency without changing main; retain PR #7 CI success evidence.
+2. PerchReedsy: inspect Cloudflare build logs via the existing build link; add bounded request streaming before JSON parsing and full image decoder tests only on a feature branch.
+3. MailMyPDF Platform: reconcile PR #32/#34 and document the boundary between in-memory and durable idempotency.
+4. MycoMind Unified/XX1: compare server routes, project execution, Book Studio integration, package exports, tests and commit ancestry; do not select a canonical repo from manifests alone.
+5. Capitol Lens: locate test files using repository tree/code search; then test boolean rejection and exact candidate ID/hash approval with transactional revalidation.
+6. IP Mint: inspect app routes, Hardhat config, contract source, environment variable names (never values), lockfile and deployment evidence; do not run paid or chain deployment commands.
+7. MycoMind Portfolio: inspect vendor tarball metadata/checksums and verify every portfolio link/asset against live deployment evidence.
+8. Continue active repository inventory, prioritizing current products and avoiding archived/successor duplicates.
+
+### Evidence discipline update
+
+- PR #7 and PR #17 are CI-verified on their feature branches only.
+- TrustTrace's Cloudflare check is failed/not deployed.
+- PerchReedsy's Cloudflare check remains failed/unresolved.
+- No production deployment, live health check, local command execution, merge, secret access, production data modification, paid resource or repository setting change was performed in this run.
