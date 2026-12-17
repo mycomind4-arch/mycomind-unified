@@ -1,0 +1,24 @@
+name: MCP Registry Book Editor Pilot
+
+on:
+  push:
+    branches:
+      - feature/mcp-registry-book-editor-pilot
+  pull_request:
+    branches:
+      - feature/chatgpt-book-editor
+
+jobs:
+  registry-pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx tsc --noEmit -p apps/book-editor-mcp/tsconfig.json
+      - run: npx vitest run apps/book-editor-mcp/src/book-store.test.ts
