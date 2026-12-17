@@ -3,8 +3,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readFile, stat } from 'node:fs/promises';
 import {
-  applySectionEdit, countWords, exportMarkdown, insertIllustration, listBooks,
-  listRevisions, loadBook, parsePdf, removeSection, restoreRevision, saveBook,
+  addSection, applySectionEdit, countWords, exportMarkdown, insertIllustration, listBooks,
+  listRevisions, loadBook, parsePdf, removeSection, reorderSection, restoreRevision, saveBook, updateBookMetadata,
 } from './book-store.js';
 
 const server = new McpServer({ name: 'mycomind-book-editor', version: '0.1.0' });
@@ -22,8 +22,8 @@ code{color:#d3baff}
 </style></head>
 <body><main class="card"><div class="eyebrow">MYCOMIND · BOOK STUDIO</div>
 <h1>PDF manuscript editor</h1>
-<p>Open this PDF in ChatGPT Desktop, then ask ChatGPT to import and edit the manuscript. The editor preserves the original PDF and stores reversible revisions locally.</p>
-<div class="step"><b>1. Import</b><br>Ask: <code>Import this PDF into Book Studio.</code></div>
+<p>Attach a PDF to this ChatGPT conversation and ask ChatGPT to import it, or open the PDF in ChatGPT Desktop. The editor preserves the original and stores reversible revisions locally.</p>
+<div class="step"><b>1. Import</b><br>Ask: <code>Import this PDF into Book Studio.</code> (ChatGPT web and Desktop supported)</div>
 <div class="step"><b>2. Edit</b><br>Ask for chapter rewrites, deletions, restructuring, expansion or illustration placement.</div>
 <div class="step"><b>3. Export</b><br>Ask for the revised manuscript as Markdown. DOCX, EPUB and print-ready PDF export will be connected to Book Studio in a later milestone.</div>
 </main></body></html>`;
@@ -40,6 +40,56 @@ const fileSchema = z.object({
     name: z.string().min(1),
     resourceUri: z.string().min(1),
   }),
+});
+
+const chatFileSchema = z.object({
+  file: z.object({
+    download_url: z.string().url(),
+    file_id: z.string().min(1),
+    mime_type: z.string().optional(),
+    file_name: z.string().optional(),
+  }),
+});
+
+server.registerTool('book.import_chat_pdf', {
+  title: 'Import PDF attached to chat',
+  description: 'Import a PDF attached to the current ChatGPT conversation into MycoMind Book Studio. ChatGPT supplies a temporary file download URL and file ID. Extracts selectable text, identifies chapters, records source page numbers and stores an untouched original plus a revisioned editable manuscript.',
+  inputSchema: chatFileSchema,
+  _meta: {
+    'openai/fileParams': ['file'],
+    ui: { resourceUri: 'ui://book-editor/pdf-viewer' },
+  },
+}, async ({ file }) => {
+  const url = new URL(file.download_url);
+  const allowedHosts = (process.env.MYCOMIND_ALLOWED_FILE_HOSTS || 'files.oaiusercontent.com').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (url.protocol !== 'https:' || !allowedHosts.some(host => url.hostname.toLowerCase() === host || url.hostname.toLowerCase().endsWith('.' + host))) {
+    throw new Error('The ChatGPT file URL host is not on the configured allowlist. Configure MYCOMIND_ALLOWED_FILE_HOSTS with the official ChatGPT file-download host.');
+  }
+  const filename = file.file_name || 'uploaded-book.pdf';
+  if (!filename.toLowerCase().endsWith('.pdf')) throw new Error('Please attach a PDF book.');
+  if (file.mime_type && file.mime_type !== 'application/pdf' && file.mime_type !== 'application/octet-stream') {
+    throw new Error('The uploaded file is not identified as a PDF.');
+  }
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error('ChatGPT file download failed with HTTP ' + response.status + '.');
+  const declaredLength = Number(response.headers.get('content-length') || 0);
+  if (declaredLength > 50 * 1024 * 1024) throw new Error('PDF must be no larger than 50 MB.');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > 50 * 1024 * 1024) throw new Error('PDF must be a non-empty file no larger than 50 MB.');
+  const book = await parsePdf(bytes, filename);
+  await saveBook(book, bytes);
+  return {
+    content: [{ type: 'text', text: JSON.stringify({
+      imported: true, bookId: book.id, title: book.title, pageCount: book.sourceDocument.pageCount,
+      chapterCount: book.sections.length, wordCount: countWords(book), revision: book.revision,
+      sections: book.sections.map(section => ({ id: section.id, title: section.title, type: section.type, sourcePages: section.sourcePages })),
+      next: 'Use book.get_outline and book.read_section to inspect and edit the manuscript. The original PDF is preserved unchanged.',
+    }, null, 2) }],
+    structuredContent: {
+      imported: true, bookId: book.id, title: book.title, pageCount: book.sourceDocument.pageCount,
+      chapterCount: book.sections.length, wordCount: countWords(book), revision: book.revision,
+    },
+  };
 });
 
 server.registerTool('book.open_pdf', {
@@ -124,6 +174,45 @@ server.registerTool('book.apply_section_edit', {
     saved: true, bookId: book.id, revision: book.revision, wordCount: countWords(book),
     section: book.sections.find(item => item.id === args.sectionId)?.title,
   }, null, 2) }] };
+});
+
+server.registerTool('book.add_section', {
+  title: 'Add manuscript section',
+  description: 'Add a new chapter or front/back matter section using complete Tiptap JSON. Creates a reversible snapshot and requires the latest expectedRevision.',
+  inputSchema: {
+    bookId: z.string().uuid(), title: z.string().min(1).max(180),
+    type: z.enum(['frontmatter', 'chapter', 'backmatter']),
+    content: z.string().min(2).max(2_000_000),
+    expectedRevision: z.number().int().positive(),
+  },
+}, async args => {
+  const book = await addSection(args);
+  const section = book.sections[book.sections.length - 1];
+  return { content: [{ type: 'text', text: JSON.stringify({ added: true, sectionId: section.id, title: section.title, revision: book.revision }, null, 2) }] };
+});
+
+server.registerTool('book.reorder_section', {
+  title: 'Reorder manuscript section',
+  description: 'Move a chapter or section to a new zero-based position in the book. Creates a reversible snapshot and requires the latest expectedRevision.',
+  inputSchema: {
+    bookId: z.string().uuid(), sectionId: z.string().uuid(),
+    newOrder: z.number().int().nonnegative(), expectedRevision: z.number().int().positive(),
+  },
+}, async args => {
+  const book = await reorderSection(args);
+  return { content: [{ type: 'text', text: JSON.stringify({ reordered: true, revision: book.revision, outline: book.sections.map(section => ({ id: section.id, title: section.title, order: section.order })) }, null, 2) }] };
+});
+
+server.registerTool('book.update_metadata', {
+  title: 'Update book title and author',
+  description: 'Change manuscript title or author metadata. Creates a reversible snapshot and requires the latest expectedRevision.',
+  inputSchema: {
+    bookId: z.string().uuid(), title: z.string().min(1).max(180).optional(),
+    author: z.string().max(180).optional(), expectedRevision: z.number().int().positive(),
+  },
+}, async args => {
+  const book = await updateBookMetadata(args);
+  return { content: [{ type: 'text', text: JSON.stringify({ updated: true, title: book.title, author: book.author, revision: book.revision }, null, 2) }] };
 });
 
 server.registerTool('book.remove_section', {
