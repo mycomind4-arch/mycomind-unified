@@ -1,0 +1,50 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+const root = process.cwd();
+const tsxCli = resolve(root, 'node_modules/tsx/dist/cli.mjs');
+const entry = resolve(root, 'apps/book-editor-mcp/src/index.ts');
+const env = Object.fromEntries(Object.entries({ ...getDefaultEnvironment(), ...process.env }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+const childTransport = new StdioClientTransport({
+  command: process.execPath,
+  args: [tsxCli, entry],
+  env,
+  stderr: 'pipe',
+});
+const client = new Client({ name: 'mycomind-book-editor-readonly-proxy', version: '0.1.0' });
+const proxy = new McpServer({ name: 'mycomind-book-editor-project-gateway', version: '0.1.0' });
+
+await client.connect(childTransport);
+
+const bookId = z.string().uuid();
+const sectionId = z.string().uuid();
+const readOnlyTools = [
+  { name: 'book.list', title: 'List imported books', description: 'List manuscripts available to the authorized Book Studio project.', inputSchema: {} },
+  { name: 'book.get_outline', title: 'Read book outline', description: 'Read manuscript metadata and ordered section outline.', inputSchema: { bookId } },
+  { name: 'book.read_section', title: 'Read manuscript section', description: 'Read the complete editable content of one manuscript section.', inputSchema: { bookId, sectionId } },
+  { name: 'book.list_revisions', title: 'List book revisions', description: 'List saved reversible manuscript snapshots.', inputSchema: { bookId } },
+  { name: 'book.export_djbook', title: 'Export Book Studio manuscript', description: 'Export a read-only native .djbook copy.', inputSchema: { bookId } },
+  { name: 'book.export_markdown', title: 'Export manuscript as Markdown', description: 'Export a read-only Markdown copy of the current manuscript.', inputSchema: { bookId } },
+] as const;
+
+for (const tool of readOnlyTools) {
+  proxy.registerTool(tool.name, {
+    title: tool.title,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+  }, async args => client.callTool({ name: tool.name, arguments: args }));
+}
+
+await proxy.connect(new StdioServerTransport());
+
+const shutdown = async () => {
+  await proxy.close().catch(() => {});
+  await client.close().catch(() => {});
+  await childTransport.close().catch(() => {});
+};
+process.once('SIGINT', () => { void shutdown().finally(() => process.exit(0)); });
+process.once('SIGTERM', () => { void shutdown().finally(() => process.exit(0)); });
