@@ -92,7 +92,6 @@ export async function parsePdf(buffer: Buffer, filename: string): Promise<BookRe
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(buffer),
     useSystemFonts: true,
-    isEvalSupported: false,
     disableFontFace: true,
   });
   const pdf = await loadingTask.promise;
@@ -124,7 +123,7 @@ export async function parsePdf(buffer: Buffer, filename: string): Promise<BookRe
       page.cleanup();
     }
   } finally {
-    await pdf.destroy();
+    await loadingTask.destroy();
   }
 
   const hasText = pages.some(page => page.paragraphs.some(paragraph => paragraph.trim().length > 0));
