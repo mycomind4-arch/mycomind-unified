@@ -66,4 +66,32 @@ describe('MycoMind Book Editor store', () => {
     expect(doc.content[1].type).toBe('image');
     expect(doc.content[1].attrs.alt).toBe('Old forest');
   });
+
+  it('adds, reorders and updates book metadata with revision protection', async () => {
+    await setup();
+    const store = await import('./book-store');
+    const id = 'a2c7d4b1-90f5-4a3b-8f5d-1e3a2c4b5d6e';
+    const sectionId = 'b2c7d4b1-90f5-4a3b-8f5d-1e3a2c4b5d6e';
+    const emptyDoc = JSON.stringify({ type: 'doc', content: [] });
+    const book = {
+      id, title: 'Test Book', author: '', template: 'reedsy' as const,
+      sections: [{ id: sectionId, type: 'chapter' as const, title: 'Chapter 1', content: emptyDoc, order: 0, notes: [], sourcePages: [1] }],
+      coverImage: null, paragraphIndent: true, chapterNumbers: true, dailyGoal: 1000,
+      wordCountGoal: 1000, goalHistory: [], revision: 1,
+      sourceDocument: { filename: 'test.pdf', mimeType: 'application/pdf' as const, sizeBytes: 10, pageCount: 1, sha256: 'abc', extraction: 'selectable-text' as const, importedAt: new Date().toISOString() },
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    await store.saveBook(book);
+    const added = await store.addSection({ bookId: id, title: 'New Chapter', type: 'chapter', content: emptyDoc, expectedRevision: 1 });
+    expect(added.revision).toBe(2);
+    expect(added.sections).toHaveLength(2);
+    const newId = added.sections[1].id;
+    const moved = await store.reorderSection({ bookId: id, sectionId: newId, newOrder: 0, expectedRevision: 2 });
+    expect(moved.sections[0].id).toBe(newId);
+    const renamed = await store.updateBookMetadata({ bookId: id, title: 'A Better Title', author: 'Author', expectedRevision: 3 });
+    expect(renamed.title).toBe('A Better Title');
+    expect(renamed.author).toBe('Author');
+    expect(renamed.revision).toBe(4);
+  });
+
 });
