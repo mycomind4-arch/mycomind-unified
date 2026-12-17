@@ -9,8 +9,25 @@ export const BOOK_EDITOR_READ_ONLY_TOOLS = new Set([
   'book.export_markdown',
 ]);
 
+export const BOOK_EDITOR_PROJECT_TOOLS = new Set([
+  ...BOOK_EDITOR_READ_ONLY_TOOLS,
+  'book.import_chat_pdf',
+  'book.open_pdf',
+  'book.apply_section_edit',
+  'book.add_section',
+  'book.remove_section',
+  'book.reorder_section',
+  'book.update_metadata',
+  'book.insert_illustration',
+  'book.restore_revision',
+]);
+
 export function isBookEditorReadOnlyTool(name: string): boolean {
   return BOOK_EDITOR_READ_ONLY_TOOLS.has(name);
+}
+
+export function isBookEditorProjectTool(name: string): boolean {
+  return BOOK_EDITOR_PROJECT_TOOLS.has(name);
 }
 
 export function canExposePluginToProject(pluginId: string, projectId: string | undefined, granted: boolean): boolean {
