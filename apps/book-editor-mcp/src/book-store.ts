@@ -38,7 +38,7 @@ export type BookRecord = {
   updatedAt: string;
 };
 
-const root = resolve(process.env.MYCOMIND_BOOKS_DIR || join(homedir(), '.mycomind', 'books'));
+function booksRoot(): string { return resolve(process.env.MYCOMIND_BOOKS_DIR || join(homedir(), '.mycomind', 'books')); }
 const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const chapterHeading = /^(chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|part\s+\w+.*|prologue|epilogue|introduction|foreword|preface|afterword|conclusion|appendix(?:\s+.*)?)$/i;
 
@@ -192,7 +192,7 @@ export async function parsePdf(buffer: Buffer, filename: string): Promise<BookRe
 
 function bookDir(id: string): string {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Invalid book ID.');
-  return join(root, id);
+  return join(booksRoot(), id);
 }
 async function atomicJson(path: string, value: unknown) {
   const temp = path + '.' + randomUUID() + '.tmp';
@@ -209,6 +209,7 @@ export async function loadBook(id: string): Promise<BookRecord> {
   return JSON.parse(await readFile(join(bookDir(id), 'book.json'), 'utf8')) as BookRecord;
 }
 export async function listBooks(): Promise<Array<{ id: string; title: string; revision: number; updatedAt: string }>> {
+  const root = booksRoot();
   await mkdir(root, { recursive: true, mode: 0o700 });
   const result: Array<{ id: string; title: string; revision: number; updatedAt: string }> = [];
   for (const entry of await readdir(root, { withFileTypes: true })) {
