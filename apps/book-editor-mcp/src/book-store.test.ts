@@ -95,4 +95,31 @@ describe('MycoMind Book Editor store', () => {
     expect(renamed.revision).toBe(4);
   });
 
+  it('exports a Book Studio-compatible .djbook manuscript', async () => {
+    await setup();
+    const store = await import('./book-store');
+    const id = 'a2c7d4b1-90f5-4a3b-8f5d-1e3a2c4b5d6e';
+    const sectionId = 'b2c7d4b1-90f5-4a3b-8f5d-1e3a2c4b5d6e';
+    const book = {
+      id, title: 'Native Export Test', author: 'Test Author', template: 'reedsy' as const,
+      sections: [{ id: sectionId, type: 'chapter' as const, title: 'Chapter 1',
+        content: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Exported text.' }] }] }),
+        order: 0, notes: [], sourcePages: [1, 2] }],
+      coverImage: null, paragraphIndent: true, chapterNumbers: true, dailyGoal: 1000,
+      wordCountGoal: 1000, goalHistory: [], revision: 4,
+      sourceDocument: { filename: 'source.pdf', mimeType: 'application/pdf' as const, sizeBytes: 100, pageCount: 2, sha256: 'abc', extraction: 'selectable-text' as const, importedAt: new Date().toISOString() },
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    await store.saveBook(book);
+    const output = await store.exportBookStudio(id);
+    const exported = JSON.parse(output.content);
+    expect(output.filename).toBe('Native-Export-Test.djbook');
+    expect(exported.title).toBe('Native Export Test');
+    expect(exported.author).toBe('Test Author');
+    expect(exported.sections[0].sourcePages).toEqual([1, 2]);
+    expect(exported.sections[0].content).toContain('Exported text.');
+    expect(exported.sourceDocument.extraction).toBe('selectable-text');
+    expect(exported.revision).toBeUndefined();
+  });
+
 });
