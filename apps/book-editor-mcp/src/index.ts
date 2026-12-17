@@ -55,6 +55,7 @@ server.registerTool('book.import_chat_pdf', {
   title: 'Import PDF attached to chat',
   description: 'Import a PDF attached to the current ChatGPT conversation into MycoMind Book Studio. ChatGPT supplies a temporary file download URL and file ID. Extracts selectable text, identifies chapters, records source page numbers and stores an untouched original plus a revisioned editable manuscript.',
   inputSchema: chatFileSchema,
+  outputSchema: z.object({ imported: z.boolean(), bookId: z.string(), title: z.string(), pageCount: z.number(), chapterCount: z.number(), wordCount: z.number(), revision: z.number() }),
   _meta: {
     'openai/fileParams': ['file'],
     ui: { resourceUri: 'ui://book-editor/pdf-viewer' },
@@ -96,6 +97,7 @@ server.registerTool('book.open_pdf', {
   title: 'Import PDF book',
   description: 'Import the PDF currently open in ChatGPT Desktop into MycoMind Book Studio. Extracts selectable text, identifies chapter headings, records source page numbers and stores an untouched original plus a revisioned editable manuscript. For scanned/image-only PDFs, use Book Studio OCR first.',
   inputSchema: fileSchema,
+  outputSchema: z.object({ imported: z.boolean(), bookId: z.string(), title: z.string(), pageCount: z.number(), chapterCount: z.number(), wordCount: z.number(), revision: z.number() }),
   _meta: {
     ui: { resourceUri: 'ui://book-editor/pdf-viewer' },
     'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.pdf'] }] },
@@ -259,7 +261,7 @@ server.registerTool('book.export_markdown', {
   inputSchema: { bookId: z.string().uuid() },
 }, async ({ bookId }) => {
   const output = await exportMarkdown(bookId);
-  return { content: [{ type: 'text', text: output.content }], structuredContent: { filename: output.filename, format: 'markdown' } };
+  return { content: [{ type: 'text', text: 'File: ' + output.filename + '\\n\\n' + output.content }] };
 });
 
 const transport = new StdioServerTransport();
