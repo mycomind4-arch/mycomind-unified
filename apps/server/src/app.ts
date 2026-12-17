@@ -191,7 +191,7 @@ app.post('/api/plugins/:id/tools/:tool/call', async (c) => {
   try {
     const body = await c.req.json<{ arguments?: Record<string, unknown>; projectId?: string }>().catch(() => ({ arguments: {}, projectId: undefined }));
     const id = c.req.param('id');
-    if (id === 'book-editor' && (!body.projectId || !isProjectPluginGranted(body.projectId, id))) return c.json({ error: 'Book Editor capabilities are not granted to this project.' }, 403);
+    if (id === 'book-editor') return c.json({ error: 'Direct Book Editor calls are disabled. Use the project-scoped read-only MCP gateway so one project cannot access another project’s manuscripts.' }, 403);
     return c.json({ result: await callPluginTool(id, c.req.param('tool'), body.arguments || {}) });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); }
 });
