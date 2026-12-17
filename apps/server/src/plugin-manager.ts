@@ -100,7 +100,7 @@ export async function removePlugin(id: string) {
   sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id);
 }
 export function registerBookEditorPlugin() {
-  return builtInPlugin('book-editor', 'MycoMind Book Editor', 'apps/book-editor-mcp/src/index.ts');
+  return builtInPlugin('book-editor', 'MycoMind Book Editor', 'apps/book-editor-mcp/src/index.ts', ['MYCOMIND_HOME']);
 }
 export function grantProjectPlugin(projectId: string, pluginId: string) {
   if (!sqlite.prepare('SELECT 1 FROM projects WHERE id=?').get(projectId)) throw new Error('Project not found.');
