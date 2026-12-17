@@ -25,7 +25,7 @@ code{color:#d3baff}
 <p>Attach a PDF to this ChatGPT conversation and ask ChatGPT to import it, or open the PDF in ChatGPT Desktop. The editor preserves the original and stores reversible revisions locally.</p>
 <div class="step"><b>1. Import</b><br>Ask: <code>Import this PDF into Book Studio.</code> (ChatGPT web and Desktop supported)</div>
 <div class="step"><b>2. Edit</b><br>Ask for chapter rewrites, deletions, restructuring, expansion or illustration placement.</div>
-<div class="step"><b>3. Export</b><br>Ask for the revised manuscript as Markdown. DOCX, EPUB and print-ready PDF export will be connected to Book Studio in a later milestone.</div>
+<div class="step"><b>3. Publish</b><br>Export a native <code>.djbook</code> file and import it into MycoMind Book Studio → Library for print-ready PDF or EPUB export. Markdown is also available.</div>
 </main></body></html>`;
 
 server.registerResource(
