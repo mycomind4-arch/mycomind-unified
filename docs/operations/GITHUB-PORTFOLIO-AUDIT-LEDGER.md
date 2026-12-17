@@ -279,3 +279,40 @@ blackfiles-intelligent-report
 | ContentForge AI | Guessed root manifest returned 404 | Locate actual project manifest/tree |
 | Private Office 2 | Guessed root manifest returned 404 | Locate actual project manifest/tree |
 
+
+
+## Current run — 2026-12-17
+
+### Work completed
+
+- Refreshed the live GitHub owner inventory: **77 repositories returned, 64 non-archived and 13 archived**. This supersedes the 2026-12-15 count of 76; inventory counts are not audit-completion counts.
+- Rechecked ParcelProof manifest, lockfile, and CI on main. Manifest is version 0.2.0 with exact dependency versions and Node >=22.13. Lockfile root is version 0.1.0 and root dependency specs say `latest`; keep this classified as a lockfile reproducibility warning, not a proven npm ci failure. Main CI config uses Node 22.13.1, `npm ci`, `npm test`, and `npm run build`. PR #7 head `ea1a95cb81bdd2d8e9bd8626314b4c4b0e74b33c`; commit-associated Actions run [49618004008](https://github.com/mycomind4-arch/ParcelProof/actions/runs/49618004008) completed successfully. PRs #3–#7 remain open/draft per PR fetches; no merge or deployment performed.
+- Rechecked TrustTrace PR #17 head `7ae7d37338a8c6e74179dc91ee54cd07d1de67a2`; commit-associated Actions run [49618419919](https://github.com/mycomind4-arch/TrustTrace/actions/runs/49618419919) completed successfully. This verifies CI only; separate Cloudflare preview remains unverified/failed per previous evidence.
+- Rechecked MycoMind Unified audit-ledger PR #2: open, draft, mergeable at fetched state; branch `docs/github-portfolio-audit-ledger-20261215`, head `f8e260ba86c589a6e298d5b1e0292f25298b4579`. Its branch file is not present on main; ledger remains PR-only until reviewed/merged. No workflow run was associated with that documentation commit.
+- Inspected `ruth-solv-flow` README, Supabase `config.toml`, and shared Cloudflare AI helper. README describes an auth-free build with all routes public and Supabase JWT verification disabled. Config explicitly sets `verify_jwt = false` for analyze-risks, analyze-problem, generate-solutions, generate-execution-plan, public-analyze, civic-deep-analysis, ai-coach, and import-fairprocess-case. This is a high-priority access-control finding, not proof of data disclosure. Before production use, inspect every function's own authorization, CORS, rate limits, input validation, tenant isolation and data writes. Shared AI helper calls Cloudflare Workers AI with max_tokens 4096 but no visible per-user quota or request timeout in the inspected portion; actual cost exposure/rate controls need function and account-plan verification. No secrets inspected.
+- Inspected CodeSale Finder README, requirements and Streamlit app. Stack: Python, Streamlit, SQLite, Playwright, OCRmyPDF, pdfplumber, RapidFuzz, pandas, Pillow and crawl4ai. Requirements are broad minimum-version ranges, no repository LICENSE was found at root, and the attempted `tests/test_matcher.py` path returned 404 (test-suite absence not established). App exposes classifications such as confirmed government taking and possible pressured sale; README includes caution that causation must not be asserted without supporting lien/foreclosure/deed evidence. Next inspect classifier/matcher/database code, data provenance, confidence wording, SQLite backup and privacy controls. Do not publish unsupported allegations.
+- Inspected `gov-reply` README, package manifest and CI workflow. The workflow contained literal backslash-n sequences inside the step name where a separate `run` key should be, so the intended browser PDF build step was not represented as a valid YAML step. Created branch `fix/ci-browser-build-step-20261217`, changed only `.github/workflows/ci.yml`, commit `b4e3502d7741b933d6ce967d199f2b84bf8aa1ad`, and opened draft [PR #5](https://github.com/mycomind4-arch/gov-reply/pull/5). GitHub Actions validation is pending; no local YAML parser/tests were run. PR is open/draft and not merged.
+- Inspected Anything README/package scripts and `apex/README.md`. APEX is documented as the canonical product within that repo; local owner dashboard binds to loopback, uses optional owner token for POST operations, and explicitly warns that this token is not production authentication. Local JSON state is single-host only. Generated-code execution is explicitly not a security-isolated container. Keep this distinct from hosted financial automation; do not add payment/trading/money-movement capabilities without a separate security review and explicit authorization.
+- Inspected `gov-reply` workflow/package: Node 22, npm install, typecheck, Vitest, esbuild browser bundles and Wrangler dry-run are configured. No passing Actions run for the new fix claimed yet.
+
+### New PR register entry
+
+| Repository | PR | Scope | Evidence |
+|---|---:|---|---|
+| gov-reply | [#5](https://github.com/mycomind4-arch/gov-reply/pull/5) | Correct malformed browser-build workflow step | Branch/commit created; GitHub Actions validation pending |
+
+### Updated inventory and priorities
+
+- Live inventory now 77 total / 64 non-archived / 13 archived.
+- New high-priority review: `ruth-solv-flow` Supabase functions have JWT verification disabled in config; inspect function-level authorization before any production use.
+- New product review: `code-sale-finder` needs classifier evidence/provenance review, bounded dependencies, test discovery and license clarification.
+- New CI fix: `gov-reply` PR #5 awaiting GitHub workflow validation.
+
+### Exact next actions
+
+1. Check [gov-reply PR #5](https://github.com/mycomind4-arch/gov-reply/pull/5) Actions run on commit `b4e3502d7741b933d6ce967d199f2b84bf8aa1ad`; fetch failing job logs if any. Do not claim verified until completed successfully.
+2. Ruth Solv Flow: inspect all eight edge functions for explicit auth, ownership/tenant checks, CORS, rate limits, write behavior and prompt-injection handling; propose a safe access-control PR only after mapping public endpoints intentionally required.
+3. CodeSale Finder: inspect classifier, matcher, schema, scraper and tests; ensure evidentiary classifications cannot imply causation without source records.
+4. ParcelProof: retain lockfile warning and existing PRs; obtain detailed Cloudflare Pages failure evidence before modifying deployment configuration.
+5. Continue source-level comparison of MycoMind Unified and XX1; do not select a canonical successor from manifests alone.
+6. Continue high-value active inventory and update exact branch/PR/run evidence.
