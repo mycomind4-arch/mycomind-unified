@@ -8,7 +8,7 @@ A local MCP server that connects ChatGPT Desktop's PDF file viewer to the existi
 - Imports selectable-text PDFs up to 50 MB using the repository's pinned `pdfjs-dist` version.
 - Detects chapter/part headings and retains source page numbers.
 - Stores an untouched copy of the original PDF and a Book Studio-compatible Tiptap JSON manuscript under `~/.mycomind/books/<book-id>/`.
-- Provides MCP tools to list books, inspect the outline, read and rewrite a section, remove a section, insert an existing HTTPS illustration, list/restore revisions and export Markdown.
+- Provides MCP tools to list books, inspect the outline, read/rewrite/add/remove/reorder sections, update book metadata, insert an existing HTTPS illustration, list/restore revisions and export Markdown.
 - Every destructive manuscript change writes a snapshot first and uses an expected revision number to prevent stale edits.
 
 ## Current boundaries
