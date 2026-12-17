@@ -365,6 +365,44 @@ export async function updateBookMetadata(input: {
   return book;
 }
 
+/**
+ * Export the current manuscript in the native Book Studio .djbook format.
+ * The editor's revision counter is intentionally omitted; Book Studio owns
+ * its own browser-local revision history after import.
+ */
+export async function exportBookStudio(bookId: string): Promise<{ filename: string; content: string }> {
+  const book = await loadBook(bookId);
+  const compatibleBook = {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    template: book.template,
+    sections: book.sections.map(section => ({
+      id: section.id,
+      type: section.type,
+      title: section.title,
+      content: section.content,
+      order: section.order,
+      notes: section.notes,
+      sourcePages: section.sourcePages,
+    })),
+    coverImage: book.coverImage,
+    paragraphIndent: book.paragraphIndent,
+    chapterNumbers: book.chapterNumbers,
+    dailyGoal: book.dailyGoal,
+    wordCountGoal: book.wordCountGoal,
+    goalHistory: book.goalHistory,
+    sourceDocument: {
+      ...book.sourceDocument,
+      extraction: 'selectable-text' as const,
+    },
+    createdAt: book.createdAt,
+    updatedAt: book.updatedAt,
+  };
+  const safeName = book.title.replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'manuscript';
+  return { filename: safeName + '.djbook', content: JSON.stringify(compatibleBook, null, 2) };
+}
+
 export async function exportMarkdown(bookId: string): Promise<{ filename: string; content: string }> {
   const book = await loadBook(bookId);
   const lines = ['# ' + book.title, book.author ? '\n' + book.author : '', ''];
