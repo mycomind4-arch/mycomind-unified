@@ -2,13 +2,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-const root = process.cwd();
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
 const tsxCli = resolve(root, 'node_modules/tsx/dist/cli.mjs');
 const entry = resolve(root, 'apps/book-editor-mcp/src/index.ts');
-const env = Object.fromEntries(Object.entries({ ...getDefaultEnvironment(), ...process.env }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+const env = getDefaultEnvironment();
+if (process.env.MYCOMIND_BOOKS_DIR) env.MYCOMIND_BOOKS_DIR = process.env.MYCOMIND_BOOKS_DIR;
 const childTransport = new StdioClientTransport({
   command: process.execPath,
   args: [tsxCli, entry],
