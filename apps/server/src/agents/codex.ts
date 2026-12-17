@@ -12,7 +12,7 @@ export async function* runCodexAdapter(
   const previousProjectPath = process.env.MYCOMIND_PROJECT_PATH;
   process.env.MYCOMIND_PROJECT_PATH = workingDirectory;
   try {
-    const mcpServers = codexMcpServers();
+    const mcpServers = codexMcpServers(workingDirectory);
     const codexConfig = {
       skills: { max_context_tokens: 10000 },
       ...(Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
