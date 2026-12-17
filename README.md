@@ -13,8 +13,8 @@ A local-first project-building workspace. This unified development line uses the
 ## Architecture
 
 - TypeScript monorepo; Hono API on `127.0.0.1:4326`, Vite + React UI on `127.0.0.1:5174`.
-- SQLite with Drizzle; local database under `~/.mycomind-xx1/`.
-- Project workspaces under `workspace/projects/`.
+- SQLite with Drizzle; local database under `~/.mycomind/` by default (`MYCOMIND_HOME` can override it).
+- Project workspaces under `~/.mycomind/workspace/projects/` by default (`MYCOMIND_PROJECTS_ROOT` can override it).
 - Official Codex TypeScript SDK adapter and deterministic fake adapter for pipeline tests.
 - Persisted run events stream/replay over Server-Sent Events; cancellation uses an abort signal.
 - Independent verifier checks dependencies, typecheck, tests, build and browser/preview smoke. A successful agent response or process exit alone is never treated as verification.
@@ -24,7 +24,7 @@ A local-first project-building workspace. This unified development line uses the
 
 ## Run
 
-Requirements: Node.js 18+, npm and Git. Start the app only if it is not already running:
+Requirements: Node.js 22.13 or newer, npm and Git. The Book Studio package uses pdfjs-dist 6, whose locked package metadata requires Node.js 22.13 or newer. Start the app only if it is not already running:
 
 ```bash
 npm install
