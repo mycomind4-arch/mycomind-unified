@@ -152,7 +152,7 @@ export function codexMcpServers(projectPath?: string): Record<string, unknown> {
     if (!canExposePluginToProject(row.id, project?.id, project ? isProjectPluginGranted(project.id, row.id) : false)) continue;
     const envKeys = JSON.parse(row.env_keys_json) as string[];
     servers[row.id] = row.id === 'book-editor'
-      ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-readonly-gateway.ts')], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
+      ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-readonly-gateway.ts'), project!.id], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
       : { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
   }
   return servers;
