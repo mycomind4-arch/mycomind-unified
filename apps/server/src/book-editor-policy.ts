@@ -10,3 +10,7 @@ export const BOOK_EDITOR_READ_ONLY_TOOLS = new Set([
 export function isBookEditorReadOnlyTool(name: string): boolean {
   return BOOK_EDITOR_READ_ONLY_TOOLS.has(name);
 }
+
+export function canExposePluginToProject(pluginId: string, projectId: string | undefined, granted: boolean): boolean {
+  return pluginId !== 'book-editor' || Boolean(projectId && granted);
+}
