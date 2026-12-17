@@ -308,6 +308,60 @@ export async function insertIllustration(input: {
   await atomicJson(join(bookDir(input.bookId), 'book.json'), book);
   return book;
 }
+
+export async function addSection(input: {
+  bookId: string; title: string; type: BookSection['type']; content: string; expectedRevision: number;
+}): Promise<BookRecord> {
+  if (!input.title.trim() || input.title.length > 180) throw new Error('Section title must be 1–180 characters.');
+  if (input.content.length > 2_000_000) throw new Error('Section content exceeds the 2 MB safety limit.');
+  let parsed: { type?: string; content?: unknown[] };
+  try { parsed = JSON.parse(input.content); } catch { throw new Error('Section content must be valid Tiptap JSON.'); }
+  if (parsed.type !== 'doc' || !Array.isArray(parsed.content)) throw new Error('Section content must be a Tiptap document.');  
+  const book = await loadBook(input.bookId);
+  if (book.revision !== input.expectedRevision) throw new Error('Revision conflict: read the latest outline before retrying.');
+  await createRevision(book, 'Before adding section ' + input.title);
+  book.sections.push({
+    id: randomUUID(), type: input.type, title: input.title.trim(), content: input.content,
+    order: book.sections.length, notes: [], sourcePages: [],
+  });
+  book.revision += 1;
+  book.updatedAt = new Date().toISOString();
+  await atomicJson(join(bookDir(input.bookId), 'book.json'), book);
+  return book;
+}
+export async function reorderSection(input: {
+  bookId: string; sectionId: string; newOrder: number; expectedRevision: number;
+}): Promise<BookRecord> {
+  const book = await loadBook(input.bookId);
+  if (book.revision !== input.expectedRevision) throw new Error('Revision conflict: read the latest outline before retrying.');
+  const from = book.sections.findIndex(section => section.id === input.sectionId);
+  if (from < 0) throw new Error('Section not found.');
+  const to = Math.max(0, Math.min(book.sections.length - 1, Math.floor(input.newOrder)));
+  await createRevision(book, 'Before reordering ' + book.sections[from].title);
+  const [section] = book.sections.splice(from, 1);
+  book.sections.splice(to, 0, section);
+  book.sections.forEach((item, order) => { item.order = order; });
+  book.revision += 1;
+  book.updatedAt = new Date().toISOString();
+  await atomicJson(join(bookDir(input.bookId), 'book.json'), book);
+  return book;
+}
+export async function updateBookMetadata(input: {
+  bookId: string; title?: string; author?: string; expectedRevision: number;
+}): Promise<BookRecord> {
+  const book = await loadBook(input.bookId);
+  if (book.revision !== input.expectedRevision) throw new Error('Revision conflict: read the latest outline before retrying.');
+  if (input.title !== undefined && (!input.title.trim() || input.title.length > 180)) throw new Error('Book title must be 1–180 characters.');
+  if (input.author !== undefined && input.author.length > 180) throw new Error('Author must be no longer than 180 characters.');
+  await createRevision(book, 'Before updating book metadata');
+  if (input.title !== undefined) book.title = input.title.trim();
+  if (input.author !== undefined) book.author = input.author.trim();
+  book.revision += 1;
+  book.updatedAt = new Date().toISOString();
+  await atomicJson(join(bookDir(input.bookId), 'book.json'), book);
+  return book;
+}
+
 export async function exportMarkdown(bookId: string): Promise<{ filename: string; content: string }> {
   const book = await loadBook(bookId);
   const lines = ['# ' + book.title, book.author ? '\n' + book.author : '', ''];
