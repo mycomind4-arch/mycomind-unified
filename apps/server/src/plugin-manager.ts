@@ -144,7 +144,12 @@ export function registerMycoMindLibraryPlugin() {
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
 export function codexMcpServers(projectPath?: string): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
+  const project = projectPath
+    ? sqlite.prepare('SELECT id FROM projects WHERE path=?').get(resolve(projectPath)) as { id: string } | undefined
+    : undefined;
   for (const row of rows().filter(item => item.enabled)) {
+    // Book Editor is the first project-scoped pilot. No project or no grant means no exposure.
+    if (row.id === 'book-editor' && (!project || !isProjectPluginGranted(project.id, row.id))) continue;
     const envKeys = JSON.parse(row.env_keys_json) as string[];
     servers[row.id] = row.id === 'book-editor'
       ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-readonly-gateway.ts')], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
