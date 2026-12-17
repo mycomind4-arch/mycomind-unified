@@ -4,7 +4,7 @@ A local MCP server that connects ChatGPT Desktop's PDF file viewer to the existi
 
 ## What is implemented
 
-- PDF file entrypoint for ChatGPT Desktop (`.pdf`).
+- ChatGPT file input support via `_meta[\"openai/fileParams\"]` for PDFs attached to the conversation.\n- PDF file entrypoint for ChatGPT Desktop (`.pdf`).
 - Imports selectable-text PDFs up to 50 MB using the repository's pinned `pdfjs-dist` version.
 - Detects chapter/part headings and retains source page numbers.
 - Stores an untouched copy of the original PDF and a Book Studio-compatible Tiptap JSON manuscript under `~/.mycomind/books/<book-id>/`.
@@ -13,8 +13,8 @@ A local MCP server that connects ChatGPT Desktop's PDF file viewer to the existi
 
 ## Current boundaries
 
-- This is a **local ChatGPT Desktop integration**, not a hosted remote connector. ChatGPT Desktop's file-entrypoint extension passes the open PDF path in `_meta["openai/resource"]["path"]`. The opaque `resourceUri` is not treated as a filesystem path.
-- The first importer handles PDFs with selectable text. Scanned PDFs need the existing Book Studio OCR import path; no OCR result is silently fabricated.
+- The MCP server currently runs locally over stdio. It supports ChatGPT file parameters (`download_url`, `file_id`) when the host can invoke the local MCP server, and the PDF file-entrypoint path in ChatGPT Desktop. It is not yet deployed as a remote HTTPS MCP endpoint for ChatGPT Web. The opaque `resourceUri` is never treated as a filesystem path.
+- ChatGPT file downloads are restricted to `files.oaiusercontent.com` by default; set `MYCOMIND_ALLOWED_FILE_HOSTS` only if the official host changes. The first importer handles PDFs with selectable text. Scanned PDFs need the existing Book Studio OCR import path; no OCR result is silently fabricated.
 - This first milestone inserts an existing HTTPS image URL. Image generation and transfer into the manuscript are a follow-up integration.
 - The current export is Markdown. The existing Book Studio package remains the source for polished PDF, DOCX and EPUB publishing exports.
 - Book data is local to the machine running the MCP server. No cloud storage, paid model provider or external database is introduced.
