@@ -92,7 +92,31 @@ export async function callPluginTool(id: string, name: string, args: Record<stri
   const result = await connection.client.callTool({ name, arguments: args });
   return result;
 }
-export async function removePlugin(id: string) { await disconnectPlugin(id); sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id); }
+export async function removePlugin(id: string) {
+  await disconnectPlugin(id);
+  sqlite.prepare('DELETE FROM project_plugin_grants WHERE plugin_id=?').run(id);
+  sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id);
+}
+export function registerBookEditorPlugin() {
+  return builtInPlugin('book-editor', 'MycoMind Book Editor', 'apps/book-editor-mcp/src/index.ts');
+}
+export function grantProjectPlugin(projectId: string, pluginId: string) {
+  if (!sqlite.prepare('SELECT 1 FROM projects WHERE id=?').get(projectId)) throw new Error('Project not found.');
+  const plugin = getPlugin(pluginId);
+  if (!plugin || !plugin.enabled || !live.has(pluginId)) throw new Error('Connect the registered MCP server before granting project access.');
+  sqlite.prepare('INSERT INTO project_plugin_grants (project_id,plugin_id,granted_at) VALUES (?,?,?) ON CONFLICT(project_id,plugin_id) DO UPDATE SET granted_at=excluded.granted_at').run(projectId, pluginId, new Date().toISOString());
+  return { projectId, pluginId, granted: true };
+}
+export function revokeProjectPlugin(projectId: string, pluginId: string) {
+  sqlite.prepare('DELETE FROM project_plugin_grants WHERE project_id=? AND plugin_id=?').run(projectId, pluginId);
+  return { projectId, pluginId, granted: false };
+}
+export function isProjectPluginGranted(projectId: string, pluginId: string): boolean {
+  return !!sqlite.prepare('SELECT 1 FROM project_plugin_grants WHERE project_id=? AND plugin_id=?').get(projectId, pluginId);
+}
+export function listProjectPluginGrants(projectId: string) {
+  return sqlite.prepare('SELECT g.plugin_id, g.granted_at, p.name, p.enabled FROM project_plugin_grants g LEFT JOIN plugins p ON p.id=g.plugin_id WHERE g.project_id=? ORDER BY p.name').all(projectId);
+}
 function builtInPlugin(id: string, name: string, script: string, extraEnv: string[] = []) {
   return savePlugin({ id, name, command: process.execPath, args: [tsxCli, resolve(projectRoot, script)], envKeys: ['PATH', 'HOME', ...extraEnv] });
 }
@@ -116,7 +140,7 @@ export function registerMycoMindLibraryPlugin() {
   ]);
 }
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
-export function codexMcpServers(): Record<string, unknown> {
+export function codexMcpServers(projectPath?: string): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
   for (const row of rows().filter(item => item.enabled)) {
     const envKeys = JSON.parse(row.env_keys_json) as string[];
