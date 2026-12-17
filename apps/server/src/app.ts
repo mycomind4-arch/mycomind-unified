@@ -13,7 +13,7 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
-import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
+import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, registerBookEditorPlugin, grantProjectPlugin, revokeProjectPlugin, isProjectPluginGranted, listProjectPluginGrants } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
 
@@ -165,8 +165,36 @@ app.get('/', async (c) => {
 app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.req.json()); return c.json({ plugin }, 201); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save plugin.' }, 400); } });
 app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
 app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
-app.get('/api/plugins/:id/tools', async (c) => { try { return c.json({ tools: await getPluginTools(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); } });
-app.post('/api/plugins/:id/tools/:tool/call', async (c) => { try { const body = await c.req.json<{ arguments?: Record<string, unknown> }>().catch(() => ({ arguments: {} })); return c.json({ result: await callPluginTool(c.req.param('id'), c.req.param('tool'), body.arguments || {}) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); } });
+app.post('/api/plugins/book-editor/register', async (c) => {
+  try {
+    const plugin = registerBookEditorPlugin();
+    const connected = await connectPlugin(plugin.id);
+    return c.json({ ...connected, message: 'Book Editor registered and connected. It is not available to any project until explicitly granted.' }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Book Editor registration failed.' }, 400); }
+});
+app.get('/api/projects/:id/plugins', (c) => {
+  const projectId = c.req.param('id');
+  if (!sqlite.prepare('SELECT 1 FROM projects WHERE id=?').get(projectId)) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ grants: listProjectPluginGrants(projectId) });
+});
+app.post('/api/projects/:id/plugins/:pluginId/grant', (c) => {
+  try { return c.json({ grant: grantProjectPlugin(c.req.param('id'), c.req.param('pluginId')) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not grant project access.' }, 400); }
+});
+app.delete('/api/projects/:id/plugins/:pluginId/grant', (c) => c.json({ grant: revokeProjectPlugin(c.req.param('id'), c.req.param('pluginId')) }));
+app.get('/api/plugins/:id/tools', async (c) => {
+  const id = c.req.param('id'), projectId = c.req.query('projectId');
+  if (id === 'book-editor' && (!projectId || !isProjectPluginGranted(projectId, id))) return c.json({ error: 'Book Editor capabilities are not granted to this project.' }, 403);
+  try { return c.json({ tools: await getPluginTools(id) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); }
+});
+app.post('/api/plugins/:id/tools/:tool/call', async (c) => {
+  try {
+    const body = await c.req.json<{ arguments?: Record<string, unknown>; projectId?: string }>().catch(() => ({ arguments: {}, projectId: undefined }));
+    const id = c.req.param('id');
+    if (id === 'book-editor' && (!body.projectId || !isProjectPluginGranted(body.projectId, id))) return c.json({ error: 'Book Editor capabilities are not granted to this project.' }, 403);
+    return c.json({ result: await callPluginTool(id, c.req.param('tool'), body.arguments || {}) });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); }
+});
 app.delete('/api/plugins/:id', async (c) => { if (c.req.param('id') === 'google-drive') await removeBuiltInGoogleDrive(); else await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
 
