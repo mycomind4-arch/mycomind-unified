@@ -1,0 +1,23 @@
+name: Book Editor MCP
+
+on:
+  push:
+    branches:
+      - feature/chatgpt-book-editor
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  book-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit -p apps/book-editor-mcp/tsconfig.json
+      - run: npm run build --workspace=@mycomind/book-editor-mcp
+      - run: npx vitest run apps/book-editor-mcp/src/book-store.test.ts
