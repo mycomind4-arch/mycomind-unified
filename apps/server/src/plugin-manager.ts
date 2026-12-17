@@ -75,7 +75,7 @@ export async function connectPlugin(id: string) {
     live.set(id, { client, transport });
     sqlite.prepare('UPDATE plugins SET enabled=1 WHERE id=?').run(id);
     const tools = await client.listTools();
-    return { plugin: publicRow(getPlugin(id)!), server: client.getServerVersion() || null, instructions: client.getInstructions() || null, tools: tools.tools.map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema })) };
+    return { plugin: publicRow(getPlugin(id)!), server: client.getServerVersion() || null, instructions: client.getInstructions() || null, tools: tools.tools.filter(tool => id !== 'book-editor' || isBookEditorReadOnlyTool(tool.name)).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema })) };
   } catch (error) { await transport.close().catch(() => {}); throw error; }
 }
 export async function disconnectPlugin(id: string) {
