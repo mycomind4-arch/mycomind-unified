@@ -103,6 +103,7 @@ export function registerBookEditorPlugin() {
   return builtInPlugin('book-editor', 'MycoMind Book Editor', 'apps/book-editor-mcp/src/index.ts', ['MYCOMIND_HOME']);
 }
 export function grantProjectPlugin(projectId: string, pluginId: string) {
+  if (pluginId !== 'book-editor') throw new Error('Project-scoped grants are only supported for Book Editor in this pilot.');
   if (!sqlite.prepare('SELECT 1 FROM projects WHERE id=?').get(projectId)) throw new Error('Project not found.');
   const plugin = getPlugin(pluginId);
   if (!plugin || !plugin.enabled || !live.has(pluginId)) throw new Error('Connect the registered MCP server before granting project access.');
@@ -110,6 +111,7 @@ export function grantProjectPlugin(projectId: string, pluginId: string) {
   return { projectId, pluginId, granted: true };
 }
 export function revokeProjectPlugin(projectId: string, pluginId: string) {
+  if (pluginId !== 'book-editor') throw new Error('Project-scoped grants are only supported for Book Editor in this pilot.');
   sqlite.prepare('DELETE FROM project_plugin_grants WHERE project_id=? AND plugin_id=?').run(projectId, pluginId);
   return { projectId, pluginId, granted: false };
 }
