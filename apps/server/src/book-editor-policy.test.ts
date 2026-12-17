@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBookEditorReadOnlyTool } from './book-editor-policy';
+import { canExposePluginToProject, isBookEditorReadOnlyTool } from './book-editor-policy';
 
 describe('Book Editor pilot capability policy', () => {
   it('allows only the reviewed read-only manuscript tools', () => {
@@ -18,5 +18,21 @@ describe('Book Editor pilot capability policy', () => {
       'book.update_metadata', 'book.insert_illustration', 'book.restore_revision',
       'unknown.tool',
     ]) expect(isBookEditorReadOnlyTool(name)).toBe(false);
+  });
+});
+
+describe('Book Editor project access policy', () => {
+  it('denies access without a project or explicit grant', () => {
+    expect(canExposePluginToProject('book-editor', undefined, true)).toBe(false);
+    expect(canExposePluginToProject('book-editor', 'project-a', false)).toBe(false);
+  });
+
+  it('allows access only to the explicitly granted project', () => {
+    expect(canExposePluginToProject('book-editor', 'book-studio', true)).toBe(true);
+    expect(canExposePluginToProject('book-editor', 'mailapdf', false)).toBe(false);
+  });
+
+  it('leaves legacy integrations unchanged during the pilot', () => {
+    expect(canExposePluginToProject('github', undefined, false)).toBe(true);
   });
 });
