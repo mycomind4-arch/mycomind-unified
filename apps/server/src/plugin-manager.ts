@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { clearGoogleDriveCredentials } from './google-drive-auth';
-import { isBookEditorReadOnlyTool } from './book-editor-policy';
+import { canExposePluginToProject, isBookEditorReadOnlyTool } from './book-editor-policy';
 
 type PluginRow = { id: string; name: string; command: string; args_json: string; env_keys_json: string; enabled: number; created_at: string };
 type PluginInput = { id?: string; name?: string; command?: string; args?: string[]; envKeys?: string[] };
@@ -149,7 +149,7 @@ export function codexMcpServers(projectPath?: string): Record<string, unknown> {
     : undefined;
   for (const row of rows().filter(item => item.enabled)) {
     // Book Editor is the first project-scoped pilot. No project or no grant means no exposure.
-    if (row.id === 'book-editor' && (!project || !isProjectPluginGranted(project.id, row.id))) continue;
+    if (!canExposePluginToProject(row.id, project?.id, project ? isProjectPluginGranted(project.id, row.id) : false)) continue;
     const envKeys = JSON.parse(row.env_keys_json) as string[];
     servers[row.id] = row.id === 'book-editor'
       ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-readonly-gateway.ts')], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
