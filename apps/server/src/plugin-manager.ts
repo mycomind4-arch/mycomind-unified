@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { clearGoogleDriveCredentials } from './google-drive-auth';
+import { isBookEditorReadOnlyTool } from './book-editor-policy';
 
 type PluginRow = { id: string; name: string; command: string; args_json: string; env_keys_json: string; enabled: number; created_at: string };
 type PluginInput = { id?: string; name?: string; command?: string; args?: string[]; envKeys?: string[] };
@@ -85,10 +86,11 @@ export async function disconnectPlugin(id: string) {
 export async function getPluginTools(id: string) {
   const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before listing its tools.');
   const tools = await connection.client.listTools();
-  return tools.tools.map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema }));
+  return tools.tools.filter(tool => id !== 'book-editor' || isBookEditorReadOnlyTool(tool.name)).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema }));
 }
 export async function callPluginTool(id: string, name: string, args: Record<string, unknown>) {
   const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before calling its tools.');
+  if (id === 'book-editor' && !isBookEditorReadOnlyTool(name)) throw new Error('Book Editor write tools are disabled until the approval gateway is implemented.');
   const result = await connection.client.callTool({ name, arguments: args });
   return result;
 }
@@ -144,7 +146,9 @@ export function codexMcpServers(projectPath?: string): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
   for (const row of rows().filter(item => item.enabled)) {
     const envKeys = JSON.parse(row.env_keys_json) as string[];
-    servers[row.id] = { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
+    servers[row.id] = row.id === 'book-editor'
+      ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-readonly-gateway.ts')], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
+      : { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
   }
   return servers;
 }
