@@ -253,13 +253,13 @@ export async function applySectionEdit(input: {
   summary: string;
   expectedRevision: number;
 }): Promise<BookRecord> {
+  const book = await loadBook(input.bookId);
+  if (book.revision !== input.expectedRevision) throw new Error('Revision conflict: this book changed since it was read. Read the latest section and retry.');
   if (!input.content.trim()) throw new Error('Section content cannot be empty. Use the remove-section tool to remove it.');
   if (input.content.length > 2_000_000) throw new Error('Section content exceeds the 2 MB safety limit.');
   let parsed: { type?: string; content?: unknown[] };
   try { parsed = JSON.parse(input.content); } catch { throw new Error('Section content must be valid Tiptap JSON.'); }
   if (parsed.type !== 'doc' || !Array.isArray(parsed.content)) throw new Error('Section content must be a Tiptap document.');
-  const book = await loadBook(input.bookId);
-  if (book.revision !== input.expectedRevision) throw new Error('Revision conflict: this book changed since it was read. Read the latest section and retry.');
   const index = book.sections.findIndex(section => section.id === input.sectionId);
   if (index < 0) throw new Error('Section not found.');
   await createRevision(book, input.summary || 'Edited ' + book.sections[index].title);
