@@ -2,15 +2,20 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
+const projectId = process.argv[2];
+if (!projectId || !/^[a-zA-Z0-9_-]{1,128}$/.test(projectId)) throw new Error('A valid MycoMind project ID is required for Book Editor access.');
+// Each project receives a physically separate Book Editor data directory.
+// The gateway never falls back to the shared global Book Editor library.
+process.env.MYCOMIND_BOOKS_DIR = resolve(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'), 'project-books', projectId);
 const tsxCli = resolve(root, 'node_modules/tsx/dist/cli.mjs');
 const entry = resolve(root, 'apps/book-editor-mcp/src/index.ts');
-const env = getDefaultEnvironment();
-if (process.env.MYCOMIND_BOOKS_DIR) env.MYCOMIND_BOOKS_DIR = process.env.MYCOMIND_BOOKS_DIR;
+const env = { ...getDefaultEnvironment(), MYCOMIND_BOOKS_DIR: process.env.MYCOMIND_BOOKS_DIR! };
 const childTransport = new StdioClientTransport({
   command: process.execPath,
   args: [tsxCli, entry],
