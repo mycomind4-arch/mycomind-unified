@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit false --outDir dist"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
