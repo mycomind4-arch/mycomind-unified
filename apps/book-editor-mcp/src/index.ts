@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { readFile, stat } from 'node:fs/promises';
 import {
-  addSection, applySectionEdit, countWords, exportMarkdown, insertIllustration, listBooks,
+  addSection, applySectionEdit, countWords, exportBookStudio, exportMarkdown, insertIllustration, listBooks,
   listRevisions, loadBook, parsePdf, removeSection, reorderSection, restoreRevision, saveBook, updateBookMetadata,
 } from './book-store.js';
 
@@ -253,6 +253,15 @@ server.registerTool('book.restore_revision', {
 }, async ({ bookId, revision }) => {
   const book = await restoreRevision(bookId, revision);
   return { content: [{ type: 'text', text: JSON.stringify({ restored: true, revision: book.revision, title: book.title }, null, 2) }] };
+});
+
+server.registerTool('book.export_djbook', {
+  title: 'Export to Book Studio',
+  description: 'Export the current manuscript as a native .djbook JSON file that can be imported directly into MycoMind Book Studio → Library. Includes book metadata, editable Tiptap sections, source page references and illustration nodes.',
+  inputSchema: { bookId: z.string().uuid() },
+}, async ({ bookId }) => {
+  const output = await exportBookStudio(bookId);
+  return { content: [{ type: 'text', text: JSON.stringify({ filename: output.filename, format: 'djbook', content: output.content }) }] };
 });
 
 server.registerTool('book.export_markdown', {
