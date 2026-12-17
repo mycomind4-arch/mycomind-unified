@@ -22,24 +22,41 @@ await client.connect(childTransport);
 
 const bookId = z.string().uuid();
 const sectionId = z.string().uuid();
-const readOnlyTools = [
-  { name: 'book.list', title: 'List imported books', description: 'List manuscripts available to the authorized Book Studio project.', inputSchema: {} },
-  { name: 'book.get_outline', title: 'Read book outline', description: 'Read manuscript metadata and ordered section outline.', inputSchema: { bookId } },
-  { name: 'book.read_section', title: 'Read manuscript section', description: 'Read the complete editable content of one manuscript section.', inputSchema: { bookId, sectionId } },
-  { name: 'book.list_revisions', title: 'List book revisions', description: 'List saved reversible manuscript snapshots.', inputSchema: { bookId } },
-  { name: 'book.export_djbook', title: 'Export Book Studio manuscript', description: 'Export a read-only native .djbook copy.', inputSchema: { bookId } },
-  { name: 'book.export_markdown', title: 'Export manuscript as Markdown', description: 'Export a read-only Markdown copy of the current manuscript.', inputSchema: { bookId } },
-] as const;
+proxy.registerTool('book.list', {
+  title: 'List imported books',
+  description: 'List manuscripts available to the authorized Book Studio project.',
+  inputSchema: {},
+}, async () => client.callTool({ name: 'book.list', arguments: {} }));
 
-for (const tool of readOnlyTools) {
-  proxy.registerTool(tool.name, {
-    title: tool.title,
-    description: tool.description,
-    inputSchema: tool.inputSchema,
-  }, async args => client.callTool({ name: tool.name, arguments: args }));
-}
+proxy.registerTool('book.get_outline', {
+  title: 'Read book outline',
+  description: 'Read manuscript metadata and ordered section outline.',
+  inputSchema: { bookId },
+}, async ({ bookId }) => client.callTool({ name: 'book.get_outline', arguments: { bookId } }));
 
-await proxy.connect(new StdioServerTransport());
+proxy.registerTool('book.read_section', {
+  title: 'Read manuscript section',
+  description: 'Read the complete editable content of one manuscript section.',
+  inputSchema: { bookId, sectionId },
+}, async ({ bookId, sectionId }) => client.callTool({ name: 'book.read_section', arguments: { bookId, sectionId } }));
+
+proxy.registerTool('book.list_revisions', {
+  title: 'List book revisions',
+  description: 'List saved reversible manuscript snapshots.',
+  inputSchema: { bookId },
+}, async ({ bookId }) => client.callTool({ name: 'book.list_revisions', arguments: { bookId } }));
+
+proxy.registerTool('book.export_djbook', {
+  title: 'Export Book Studio manuscript',
+  description: 'Export a read-only native .djbook copy.',
+  inputSchema: { bookId },
+}, async ({ bookId }) => client.callTool({ name: 'book.export_djbook', arguments: { bookId } }));
+
+proxy.registerTool('book.export_markdown', {
+  title: 'Export manuscript as Markdown',
+  description: 'Export a read-only Markdown copy of the current manuscript.',
+  inputSchema: { bookId },
+}, async ({ bookId }) => client.callTool({ name: 'book.export_markdown', arguments: { bookId } }));
 
 const shutdown = async () => {
   await proxy.close().catch(() => {});
