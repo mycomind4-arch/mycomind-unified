@@ -26,6 +26,7 @@ describe('MycoMind Book Editor store', () => {
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
     };
     await store.saveBook(book);
+    await expect(store.applySectionEdit({ bookId: book.id, sectionId: book.sections[0].id, content: 'not-json', summary: 'Invalid edit', expectedRevision: 1 })).rejects.toThrow(/Tiptap JSON/);
     const updated = await store.applySectionEdit({
       bookId: book.id, sectionId: book.sections[0].id,
       content: JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Revised chapter.' }] }] }),
