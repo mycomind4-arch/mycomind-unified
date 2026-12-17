@@ -35,21 +35,21 @@ server.registerResource(
   async uri => ({ contents: [{ uri: uri.href, mimeType: 'text/html;profile=mcp-app', text: FILE_VIEWER }] }),
 );
 
-const fileSchema = z.object({
+const fileSchema = {
   file: z.object({
     name: z.string().min(1),
     resourceUri: z.string().min(1),
   }),
-});
+};
 
-const chatFileSchema = z.object({
+const chatFileSchema = {
   file: z.object({
     download_url: z.string().url(),
     file_id: z.string().min(1),
     mime_type: z.string().optional(),
     file_name: z.string().optional(),
   }),
-});
+};
 
 server.registerTool('book.import_chat_pdf', {
   title: 'Import PDF attached to chat',
