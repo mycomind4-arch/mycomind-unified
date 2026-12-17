@@ -1,11 +1,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dirname } from 'node:path';
 import { bookEditorProjectStoragePath, isBookEditorProjectTool } from '../book-editor-policy';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
@@ -38,7 +38,6 @@ const tools = upstream.tools.filter(tool => isBookEditorProjectTool(tool.name));
 const allowedNames = new Set(tools.map(tool => tool.name));
 
 gateway.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
-
 gateway.setRequestHandler(CallToolRequestSchema, async request => {
   const { name, arguments: args } = request.params;
   if (!allowedNames.has(name)) {
@@ -50,10 +49,9 @@ gateway.setRequestHandler(CallToolRequestSchema, async request => {
   return client.callTool({ name, arguments: args ?? {} });
 });
 
-// Forward the upstream tool descriptors unchanged. In particular, preserve
-// openai/fileParams on book.import_chat_pdf so compatible hosts can pass an
-// attached PDF as an authorized file object.
-await gateway.connect(new (await import('@modelcontextprotocol/sdk/server/stdio.js')).StdioServerTransport());
+// Forward descriptors unchanged, including openai/fileParams on the chat-PDF
+// import tool. Hosts that support this extension can pass an authorized file.
+await gateway.connect(new StdioServerTransport());
 
 const shutdown = async () => {
   await gateway.close().catch(() => {});
