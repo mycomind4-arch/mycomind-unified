@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canExposePluginToProject, isBookEditorReadOnlyTool } from './book-editor-policy';
+import { bookEditorProjectStoragePath, canExposePluginToProject, isBookEditorReadOnlyTool } from './book-editor-policy';
 
 describe('Book Editor pilot capability policy', () => {
   it('allows only the reviewed read-only manuscript tools', () => {
@@ -34,5 +34,16 @@ describe('Book Editor project access policy', () => {
 
   it('leaves legacy integrations unchanged during the pilot', () => {
     expect(canExposePluginToProject('github', undefined, false)).toBe(true);
+  });
+});
+
+describe('Book Editor project storage isolation', () => {
+  it('assigns a distinct directory to each project', () => {
+    expect(bookEditorProjectStoragePath('/home/test/.mycomind', 'project-a')).toBe('/home/test/.mycomind/project-books/project-a');
+    expect(bookEditorProjectStoragePath('/home/test/.mycomind', 'project-b')).not.toBe(bookEditorProjectStoragePath('/home/test/.mycomind', 'project-a'));
+  });
+
+  it('rejects unsafe project identifiers before building a storage path', () => {
+    expect(() => bookEditorProjectStoragePath('/home/test/.mycomind', '../shared')).toThrow('Invalid MycoMind project ID.');
   });
 });
