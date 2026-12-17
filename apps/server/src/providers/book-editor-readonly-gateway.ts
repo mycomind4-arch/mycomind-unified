@@ -60,6 +60,10 @@ proxy.registerTool('book.export_markdown', {
   inputSchema: { bookId },
 }, async ({ bookId }) => client.callTool({ name: 'book.export_markdown', arguments: { bookId } }));
 
+// The gateway must expose its own MCP server over stdio; connecting only the
+// upstream client leaves Codex with no tools to discover.
+await proxy.connect(new StdioServerTransport());
+
 const shutdown = async () => {
   await proxy.close().catch(() => {});
   await client.close().catch(() => {});
