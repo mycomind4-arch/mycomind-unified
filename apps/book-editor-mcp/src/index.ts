@@ -73,10 +73,29 @@ server.registerTool('book.import_chat_pdf', {
   }
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
   if (!response.ok) throw new Error('ChatGPT file download failed with HTTP ' + response.status + '.');
+  const maxBytes = 50 * 1024 * 1024;
   const declaredLength = Number(response.headers.get('content-length') || 0);
-  if (declaredLength > 50 * 1024 * 1024) throw new Error('PDF must be no larger than 50 MB.');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > 50 * 1024 * 1024) throw new Error('PDF must be a non-empty file no larger than 50 MB.');
+  if (declaredLength > maxBytes) throw new Error('PDF must be no larger than 50 MB.');
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('The PDF download did not include a readable response body.');
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error('PDF must be no larger than 50 MB.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!totalBytes) throw new Error('PDF must be a non-empty file no larger than 50 MB.');
+  const bytes = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)), totalBytes);
   const book = await parsePdf(bytes, filename);
   await saveBook(book, bytes);
   return {

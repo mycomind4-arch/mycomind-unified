@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS gate_results (id INTEGER PRIMARY KEY AUTOINCREMENT, r
 CREATE TABLE IF NOT EXISTS checks (run_id TEXT PRIMARY KEY, checks_json TEXT NOT NULL, spec_path TEXT NOT NULL, spec_hash TEXT NOT NULL, approved_at TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS plugins (id TEXT PRIMARY KEY, name TEXT NOT NULL, command TEXT NOT NULL, args_json TEXT NOT NULL DEFAULT '[]', env_keys_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS project_plugin_grants (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, plugin_id TEXT NOT NULL, granted_at TEXT NOT NULL, PRIMARY KEY (project_id, plugin_id));
 `);
 try { sqlite.exec("ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'"); } catch { /* already present */ }
 export const db = drizzle(sqlite, { schema });

@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { clearGoogleDriveCredentials } from './google-drive-auth';
+import { canExposePluginToProject, isBookEditorReadOnlyTool } from './book-editor-policy';
 
 type PluginRow = { id: string; name: string; command: string; args_json: string; env_keys_json: string; enabled: number; created_at: string };
 type PluginInput = { id?: string; name?: string; command?: string; args?: string[]; envKeys?: string[] };
@@ -74,7 +75,7 @@ export async function connectPlugin(id: string) {
     live.set(id, { client, transport });
     sqlite.prepare('UPDATE plugins SET enabled=1 WHERE id=?').run(id);
     const tools = await client.listTools();
-    return { plugin: publicRow(getPlugin(id)!), server: client.getServerVersion() || null, instructions: client.getInstructions() || null, tools: tools.tools.map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema })) };
+    return { plugin: publicRow(getPlugin(id)!), server: client.getServerVersion() || null, instructions: client.getInstructions() || null, tools: tools.tools.filter(tool => id !== 'book-editor' || isBookEditorReadOnlyTool(tool.name)).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema })) };
   } catch (error) { await transport.close().catch(() => {}); throw error; }
 }
 export async function disconnectPlugin(id: string) {
@@ -85,14 +86,41 @@ export async function disconnectPlugin(id: string) {
 export async function getPluginTools(id: string) {
   const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before listing its tools.');
   const tools = await connection.client.listTools();
-  return tools.tools.map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema }));
+  return tools.tools.filter(tool => id !== 'book-editor' || isBookEditorReadOnlyTool(tool.name)).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema }));
 }
 export async function callPluginTool(id: string, name: string, args: Record<string, unknown>) {
   const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before calling its tools.');
+  if (id === 'book-editor' && !isBookEditorReadOnlyTool(name)) throw new Error('Book Editor write tools are disabled until the approval gateway is implemented.');
   const result = await connection.client.callTool({ name, arguments: args });
   return result;
 }
-export async function removePlugin(id: string) { await disconnectPlugin(id); sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id); }
+export async function removePlugin(id: string) {
+  await disconnectPlugin(id);
+  sqlite.prepare('DELETE FROM project_plugin_grants WHERE plugin_id=?').run(id);
+  sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id);
+}
+export function registerBookEditorPlugin() {
+  return builtInPlugin('book-editor', 'MycoMind Book Editor', 'apps/book-editor-mcp/src/index.ts', ['MYCOMIND_HOME']);
+}
+export function grantProjectPlugin(projectId: string, pluginId: string) {
+  if (pluginId !== 'book-editor') throw new Error('Project-scoped grants are only supported for Book Editor in this pilot.');
+  if (!sqlite.prepare('SELECT 1 FROM projects WHERE id=?').get(projectId)) throw new Error('Project not found.');
+  const plugin = getPlugin(pluginId);
+  if (!plugin || !plugin.enabled || !live.has(pluginId)) throw new Error('Connect the registered MCP server before granting project access.');
+  sqlite.prepare('INSERT INTO project_plugin_grants (project_id,plugin_id,granted_at) VALUES (?,?,?) ON CONFLICT(project_id,plugin_id) DO UPDATE SET granted_at=excluded.granted_at').run(projectId, pluginId, new Date().toISOString());
+  return { projectId, pluginId, granted: true };
+}
+export function revokeProjectPlugin(projectId: string, pluginId: string) {
+  if (pluginId !== 'book-editor') throw new Error('Project-scoped grants are only supported for Book Editor in this pilot.');
+  sqlite.prepare('DELETE FROM project_plugin_grants WHERE project_id=? AND plugin_id=?').run(projectId, pluginId);
+  return { projectId, pluginId, granted: false };
+}
+export function isProjectPluginGranted(projectId: string, pluginId: string): boolean {
+  return !!sqlite.prepare('SELECT 1 FROM project_plugin_grants WHERE project_id=? AND plugin_id=?').get(projectId, pluginId);
+}
+export function listProjectPluginGrants(projectId: string) {
+  return sqlite.prepare('SELECT g.plugin_id, g.granted_at, p.name, p.enabled FROM project_plugin_grants g LEFT JOIN plugins p ON p.id=g.plugin_id WHERE g.project_id=? ORDER BY p.name').all(projectId);
+}
 function builtInPlugin(id: string, name: string, script: string, extraEnv: string[] = []) {
   return savePlugin({ id, name, command: process.execPath, args: [tsxCli, resolve(projectRoot, script)], envKeys: ['PATH', 'HOME', ...extraEnv] });
 }
@@ -116,11 +144,18 @@ export function registerMycoMindLibraryPlugin() {
   ]);
 }
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
-export function codexMcpServers(): Record<string, unknown> {
+export function codexMcpServers(projectPath?: string): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
+  const project = projectPath
+    ? sqlite.prepare('SELECT id FROM projects WHERE path=?').get(resolve(projectPath)) as { id: string } | undefined
+    : undefined;
   for (const row of rows().filter(item => item.enabled)) {
+    // Book Editor is the first project-scoped pilot. No project or no grant means no exposure.
+    if (!canExposePluginToProject(row.id, project?.id, project ? isProjectPluginGranted(project.id, row.id) : false)) continue;
     const envKeys = JSON.parse(row.env_keys_json) as string[];
-    servers[row.id] = { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
+    servers[row.id] = row.id === 'book-editor'
+      ? { command: process.execPath, args: [tsxCli, resolve(projectRoot, 'apps/server/src/providers/book-editor-project-gateway.ts'), project!.id], env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] }
+      : { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
   }
   return servers;
 }
