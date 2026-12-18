@@ -328,3 +328,30 @@ blackfiles-intelligent-report
 
 
 - Final check for this run: gov-reply PR #5 job `test-and-build` (job ID `154458894215`, run [50097191779](https://github.com/mycomind4-arch/gov-reply/actions/runs/50097191779)) had moved from queued to **in progress**; no conclusion available before this run ended. MycoMind Unified audit-ledger PR #2 remains open/draft; ledger head is being advanced on its existing branch only.
+
+
+## Current run — 2026-12-18
+
+### Live reconciliation and new findings
+
+- Re-ran the installed-repository inventory for owner prefix `mycomind4-arch`: 77 repositories returned in one page; 64 non-archived and 13 archived in this snapshot. Inventory only; this is not a full audit of all 77.
+- Rechecked ParcelProof live repository metadata: public, MIT, default branch `main`, last pushed 2026-12-15. Open draft PRs #3–#7 remain open. PR #7 head `ea1a95cb81bdd2d8e9bd8626314b4c4b0e74b33c`; Actions #49618004008 succeeded. Recent main Actions run #49617958960 failed; exact job-level cause was not yet retrieved. Keep pilot active; no merge/deploy.
+- Rechecked Gov Reply PR #5. Actions run #50097191779 completed **failure**. Job #154458894215 shows dependency installation and restored `Build browser PDF engine` step passed; `Typecheck` failed; unit tests and Cloudflare dry-run were skipped. Root typecheck diagnostics are not present in the job-step summary. PR remains draft. Next action: retrieve check-run annotations/log details if available, inspect TypeScript sources on the PR head, fix only diagnosed errors, then rerun.
+- Re-inspected Ruth Solv Flow `supabase/config.toml`: all eight configured functions have `verify_jwt = false`. This is a significant authorization review item; do not flip the global setting blindly because public analysis may be intentional. Inspected `supabase/functions/import-fairprocess-case/index.ts`: the request handler contains unconditional Unauthorized responses and structurally unmatched closing braces around the auth/service-role setup, strongly indicating a compile/runtime blocker. It also constructs a problem with `user_id: 'anonymous'`. No credentials or secret values inspected. Do not patch without understanding schema and caller identity; next action is map JWT verification, authenticated user lookup, case-level authorization, and service-role boundary, then add tests.
+- Re-inspected CodeSale Finder `classifier.py`. The `confirmed_government_taking` branch is triggered by notice + any lien before a transfer + a government deed type. That evidence establishes a recorded sequence, not that the lien caused the sale or that the transfer was a legally confirmed taking. Tax-deed branch itself says causation is not necessarily established. No test files were found in the returned repository tree filter; verify complete tree before changing labels. Next action: introduce a neutral factual label for the sequence and regression tests that explicitly distinguish sequence from causation; update UI labels and docs together.
+- MycoMind Unified audit ledger PR #2 remains open/draft on `docs/github-portfolio-audit-ledger-20261215`. Current ledger blob SHA before this append: `d61dca36e217b43c1bdb03b69430068d7930a5da`.
+- Gov Reply PR #5 head is `b4e3502d7741b933d6ce967d199f2b84bf8aa1ad`; workflow fix itself passed its named browser PDF build step, but full CI is not verified because typecheck failed.
+- CodeSale Finder dependencies from `requirements.txt` are broad lower bounds (Streamlit, RapidFuzz, Playwright, Crawl4AI, OCRmyPDF, Pillow, pandas, pdfplumber, requests). No license/test conclusion should be inferred from this one file.
+- ParcelProof's latest recent Actions list includes two successful runs for PR #7 and a failed main run #49617958960. The prior PR #7 success remains valid for its own commit; do not conflate it with main health.
+ 
+### Exact next actions
+
+1. ParcelProof: inspect failed main run #49617958960 job details and existing Cloudflare Pages failure; then reconcile lockfile root metadata without switching to `npm ci` until verified.
+2. Gov Reply: diagnose TypeScript failure in PR #5 using check annotations/logs and source; tests and Cloudflare dry-run were skipped.
+3. Ruth Solv Flow: map auth for all eight functions and repair import function only after schema/identity/case ownership are established.
+4. CodeSale Finder: inspect full tree, test conventions and UI consumers; correct overclaiming classification with focused regression tests.
+5. Continue the existing priority queue: PerchReedsy streaming limit; Capitol Lens hash-bound approvals; MycoMind Unified/XX1 source comparison; MycoCommander filesystem tests; AccessForge PDF isolation.
+
+### Safety and verification boundary
+
+No PR merged, no production deployment, no production data modified, no repository settings changed, no secrets accessed, and no paid services added during this run. No local test commands were run. Gov Reply PR #5 is **failed CI**, not verified. ParcelProof PR #7 is CI-verified only for its branch commit, not production-deployed.
