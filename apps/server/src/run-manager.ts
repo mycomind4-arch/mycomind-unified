@@ -44,16 +44,16 @@ function storeAdapterEvent(id: string, event: AdapterEvent): void {
   record(id, event.kind === 'error' ? 'agent.error' : event.kind, event.payload);
 }
 
-export function startRun(project: ProjectRow, prompt: string, mode: RunMode): string {
+export function startRun(project: ProjectRow, prompt: string, mode: RunMode, model?: string): string {
   const id = randomUUID();
   sqlite.prepare('INSERT INTO runs (id, project_id, prompt, status, attempt, started_at, mode) VALUES (?, ?, ?, ?, 0, ?, ?)').run(id, project.id, prompt, 'queued', new Date().toISOString(), mode);
   record(id, 'run.status', { status: 'queued', mode });
   const controller = new AbortController();
   active.set(id, controller);
-  void executeRun(id, project, prompt, mode, controller);
+  void executeRun(id, project, prompt, mode, controller, model);
   return id;
 }
-async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController): Promise<void> {
+async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController, model?: string): Promise<void> {
   let preRef: string | null = null;
   let threadId = project.agent_thread_id;
   const saveThreadId = (nextId: string) => {
@@ -70,7 +70,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     }
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
-      : runCodexAdapter(prompt, project.path, threadId, controller.signal, saveThreadId);
+      : runCodexAdapter(prompt, project.path, threadId, controller.signal, saveThreadId, model);
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
@@ -105,7 +105,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           attempt, maxAttempts: 3,
           failedChecks: failure.checks.filter(check => check.status === 'failed').map(check => check.name)
         });
-        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId);
+        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId, model);
         for await (const event of repairStream) storeAdapterEvent(id, event);
         if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
         setStatus(id, 'verifying');

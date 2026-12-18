@@ -13,9 +13,11 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
+import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus } from './continuity-memory';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
+import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -101,6 +103,108 @@ app.put('/api/settings', async (c) => {
 });
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind', localOnly: true, runtime: 'typescript' }));
 
+const marketingKey = (projectId: string) => {
+  const id = String(projectId || 'global').trim();
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error('Invalid marketing workspace identifier.');
+  return 'marketing:' + id;
+};
+function readMarketingProfile(projectId: string) {
+  const row = sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get(marketingKey(projectId)) as { value_json: string } | undefined;
+  if (!row) return { brief: {}, strategy: '', updatedAt: null as string | null };
+  try { return JSON.parse(row.value_json) as { brief?: Record<string, string>; strategy?: string; updatedAt?: string }; }
+  catch { return { brief: {}, strategy: '', updatedAt: null }; }
+}
+function saveMarketingProfile(projectId: string, profile: { brief: Record<string, string>; strategy: string }) {
+  const updatedAt = new Date().toISOString();
+  const value = { brief: profile.brief, strategy: profile.strategy.slice(0, 60000), updatedAt };
+  sqlite.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(marketingKey(projectId), JSON.stringify(value));
+  return value;
+}
+app.get('/api/marketing/profile', (c) => {
+  try { return c.json({ profile: readMarketingProfile(c.req.query('projectId') || 'global') }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load marketing profile.' }, 400); }
+});
+app.put('/api/marketing/profile', async (c) => {
+  try {
+    const body = await c.req.json<{ projectId?: string; brief?: Record<string, unknown>; strategy?: string }>();
+    const brief = Object.fromEntries(['product','audience','market','offer','goal','budget','assets','competitors'].map(key => [key, String(body.brief?.[key] || '').slice(0, 4000)]));
+    const profile = saveMarketingProfile(body.projectId || 'global', { brief, strategy: String(body.strategy || '') });
+    return c.json({ ok: true, profile });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save marketing profile.' }, 400); }
+});
+app.post('/api/marketing/strategy', async (c) => {
+  try {
+    const body = await c.req.json<{ projectId?: string; model?: string; brief?: Record<string, unknown> }>();
+    const brief = Object.fromEntries(['product','audience','market','offer','goal','budget','assets','competitors'].map(key => [key, String(body.brief?.[key] || '').slice(0, 4000)]));
+    if (!brief.product.trim() || !brief.audience.trim()) return c.json({ error: 'A product or service and target audience are required.' }, 400);
+    const model = String(body.model || '');
+    const prompt = [
+      'You are MycoMind Marketing Intelligence, a rigorous growth strategist.',
+      'Create a practical, prioritized marketing strategy using only the context below.',
+      'Do not invent market statistics, competitor facts, search volumes, customer evidence, prices, or performance benchmarks.',
+      'Clearly separate known inputs, hypotheses to validate, and external research still required.',
+      'Favor low-cost validation before paid advertising. Never imply that campaigns were published or money was spent.',
+      'Give concrete experiments, deliverables, success metrics, dependencies, and a 30-day sequence.',
+      'Cover: positioning and differentiation; ideal customer and buying triggers; customer research plan; acquisition channel priorities; SEO/search-intent research plan; content pillars and first 10 content assets; landing page and conversion path; lead capture and follow-up; measurement and KPI definitions; risks and next actions.',
+      'Be candid when information is missing. Make recommendations specific to this product rather than generic marketing advice.',
+      '',
+      'PROJECT: ' + String(body.projectId || 'global'),
+      'BRIEF: ' + JSON.stringify(brief, null, 2)
+    ].join('\n');
+    const strategy = await completeOpenRouterChat(model, [{ role: 'user', content: prompt }]);
+    const profile = saveMarketingProfile(body.projectId || 'global', { brief, strategy });
+    return c.json({ strategy, profile });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Marketing strategy generation failed.' }, 503); }
+});
+
+
+app.get('/api/ai/providers', (c) => c.json({ providers: providerStatus() }));
+app.post('/api/ai/providers/openrouter/connect', async (c) => {
+  try { const body = await c.req.json<{ apiKey?: string }>(); return c.json({ providers: await connectOpenRouter(body.apiKey || '') }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'OpenRouter connection failed.' }, 400); }
+});
+app.post('/api/ai/providers/openrouter/disconnect', (c) => c.json({ providers: disconnectOpenRouter() }));
+app.get('/api/ai/models', async (c) => {
+  try { return c.json({ provider: 'openrouter', models: await listOpenRouterModels(c.req.query('refresh') === '1') }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load model catalog.' }, 502); }
+});
+app.get('/api/continuity/status', (c) => c.json({ archive: memoryStatus(), privacy: 'local-only' }));
+app.post('/api/continuity/import/chatgpt', async (c) => {
+  const raw = await c.req.text();
+  if (Buffer.byteLength(raw, 'utf8') > 50 * 1024 * 1024) return c.json({ error: 'Import file exceeds the 50 MB limit.' }, 413);
+  try { return c.json({ result: importChatGPTExport(JSON.parse(raw)) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not import this ChatGPT export.' }, 400); }
+});
+app.get('/api/continuity/search', (c) => {
+  const query = c.req.query('q') || '';
+  if (!query.trim()) return c.json({ error: 'Enter a search query.' }, 400);
+  try { return c.json({ results: searchMemory(query, Number(c.req.query('limit') || 20)) }); }
+  catch { return c.json({ error: 'Search query could not be parsed. Try a simpler phrase.' }, 400); }
+});
+app.get('/api/continuity/threads/:id', (c) => {
+  const result = getMemoryThread(c.req.param('id'));
+  return result ? c.json(result) : c.json({ error: 'Archived conversation not found.' }, 404);
+});
+app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
+app.post('/api/conversations', async (c) => { const body = await c.req.json<{ title?: string }>().catch(() => ({} as { title?: string })); return c.json({ conversation: createConversation(body.title || 'New conversation') }, 201); });
+app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
+app.post('/api/conversations/:id/messages', async (c) => {
+  const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404);
+  const body = await c.req.json<{ content?: string; model?: string }>().catch(() => ({} as { content?: string; model?: string }));
+  const content = String(body.content || '').trim().slice(0, 30000); const model = String(body.model || '').trim();
+  if (!content) return c.json({ error: 'Enter a message.' }, 400);
+  if (!providerStatus().openrouter.connected) return c.json({ error: 'Connect OpenRouter in Plugins & connections before sending a model request.' }, 503);
+  try {
+    const existing = listConversationMessages(conversation.id);
+    const userMessage = saveConversationMessage(conversation.id, 'user', content, model || null, 'openrouter');
+    if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
+    const history = [...existing, userMessage].map(message => ({ role: message.role, content: message.content }));
+    const answer = await completeOpenRouterChat(model, history);
+    const assistantMessage = saveConversationMessage(conversation.id, 'assistant', answer, model, 'openrouter');
+    return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: history.length });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Model request failed.' }, 502); }
+});
+
 // Book Studio AI remains local-only until an explicit, reviewed provider adapter is added.
 const bookStudioAiUnavailable = (c: Context) => c.json({ error: 'Book Studio AI is not connected in this local build. Manuscript editing, autosave, import and export are available; AI writing and illustration generation are not enabled.' }, 503);
 app.post('/api/ai/text', bookStudioAiUnavailable);
@@ -172,16 +276,19 @@ app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(
 
 app.post('/api/projects/:id/runs', async (c) => {
   const projectId = c.req.param('id');
-  const body: { prompt?: string; mode?: string } = await c.req.json<{ prompt?: string; mode?: string }>().catch(() => ({}));
+  const body: { prompt?: string; mode?: string; model?: string } = await c.req.json<{ prompt?: string; mode?: string; model?: string }>().catch(() => ({}));
   const prompt = String(body.prompt || '').trim().slice(0, 6000);
   const mode = (body.mode || 'codex') as RunMode;
   if (!prompt) return c.json({ error: 'Enter a build request.' }, 400);
   if (mode !== 'codex' && mode !== 'fake') return c.json({ error: 'Unknown agent mode.' }, 400);
+  const model = String(body.model || '').trim();
+  const allowedModels = new Set(['gpt-5.1-codex', 'gpt-5.1-codex-mini', 'gpt-5.1']);
+  if (model && !allowedModels.has(model)) return c.json({ error: 'That model is not in the enabled Codex model catalog.' }, 400);
   const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
   if (!project) return c.json({ error: 'Project not found.' }, 404);
   const projectPath = resolve(project.path);
   if (!projectPath.startsWith(projectsRoot + sep) || !await exists(projectPath)) return c.json({ error: 'Project path is outside the local workspace.' }, 400);
-  const runId = startRun({ id: project.id, path: projectPath, agent_thread_id: project.agentThreadId }, prompt, mode);
+  const runId = startRun({ id: project.id, path: projectPath, agent_thread_id: project.agentThreadId }, prompt, mode, model || undefined);
   return c.json({ run: getRun(runId) }, 202);
 });
 

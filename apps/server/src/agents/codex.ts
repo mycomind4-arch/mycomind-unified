@@ -7,7 +7,8 @@ export async function* runCodexAdapter(
   workingDirectory: string,
   existingThreadId: string | null,
   signal: AbortSignal,
-  onThreadId: (threadId: string) => void
+  onThreadId: (threadId: string) => void,
+  selectedModel?: string
 ): AsyncGenerator<AdapterEvent> {
   const previousProjectPath = process.env.MYCOMIND_PROJECT_PATH;
   process.env.MYCOMIND_PROJECT_PATH = workingDirectory;
@@ -20,7 +21,7 @@ export async function* runCodexAdapter(
     const codex = new Codex({ config: codexConfig as never });
     const options = {
       workingDirectory,
-      model: process.env.MYCOMIND_CODEX_MODEL?.trim() || undefined,
+      model: selectedModel?.trim() || process.env.MYCOMIND_CODEX_MODEL?.trim() || undefined,
       sandboxMode: 'workspace-write' as const,
       approvalPolicy: 'on-request' as const,
       networkAccessEnabled: false,

@@ -197,3 +197,353 @@
   #perch-book-studio aside.w-64 { width: 190px; }
   #perch-book-studio .perchreedsy-app-shell > header { padding: 0 14px; }
 }
+
+
+/* Unified refinement: true black canvas, no card-grid chrome. */
+#perch-book-studio,
+#perch-book-studio .perchreedsy-app-shell,
+#perch-book-studio .perchreedsy-app-shell > .flex,
+#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto,
+#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto > *,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-50,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-100,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-200,
+#perch-book-studio .perchreedsy-app-shell .bg-white:not(.editor-paper),
+#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl,
+#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-50.rounded-xl,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-50.rounded-2xl {
+  background-color: #000 !important;
+}
+
+#perch-book-studio .perchreedsy-app-shell [class*="border-stone-"],
+#perch-book-studio .perchreedsy-app-shell [class*="border-white/"],
+#perch-book-studio .perchreedsy-app-shell .rounded-xl.border,
+#perch-book-studio .perchreedsy-app-shell .rounded-lg.border,
+#perch-book-studio .perchreedsy-app-shell .rounded-xl.border-2,
+#perch-book-studio .perchreedsy-app-shell .rounded-lg.border-2 {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+#perch-book-studio .perchreedsy-app-shell .shadow,
+#perch-book-studio .perchreedsy-app-shell .shadow-sm,
+#perch-book-studio .perchreedsy-app-shell .shadow-md,
+#perch-book-studio .perchreedsy-app-shell .shadow-lg,
+#perch-book-studio .perchreedsy-app-shell .shadow-xl,
+#perch-book-studio .perchreedsy-app-shell .shadow-2xl {
+  box-shadow: none !important;
+}
+
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-900"],
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-800"],
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-700"] {
+  color: #ededed !important;
+}
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-600"] { color: #b7b7b7 !important; }
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-500"],
+#perch-book-studio .perchreedsy-app-shell [class*="text-stone-400"] { color: #858585 !important; }
+
+#perch-book-studio .perchreedsy-app-shell button {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transition: color .18s ease, background-color .18s ease, opacity .18s ease;
+}
+#perch-book-studio .perchreedsy-app-shell button:hover {
+  background-color: #171717 !important;
+}
+#perch-book-studio .perchreedsy-app-shell input,
+#perch-book-studio .perchreedsy-app-shell textarea,
+#perch-book-studio .perchreedsy-app-shell select {
+  color: #ededed !important;
+  background: #080808 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #242424 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+#perch-book-studio .perchreedsy-app-shell input:focus,
+#perch-book-studio .perchreedsy-app-shell textarea:focus,
+#perch-book-studio .perchreedsy-app-shell select:focus {
+  border-bottom-color: #777 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+#perch-book-studio .perchreedsy-app-shell button:focus-visible,
+#perch-book-studio .perchreedsy-app-shell input:focus-visible,
+#perch-book-studio .perchreedsy-app-shell textarea:focus-visible,
+#perch-book-studio .perchreedsy-app-shell select:focus-visible {
+  outline: none !important;
+}
+
+#perch-book-studio .editor-paper,
+#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper {
+  background: #fff !important;
+  color: #1c1917 !important;
+  border: 0 !important;
+  border-radius: 2px !important;
+  box-shadow: 0 12px 36px rgba(0,0,0,.28) !important;
+}
+#perch-book-studio .editor-paper * { color: inherit; }
+#perch-book-studio .editor-paper .prose-editor { color: #1c1917 !important; }
+
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
+  background: #050505 !important;
+  color: #ededed !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 24px 80px rgba(0,0,0,.65) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="border-"] {
+  border-color: #171717 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="bg-white"],
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="bg-stone-"] {
+  background-color: #050505 !important;
+}
+
+#perch-book-studio .perchreedsy-app-shell .bg-dj-prussian {
+  color: #080808 !important;
+  background: #e8e8e8 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-50:hover,
+#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-100:hover,
+#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-200:hover {
+  background: #171717 !important;
+}
+
+
+/* Final surface polish: remove residual grey chrome and soften navigation. */
+#perch-book-studio,
+#perch-book-studio .perchreedsy-app-shell,
+#perch-book-studio .perchreedsy-app-shell > .flex.flex-1,
+#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto,
+#perch-book-studio .perchreedsy-app-shell .flex-1.relative.overflow-hidden {
+  background: #000 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-section-header {
+  color: #ddd;
+  background: transparent;
+  border: 0;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper {
+  border: 0 !important;
+  outline: 0 !important;
+  border-radius: 2px !important;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper :focus {
+  outline-color: transparent;
+}
+#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl {
+  background: #050505 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  transition: background-color .2s ease, transform .2s ease;
+}
+#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl:hover {
+  background: #0c0c0c !important;
+  transform: translateY(-2px);
+}
+#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 {
+  background: #080808 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 span,
+#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 svg {
+  color: #777 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 {
+  background: rgba(0,0,0,.82) !important;
+  backdrop-filter: blur(8px);
+}
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
+  border: 0 !important;
+  outline: 0 !important;
+  background: #050505 !important;
+}
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar { width: 7px; height: 7px; }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-track { background: #000; }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb {
+  background: #292929;
+  border-radius: 8px;
+}
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb:hover { background: #444; }
+
+
+/* Original MycoMind accent palette: obsidian surfaces with violet/blue energy.
+   The manuscript canvas intentionally remains warm white for comfortable reading. */
+#perch-book-studio {
+  --mm-accent-violet: #8b5cf6;
+  --mm-accent-violet-bright: #a78bfa;
+  --mm-accent-blue: #4f8dff;
+  --mm-accent-cyan: #63b3ff;
+  --mm-accent-wash: rgba(139, 92, 246, .13);
+  --mm-accent-line: rgba(139, 92, 246, .38);
+  --mm-accent-glow: 0 0 18px rgba(99, 102, 241, .16);
+  --studio-panel: #080812;
+  --studio-panel-raised: #10101d;
+  --studio-line: #24243a;
+  --studio-text: #eeeefa;
+  --studio-muted: #9695ad;
+  color: var(--studio-text);
+  background:
+    radial-gradient(ellipse at 78% 0%, rgba(65, 86, 190, .075), transparent 34%),
+    radial-gradient(ellipse at 12% 18%, rgba(116, 66, 190, .07), transparent 30%),
+    #000 !important;
+}
+#perch-book-studio .perchreedsy-app-shell,
+#perch-book-studio .perchreedsy-app-shell > .flex.flex-1 {
+  background: transparent !important;
+}
+#perch-book-studio .perchreedsy-app-shell > header {
+  border-bottom-color: #222039 !important;
+  background: rgba(5, 5, 13, .94) !important;
+}
+#perch-book-studio .perchreedsy-app-shell > header .font-bold {
+  color: #f0edff !important;
+}
+#perch-book-studio .perchreedsy-app-shell > header .font-bold::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--mm-accent-violet), var(--mm-accent-blue));
+  box-shadow: 0 0 10px rgba(139, 92, 246, .65);
+}
+#perch-book-studio aside.w-64 {
+  background: rgba(6, 6, 15, .96) !important;
+  border-right: 1px solid #24223b !important;
+}
+#perch-book-studio aside.w-64 > div:first-child {
+  background: transparent !important;
+  border-bottom-color: #24223b !important;
+}
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] {
+  background: rgba(8, 8, 19, .97) !important;
+  border-left: 1px solid #24223b !important;
+}
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-b,
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-t {
+  border-color: #24223b !important;
+}
+#perch-book-studio .perchreedsy-app-shell .bg-stone-100,
+#perch-book-studio .perchreedsy-app-shell .bg-stone-50,
+#perch-book-studio .perchreedsy-app-shell .bg-white:not(.editor-paper),
+#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl,
+#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg {
+  background-color: #0b0b16 !important;
+}
+#perch-book-studio .perchreedsy-app-shell [class*="border-stone-"],
+#perch-book-studio .perchreedsy-app-shell .rounded-xl.border,
+#perch-book-studio .perchreedsy-app-shell .rounded-lg.border {
+  border-color: #24243c !important;
+}
+#perch-book-studio .perchreedsy-app-shell button {
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease !important;
+}
+#perch-book-studio .perchreedsy-app-shell button:hover {
+  background-color: rgba(139, 92, 246, .12) !important;
+  color: #eeeaff !important;
+}
+#perch-book-studio aside.w-64 button.bg-dj-prussian,
+#perch-book-studio .perchreedsy-app-shell button.bg-dj-prussian,
+#perch-book-studio .perchreedsy-app-shell .bg-dj-prussian:not(.editor-paper) {
+  color: #fff !important;
+  background: linear-gradient(115deg, #7046d8 0%, #536fe4 100%) !important;
+  border: 1px solid rgba(167, 139, 250, .48) !important;
+  box-shadow: 0 4px 18px rgba(91, 73, 196, .2), inset 0 1px rgba(255,255,255,.12) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .text-dj-prussian,
+#perch-book-studio .perchreedsy-app-shell .text-violet-700,
+#perch-book-studio .perchreedsy-app-shell .text-violet-800 {
+  color: var(--mm-accent-violet-bright) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .border-dj-prussian,
+#perch-book-studio .perchreedsy-app-shell [class*="border-violet-"] {
+  border-color: var(--mm-accent-line) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .bg-violet-100,
+#perch-book-studio .perchreedsy-app-shell .bg-violet-50 {
+  color: #d9ceff !important;
+  background: rgba(139, 92, 246, .15) !important;
+  border-color: rgba(139, 92, 246, .24) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .bg-violet-700,
+#perch-book-studio .perchreedsy-app-shell .bg-violet-600 {
+  color: #fff !important;
+  background: linear-gradient(115deg, #7046d8, #536fe4) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .bg-blue-50,
+#perch-book-studio .perchreedsy-app-shell .bg-blue-100 {
+  color: #c9e1ff !important;
+  background: rgba(79, 141, 255, .13) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .text-blue-600,
+#perch-book-studio .perchreedsy-app-shell .text-blue-700,
+#perch-book-studio .perchreedsy-app-shell .text-sky-500 {
+  color: var(--mm-accent-cyan) !important;
+}
+#perch-book-studio .perchreedsy-app-shell input:focus,
+#perch-book-studio .perchreedsy-app-shell textarea:focus,
+#perch-book-studio .perchreedsy-app-shell select:focus {
+  border-color: rgba(139, 92, 246, .7) !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, .13) !important;
+}
+#perch-book-studio .perchreedsy-app-shell button:focus-visible,
+#perch-book-studio .perchreedsy-app-shell input:focus-visible,
+#perch-book-studio .perchreedsy-app-shell textarea:focus-visible,
+#perch-book-studio .perchreedsy-app-shell select:focus-visible {
+  outline: 2px solid var(--mm-accent-violet) !important;
+  outline-offset: 2px !important;
+}
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
+  background: #090914 !important;
+  border: 1px solid #302a50 !important;
+  box-shadow: 0 22px 80px rgba(0,0,0,.72), 0 0 36px rgba(79, 70, 180, .1) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper,
+#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper {
+  background: #fff !important;
+  color: #1c1917 !important;
+  border: 0 !important;
+  box-shadow: 0 18px 55px rgba(0,0,0,.5) !important;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper,
+#perch-book-studio .perchreedsy-app-shell .editor-paper * {
+  color: #1c1917;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper .prose-editor {
+  color: #1c1917 !important;
+}
+#perch-book-studio .perchreedsy-app-shell .editor-paper .prose-editor p.is-editor-empty:first-child::before {
+  color: #a8a29e !important;
+}
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb {
+  background: #34304f !important;
+}
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb:hover {
+  background: #5b4c91 !important;
+}
+
+
+/* Chapter navigator: remove the boxed/grey row treatment. Keep a quiet list,
+   with a restrained violet-blue marker only on the currently selected item. */
+#perch-book-studio aside.w-64 [draggable="true"] {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+}
+#perch-book-studio aside.w-64 [draggable="true"]:hover {
+  background: rgba(139, 92, 246, .10) !important;
+}
+#perch-book-studio aside.w-64 [draggable="true"].bg-dj-prussian {
+  background: linear-gradient(90deg, rgba(119, 78, 220, .22), rgba(69, 105, 220, .10)) !important;
+  box-shadow: inset 2px 0 0 #9670f5 !important;
+  color: #f3efff !important;
+}
+#perch-book-studio aside.w-64 [draggable="true"].bg-dj-prussian:hover {
+  background: linear-gradient(90deg, rgba(119, 78, 220, .28), rgba(69, 105, 220, .14)) !important;
+}

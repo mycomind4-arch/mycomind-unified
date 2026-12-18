@@ -14,6 +14,22 @@ describe('MycoMind local API', () => {
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('not connected in this local build') });
   });
   it('lists projects as a collection', async () => { const response = await app.request('/api/projects'); expect(response.status).toBe(200); await expect(response.json()).resolves.toHaveProperty('projects'); });
+  it('saves and reloads isolated marketing profiles per workspace', async () => {
+    const projectId = 'marketing-test-' + Date.now();
+    try {
+      const saved = await app.request('/api/marketing/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId, brief: { product: 'Local test product', audience: 'Independent retailers', market: 'United States', goal: 'Acquire paying customers' }, strategy: 'Test strategy' }) });
+      expect(saved.status).toBe(200);
+      await expect(saved.json()).resolves.toMatchObject({ ok: true, profile: { brief: { product: 'Local test product', audience: 'Independent retailers' }, strategy: 'Test strategy' } });
+      const loaded = await app.request('/api/marketing/profile?projectId=' + projectId);
+      await expect(loaded.json()).resolves.toMatchObject({ profile: { brief: { product: 'Local test product' }, strategy: 'Test strategy' } });
+      const invalid = await app.request('/api/marketing/profile?projectId=../private');
+      expect(invalid.status).toBe(400);
+    } finally {
+      const { sqlite } = await import('./db');
+      sqlite.prepare('DELETE FROM settings WHERE key = ?').run('marketing:' + projectId);
+    }
+  });
+
   it('imports a project, exposes editable files and rejects path traversal', async () => {
     const source = await mkdtemp(join(tmpdir(), 'mycomind-import-source-'));
     await mkdir(join(source, 'src'));
