@@ -19,13 +19,15 @@ from typing import Any
 
 from . import agent_team
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "data"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ROOT = PROJECT_ROOT
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = Path(os.getenv("MYCOMIND_BACKEND_DATA_DIR", str(Path.home() / ".mycomind" / "backend"))).expanduser().resolve()
 DB_PATH = DATA_DIR / "mycomind.sqlite3"
 LAST_ERROR_PATH = DATA_DIR / "last_codex_error.txt"
-LIBRARY_ROOT = Path(os.getenv("MYCOMIND_LIBRARY_ROOT", str(ROOT / "library"))).expanduser().resolve()
+LIBRARY_ROOT = Path(os.getenv("MYCOMIND_LIBRARY_ROOT", str(PROJECT_ROOT))).expanduser().resolve()
 PROJECTS_ROOT = (
-    Path(os.getenv("MYCOMIND_PROJECTS_ROOT", str(ROOT / "workspace" / "projects")))
+    Path(os.getenv("MYCOMIND_PROJECTS_ROOT", str(Path.home() / ".mycomind" / "workspace" / "projects")))
     .expanduser()
     .resolve()
 )
@@ -33,7 +35,7 @@ STARTER_ROOT = (
     Path(
         os.getenv(
             "MYCOMIND_TANSTACK_STARTER",
-            str(LIBRARY_ROOT / "Reusable Libraries" / "MyComind TanStack Starter"),
+            str(PROJECT_ROOT / "templates" / "tanstack-start"),
         )
     )
     .expanduser()
@@ -140,69 +142,31 @@ def _read_package(path: Path) -> dict[str, Any] | None:
 
 
 def library_catalog(refresh: bool = False) -> list[dict[str, Any]]:
+    """Read the curated Unified catalog; never scan arbitrary vendor or build folders."""
     global _LIBRARY_CATALOG_CACHE
     if _LIBRARY_CATALOG_CACHE is not None and not refresh:
         return _LIBRARY_CATALOG_CACHE
     entries: list[dict[str, Any]] = []
-    if not LIBRARY_ROOT.is_dir():
-        return entries
-    for current, dirs, files in os.walk(LIBRARY_ROOT):
-        dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS and not d.startswith("."))
-        here = Path(current)
-        if "package.json" in files:
-            package = _read_package(here / "package.json") or {}
-            readme = here / "README.md"
-            summary = str(package.get("description") or "")
-            if not summary and readme.is_file():
-                summary = readme.read_text(errors="ignore")[:900].strip()
-            if not summary and here.name == "sandbox" and here.parent.name == "Component Foundry":
-                component_catalog = here.parent / "COMPONENT-CATALOG.md"
-                if component_catalog.is_file():
-                    summary = (
-                        "Reference-only ReUI component collection. "
-                        + component_catalog.read_text(errors="ignore")[:780].strip()
-                    )
-            entries.append(
-                {
-                    "name": package.get("name") or here.name,
-                    "version": package.get("version") or "",
-                    "description": summary[:420],
-                    "kind": "package",
-                    "category": str(here.relative_to(LIBRARY_ROOT).parts[0])
-                    if here != LIBRARY_ROOT
-                    else "library",
-                    "path": str(here.relative_to(LIBRARY_ROOT)),
-                    "has_dist": (here / "dist").is_dir(),
-                    "has_types": any(
-                        (here / candidate).exists()
-                        for candidate in ("dist/index.d.ts", "dist/index.d.mts", "index.d.ts")
-                    ),
-                }
-            )
-    for child in sorted(LIBRARY_ROOT.iterdir()):
-        if not child.is_dir() or child.name.startswith(".") or child.name in _SKIP_DIRS:
+    index_path = LIBRARY_ROOT / "packages" / "component-foundry" / "library-index.json"
+    try:
+        data = json.loads(index_path.read_text())
+        source_items = data.get("items", [])
+    except (OSError, ValueError):
+        source_items = []
+    for item in source_items:
+        if not isinstance(item, dict):
             continue
-        if any(
-            entry["path"].startswith(child.name + "/") or entry["path"] == child.name for entry in entries
-        ):
+        relative = Path(str(item.get("path") or ""))
+        if not relative.parts or relative.is_absolute() or ".." in relative.parts:
             continue
-        readme = child / "README.md"
-        if readme.is_file():
-            entries.append(
-                {
-                    "name": child.name,
-                    "version": "",
-                    "description": readme.read_text(errors="ignore")[:420].strip(),
-                    "kind": "engine",
-                    "category": child.name,
-                    "path": child.name,
-                    "has_dist": False,
-                    "has_types": False,
-                }
-            )
-    _LIBRARY_CATALOG_CACHE = sorted(entries, key=lambda row: (row["category"].lower(), row["name"].lower()))
+        source = (LIBRARY_ROOT / relative).resolve()
+        if source != LIBRARY_ROOT and not source.is_relative_to(LIBRARY_ROOT):
+            continue
+        if not source.is_dir():
+            continue
+        entries.append({**item, "path": relative.as_posix()})
+    _LIBRARY_CATALOG_CACHE = sorted(entries, key=lambda row: (str(row.get("category", "")).lower(), str(row.get("name", "")).lower()))
     return _LIBRARY_CATALOG_CACHE
-
 
 def refresh_library_index() -> list[dict[str, Any]]:
     entries = library_catalog(refresh=True)
@@ -224,7 +188,7 @@ def refresh_library_index() -> list[dict[str, Any]]:
 
 def _library_context() -> list[dict[str, Any]]:
     return [
-        {key: item.get(key) for key in ("name", "version", "description", "kind", "category", "path")}
+        {key: item.get(key) for key in ("name", "version", "description", "kind", "category", "path", "license_status", "stage_allowed", "stage_mode")}
         for item in library_catalog()
     ]
 
@@ -331,7 +295,7 @@ def stage_library_packages(project_id: str, request: str, limit: int = 6) -> lis
     for item in library_catalog():
         name = item.get("name", "")
         category = item.get("category", "")
-        if item.get("kind") != "package" or category == "Third-Party Engines":
+        if item.get("kind") != "package" or category == "Third-Party Engines" or item.get("stage_allowed") is False:
             continue
         if frontend_only and category != "Reusable Libraries":
             continue
@@ -431,8 +395,12 @@ def stage_library_packages(project_id: str, request: str, limit: int = 6) -> lis
                     ".DS_Store",
                 ),
             )
+        if item.get("license_status") == "internal-only":
+            (destination / "INTERNAL-SOURCE-NOTICE.md").write_text(
+                "# Internal MycoMind source\n\nThis package was staged from the owner's private MycoMind library for use in an owner-controlled project. This notice does not grant a public or third-party redistribution license. Review ownership and licensing before publishing or redistributing this package or derivative source.\n"
+            )
         if item.get("name") == "@mycomind/component-foundry-sandbox":
-            foundry_root = LIBRARY_ROOT / "Reusable Libraries" / "Component Foundry"
+            foundry_root = LIBRARY_ROOT / "packages" / "component-foundry"
             for filename in ("COMPONENT-CATALOG.md", "PROMOTION-MAP.md", "SOURCES.md", "BUILD-NOTES.md"):
                 source_doc = foundry_root / filename
                 if source_doc.is_file() and not (destination / filename).exists():
@@ -453,6 +421,8 @@ def stage_library_packages(project_id: str, request: str, limit: int = 6) -> lis
         staged_by_name[item["name"]] = {
             "name": item["name"],
             "version": item.get("version", ""),
+            "license_status": item.get("license_status", "unknown"),
+            "stage_mode": item.get("stage_mode", "permissive"),
             "score": score,
             "project_path": str(destination.relative_to(project_path)),
             "source_path": item["path"],
@@ -1203,7 +1173,7 @@ Follow this project-building procedure on every request:
 {build_skill}
 
 LIBRARY DISCOVERY CHECKLIST
-- Before editing, inspect the full relevant package inventory, not just the first package whose name matches the prompt.
+- Search the staged MycoMind library packages first. Before editing, inspect the full relevant package inventory, not just the first package whose name matches the prompt.
 - Inspect actual exports and TypeScript declarations in installed packages; inspect staged source and package READMEs where relevant.
 - Make a short internal map of reusable UI primitives, layouts, forms, domain engines, and utilities that fit this request.
 - Reuse the existing components directly. Do not invent import paths, APIs, or components that are not present in the package exports.
@@ -1225,6 +1195,7 @@ LIBRARY-FIRST REQUIREMENT
 - Library catalogue available to MycoMind: {manifest or "Read the project vendor README and package.json for the staged packages."}
 - Additional relevant packages staged into this app: {json.dumps(staged_packages, ensure_ascii=False)}. Inspect these under .mycomind/staged-library and add a local file dependency only if you use them. Treat component-foundry-sandbox as reference source: copy selected components into src/ and preserve licenses; do not install the whole sandbox blindly. Check React peer versions before using component-integrations.
 - Prefer existing @mycomind/* packages for buttons, badges, cards, forms, evidence UI, document handling, PDF, workflow and shared foundations when they fit.
+- Packages marked `internal-only` may be reused inside the owner’s projects, but carry no public redistribution grant; do not publish or redistribute them without a separate licensing decision.
 - Do not recreate existing shared components. Do not modify vendor tarballs or the central library.
 
 IMPLEMENTATION STANDARD

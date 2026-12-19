@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mycomind-browser-agent-adapter"
+version = "0.1.0"
+description = "Cost-conscious local-model adapter for the Browser Use agent."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+browser-use = ["browser-use>=1.0.11,<2"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["browser_agent_adapter"]

@@ -24,3 +24,6 @@ __pycache__/
 # Newsletter component package build output
 !packages/newsletter-components/dist/
 !packages/newsletter-components/dist/**
+
+# Local Python backend state stays in ~/.mycomind, never in the repository.
+backend/data/

@@ -2,11 +2,7 @@
 
 ## Package
 
-XX1 includes `@mycomind/newsletter-components` in `packages/newsletter-components/`. The same package source is maintained in the shared library at:
-
-`~/Standalone Engines/Reusable Libraries/Newsletter Engine/`
-
-The original MycoMind installation at `~/Standalone` remains read-only. MycoMind can consume the shared package from the reusable library; XX1 uses the checked-in package copy and exposes it to generated projects through a local `file:` dependency.
+MycoMind Unified owns `@mycomind/newsletter-components` in `packages/newsletter-components/`. This is the source of truth and is exposed to generated projects through a local `file:` dependency.
 
 ## Available UI and utilities
 
@@ -58,4 +54,4 @@ All provider calls belong in the server layer. Keep credentials out of browser c
 
 ## Verification
 
-The shared package's independent suite passed: 12 tests across 2 files, TypeScript typecheck passed, and package build passed. XX1's full monorepo build and component suite must also pass after integration.
+The shared package's independent suite passed: 12 tests across 2 files, TypeScript typecheck passed, and package build passed. MycoMind Unified's full monorepo build and component suite must also pass after integration.

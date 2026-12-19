@@ -12,6 +12,8 @@ type Brief = {
   competitors: string;
 };
 type Profile = { brief?: Brief; strategy?: string; updatedAt?: string };
+type ResearchTool = { pluginId: string; pluginName: string; name: string; description: string; inputSchema: { properties?: Record<string, unknown>; required?: string[] } };
+type ResearchRecord = { id: string; query: string; provider: string; tool: string; capturedAt: string; evidence: string; isError: boolean };
 type Props = { projectId: string; projectName: string; model: string; connected: boolean; onOpenPlugins: () => void };
 const emptyBrief: Brief = { product: '', audience: '', market: 'United States', offer: '', goal: 'Acquire paying customers', budget: 'Organic-first / $0 initial spend', assets: '', competitors: '' };
 const modules = [
@@ -28,11 +30,18 @@ export function MarketingWorkspace({ projectId, projectName, model, connected, o
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('Build the marketing foundation for this project.');
-  const [tab, setTab] = useState<'overview'|'strategy'|'systems'>('overview');
+  const [tab, setTab] = useState<'overview'|'strategy'|'research'|'systems'>('overview');
+  const [researchTools, setResearchTools] = useState<ResearchTool[]>([]);
+  const [researchRecords, setResearchRecords] = useState<ResearchRecord[]>([]);
+  const [researchTool, setResearchTool] = useState('');
+  const [researchQuery, setResearchQuery] = useState('');
+  const [researchBusy, setResearchBusy] = useState(false);
   const [lastSaved, setLastSaved] = useState<string|null>(null);
   const filled = useMemo(() => [brief.product, brief.audience, brief.market, brief.goal].filter(x => x.trim()).length, [brief]);
   useEffect(() => {
     let active = true;
+    fetch('/api/marketing/research-tools').then(r => r.json()).then(data => { if (active) { const tools = data.tools || []; setResearchTools(tools); if (tools.length) setResearchTool(current => current || tools[0].pluginId + '::' + tools[0].name); } }).catch(() => {});
+    fetch('/api/marketing/research?projectId=' + encodeURIComponent(projectId)).then(r => r.json()).then(data => { if (active) setResearchRecords(data.research || []); }).catch(() => {});
     fetch('/api/marketing/profile?projectId=' + encodeURIComponent(projectId)).then(r => r.json()).then(data => {
       if (!active || !data.profile) return;
       setBrief({ ...emptyBrief, ...(data.profile.brief || {}) });
@@ -67,13 +76,26 @@ export function MarketingWorkspace({ projectId, projectName, model, connected, o
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Strategy generation failed.'); }
     finally { setBusy(false); }
   }
+  async function runResearch() {
+    const [pluginId, toolName] = researchTool.split('::');
+    if (!pluginId || !toolName || !researchQuery.trim()) { setNotice('Connect a search-capable MCP provider and enter a research question.'); return; }
+    setResearchBusy(true); setNotice('Searching through the selected connected provider…');
+    try {
+      const r = await fetch('/api/marketing/research', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId, pluginId, toolName, query: researchQuery }) });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Live research failed.');
+      setResearchRecords(current => [data.record, ...current.filter(item => item.id !== data.record.id)].slice(0, 30));
+      setNotice('Research captured and saved with its source provider and timestamp.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Live research failed.'); }
+    finally { setResearchBusy(false); }
+  }
   return <div className="marketing-page">
     <header className="marketing-header">
       <div><div className="marketing-eyebrow"><Sparkles size={13}/> MYCOMIND GROWTH ENGINE</div><h1>Marketing intelligence</h1><p>Research the opportunity. Build the message. Create demand. Measure what works.</p><div className="marketing-scope"><span className="marketing-live-dot"/>{projectName} <span>·</span> Local workspace</div></div>
       <div className="marketing-header-actions"><span className={'marketing-provider '+(connected?'connected':'')}>{connected?'AI connected':'AI not connected'}</span><button className="marketing-quiet-button" onClick={()=>{setBrief(emptyBrief);setStrategy('');setNotice('Brief reset in this view. Save to replace the stored version.');}} title="Reset form"><RefreshCw size={14}/></button></div>
     </header>
     <nav className="marketing-tabs" aria-label="Marketing workspace sections">
-      {(['overview','strategy','systems'] as const).map(item=><button key={item} className={tab===item?'active':''} onClick={()=>setTab(item)}>{item==='overview'?'Overview':item==='strategy'?'Strategy studio':'Growth systems'}</button>)}
+      {(['overview','strategy','research','systems'] as const).map(item=><button key={item} className={tab===item?'active':''} onClick={()=>setTab(item)}>{item==='overview'?'Overview':item==='strategy'?'Strategy studio':item==='research'?'Live research':'Growth systems'}</button>)}
     </nav>
     {tab==='overview' && <>
       <section className="marketing-hero">
@@ -102,6 +124,21 @@ export function MarketingWorkspace({ projectId, projectName, model, connected, o
         <div className="marketing-panel-heading"><div><span>02 / GROWTH BLUEPRINT</span><h2>Strategy workspace</h2><p>AI-generated recommendations appear here for review.</p></div></div>
         {strategy?<div className="marketing-strategy-output">{strategy}</div>:<div className="marketing-empty-output"><div><BookOpen size={22}/></div><h3>Your growth blueprint starts here</h3><p>Complete the brief and generate a strategy. The output will prioritize the customer, positioning, acquisition channels, content, conversion path and measurable next steps.</p><button onClick={generateStrategy} disabled={busy||!connected}><Sparkles size={14}/> Generate strategy</button>{!connected&&<small>Connect an AI provider in Plugins to enable generation.</small>}</div>}
         {lastSaved&&<small className="marketing-saved-at">Last saved {new Date(lastSaved).toLocaleString()}</small>}
+      </section>
+    </div>}
+    {tab==='research' && <div className="marketing-research-layout">
+      <section className="marketing-panel">
+        <div className="marketing-panel-heading"><div><span>LIVE SOURCES / MCP CONNECTORS</span><h2>Market research desk</h2><p>Run searches through connected MCP providers. Results are saved as dated research records.</p></div><span className="marketing-completion">{researchTools.length} tools</span></div>
+        {researchTools.length ? <>
+          <label className="marketing-research-label">Search provider and tool<select value={researchTool} onChange={e=>setResearchTool(e.target.value)}>{researchTools.map(tool=><option key={tool.pluginId+'::'+tool.name} value={tool.pluginId+'::'+tool.name}>{tool.pluginName} · {tool.name}</option>)}</select></label>
+          <div className="marketing-research-description">{researchTools.find(tool=>tool.pluginId+'::'+tool.name===researchTool)?.description}</div>
+          <label className="marketing-research-label">Research question<textarea rows={4} value={researchQuery} onChange={e=>setResearchQuery(e.target.value)} placeholder="Example: Identify the leading competitors, their positioning, pricing and customer complaints in [market]. Include source URLs and publication dates."/></label>
+          <button className="marketing-primary" onClick={runResearch} disabled={researchBusy||!researchQuery.trim()}>{researchBusy?'Searching…':<><Search size={14}/> Run live research</>}</button>
+        </> : <div className="marketing-empty-output"><div><Globe2 size={22}/></div><h3>No search provider detected</h3><p>Connect an MCP server with a web search or research tool in Plugins. MycoMind will discover eligible tools automatically. It will not fabricate search results.</p><button onClick={onOpenPlugins}>Open Plugins <ArrowRight size={14}/></button></div>}
+      </section>
+      <section className="marketing-panel marketing-research-history">
+        <div className="marketing-panel-heading"><div><span>PROJECT EVIDENCE LOG</span><h2>Saved research</h2><p>{researchRecords.length} saved search record(s), newest first.</p></div></div>
+        {researchRecords.length ? researchRecords.map(record=><article className="marketing-research-record" key={record.id}><div className="marketing-research-meta"><b>{record.query}</b><time>{new Date(record.capturedAt).toLocaleString()}</time></div><small>{record.provider} / {record.tool}{record.isError?' · Provider returned an error':''}</small><pre>{record.evidence || 'The provider returned no text content. Inspect its tool response or try another search tool.'}</pre></article>):<div className="marketing-research-empty">Your searches and source outputs will appear here, scoped to this project.</div>}
       </section>
     </div>}
     {tab==='systems' && <><div className="marketing-section-heading"><div><span>BUILD ROADMAP</span><h2>Growth systems</h2></div><small>Capabilities are added as independently testable modules.</small></div><div className="marketing-systems-list">{modules.map((module,index)=>{const Icon=module.icon;return <article key={module.title}><span className="marketing-system-number">0{index+1}</span><span className="marketing-system-icon"><Icon size={17}/></span><div><b>{module.title}</b><small>{module.detail}</small></div><span className={'marketing-module-status '+(index===0?'active':'')}>{index===0?'Available':'Roadmap'}</span></article>})}</div><div className="marketing-roadmap-note"><Globe2 size={17}/><p>External research, SEO data, social publishing, email delivery and ad accounts will be connected through reviewed providers. MycoMind will not invent market metrics or publish content without approval.</p></div></>}

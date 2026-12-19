@@ -1,85 +1,102 @@
-# MycoMind
+# MycoMind Unified
 
-A local-first project-building workspace. This unified development line uses the XX1 foundation and selectively incorporates proven capabilities from the original MycoMind. It reuses proven components and infrastructure while keeping the active agent loop small, testable and isolated to the selected project.
+MycoMind Unified is the canonical local-first app builder and control center. It is the one active MycoMind application; Original, Standalone, XX1, Studio and starter repositories are migration sources, not parallel development targets.
 
 ## Interface
 
-- Solid black, borderless workspace with text-first ChatGPT-style navigation.
-- New chat, Apps, Book Studio, Library, Plugins, Projects and recent conversations.
-- Persistent low-profile composer and streamed run activity.
-- Project file browser/editor with live preview.
-- Native PerchReedsy Book Studio with Tiptap editing, book library, manuscript import, autosave, revision history and EPUB/PDF/JSON exports.
+- Dark glass workspace with a persistent chat/composer and low-profile navigation.
+- Projects, Library, Plugins, Book Studio, recent conversations and app workspaces.
+- Adaptive workspace with a side-by-side live preview when a web project is active.
+- Native Book Studio workspace with Tiptap editing, book library, import, autosave, revisions and EPUB/PDF/JSON exports.
+- Marketing workspace and reusable campaign components.
+
+The image/video editing interfaces are not yet complete production editors. The GhostDesk browser runtime adapter is migrated but is not yet wired into the active Unified runtime.
 
 ## Architecture
 
-- TypeScript monorepo; Hono API on `127.0.0.1:4326`, Vite + React UI on `127.0.0.1:5174`.
-- SQLite with Drizzle; local database under `~/.mycomind-xx1/`.
-- Project workspaces under `workspace/projects/`.
-- Official Codex TypeScript SDK adapter and deterministic fake adapter for pipeline tests.
-- Persisted run events stream/replay over Server-Sent Events; cancellation uses an abort signal.
-- Independent verifier checks dependencies, typecheck, tests, build and browser/preview smoke. A successful agent response or process exit alone is never treated as verification.
-- Bounded repair loop, Git checkpoints and safe rollback.
-- Local folder import, editable source files and local preview management.
-- Settings persist and apply density, sidebar, agent, workspace and preview preferences.
+- `apps/server/`: Hono API, Codex/Fake agent adapters, run manager, SSE activity, independent verification, bounded repair, Git checkpoints, approvals, plugin/MCP manager and local preview manager.
+- `apps/web/`: React 19 + Vite application, Adaptive Workspace, Book Studio and Marketing Workspace.
+- `backend/`: maintained Python compatibility/capability layer, original tool registry adapters and FastAPI test surface. It is not the primary HTTP API for the Unified UI.
+- `packages/`: reusable first-party packages, UI/component library, Studio control-plane kernel and eight geospatial/scene engines, CivicSignal evidence contracts and MIT-licensed engineering calculators.
+- `engines/`: local adapters and third-party provenance/license records.
+- `templates/tanstack-start/`: reusable React/TanStack starter with curated vendor snapshots.
+- `third_party/mycomind-manus-runtime/`: licensed original MycoMind tool runtime, launched through an isolated MCP worker.
+
+The curated library index currently contains 44 items. Internal-only packages are staged with a no-redistribution notice; items marked pending review are blocked from automatic staging.
+
+## Local data and ports
+
+Unified uses `~/.mycomind` by default. It does not use the legacy `~/.mycomind-xx1` database or workspace.
+
+- SQLite databases: `~/.mycomind/db.sqlite` and `~/.mycomind/approvals.sqlite`.
+- Project workspaces: `~/.mycomind/workspace/projects/`.
+- Original tool runtime: `~/.mycomind/tool-workspace/`, `original-tools-data/` and `original-tools-public/`.
+- Python backend data: `~/.mycomind/backend/`.
+- GhostDesk state: `~/.mycomind/ghostdesk/`.
+- Python environment: `~/.mycomind/venv/`.
+
+Default development ports (`npm run dev`): UI `http://127.0.0.1:5174`, API `http://127.0.0.1:4326`.
+
+Persistent local instance (`npm run dev:local`): UI `http://127.0.0.1:5275`, API `http://127.0.0.1:4391`.
 
 ## Run
 
-Requirements: Node.js 18+, npm and Git. Start the app only if it is not already running:
+Requirements: Node.js 20+, npm, Git and the local Python environment for backend adapter tests.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5174. API health: http://127.0.0.1:4326/health.
+For the persistent, isolated local data home and ports:
 
-## Build runs
+```bash
+npm run dev:local
+```
 
-1. Create or select a project.
-2. Use **Codex** for a real agent run (requires local Codex authentication and available account usage).
-3. Use **Fake test** to test run creation, event streaming and cancellation without calling a model.
-4. Run the independent verifier. Only its recorded checks can mark a project verified.
-5. If verification fails, the bounded repair loop can request a fix and rerun checks; it stops at its configured limit.
+## Agent and verification model
 
-The live Codex repair cycle has not been certified in this environment. Do not claim a model-backed task is verified until the full run and independent verifier both complete successfully.
+1. Select or create a project in the local workspace.
+2. Use Codex for a real model-backed run (requires local Codex authentication and available account usage), or Fake Test for deterministic pipeline checks without model calls.
+3. The run manager records activity and cancellation. Real runs are followed by independent verification; bounded repair can retry failed checks.
+4. Git checkpoints capture pre/post run state. Rollback refuses to overwrite newer commits or uncommitted user work.
+5. Only the independent verifier can mark a project verified. Agent text or process exit alone is not proof.
 
-## Reusable library and original tools
+The live Codex task path and real multi-agent delegation have not yet been certified end-to-end in this environment. Do not report a model-generated project as verified until its independent checks pass.
 
-XX1 includes the original MycoMind UI and Legal Evidence component packages, selected licensed ReUI source, specialist integration references, and an MCP interface to the original local library.
+## Original tools and approvals
 
-- Generated React projects receive local `file:` dependencies on `@mycomind/ui-components` and `@mycomind/legal-evidence-components`.
-- The agent can search, inspect, read and selectively stage library items before building.
-- The original MycoMind tool registry is connected through a separate MCP worker. It catalogs 149 tools: 60 low-risk tools are executable in XX1, 30 remain blocked, and 59 medium/high-risk tools are withheld until XX1 has its own approval queue.
-- The GitHub subset uses the existing local `gh` authentication when available; the token is passed only to the read-only worker in memory, not stored in the project or plugin database.
-- The original installation at `~/Standalone` remains read-only.
+The TypeScript `original-tools` MCP provider shares `MYCOMIND_APPROVAL_DB` with the Hono Approvals page. Its 149-tool catalog currently reports 60 available, 30 blocked and 59 approval-gated tools. A smoke test confirmed that medium-risk tools cannot be called directly and approval requests are queued; actual approved execution still needs an end-to-end test. Do not bypass risk gates or claim an action ran unless the worker reports it.
 
-See [docs/BOOK-STUDIO-INTEGRATION.md](docs/BOOK-STUDIO-INTEGRATION.md) for the native editor integration, safe library transfer and remaining AI-provider work.
-
-See [docs/ORIGINAL-LIBRARY-AND-TOOLS.md](docs/ORIGINAL-LIBRARY-AND-TOOLS.md) for component compatibility, tool availability and verification limits.
-
-## Development checks
+## Verification commands
 
 ```bash
 npm run typecheck
 npm test
 npm run test:components
+npm run test:platform-foundations
+npm run test:civicsignal-contracts
+npm run test:engineering-calculators
+npm run test:geospatial
+npm run test:studio-control-plane
 npm run build
-npm audit
+~/.mycomind/venv/bin/python -m pytest -q backend/tests
+~/.mycomind/venv/bin/python -m pytest -q engines/adapters/browser-agent engines/adapters/document-intelligence
 ```
 
-The root test command covers XX1's app and starter. Component package tests are run separately through `npm run test:components`.
+## Known limitations
+
+- Live Codex and specialist delegation remain unverified because previous live attempts were blocked by account usage limits.
+- GhostDesk's upstream container remains an external FSL-licensed dependency; the MycoMind browser wrapper is migrated but not production-wired.
+- PerchReedsy browser IndexedDB data still needs an approved `.djlib` export/import; do not assume it moved with Book Studio source.
+- Image/video editing surfaces are not yet full editors.
+- Temporal and OpenTelemetry adapters are optional and disabled; no external service or paid infrastructure is started by default.
+- The Legal Intelligence Library is blocked from automatic staging pending authority/source review.
+- Internal-only engines are for owner-controlled projects; review licensing before publishing or redistributing generated source.
+- No commit, push or production deployment is implied by local migration work.
 
 ## Reuse-first policy
 
-See `third_party/UPSTREAMS.md`. Search and inspect existing packages before writing equivalents. Preserve upstream licenses and notices. Do not bulk-copy the entire library or execute imported code without reviewing its scripts and dependencies.
+Inspect `packages/component-foundry/library-index.json` and the source package before building equivalents. Preserve upstream licenses and notices. Use `engines/THIRD-PARTY-CHECKOUTS.md` to re-fetch external source only when a concrete integration requires it. Never execute imported code without reviewing its scripts, dependencies and trust boundaries.
 
-## Local-only boundaries
-
-No app account system, cloud hosting, multi-tenancy, telemetry or paid provider fallback. Bind local services to loopback; external integrations use explicitly authorized provider credentials. The original root-level Python backend and React frontend remain preserved as reference material and are not part of XX1's active TypeScript runtime.
-
-
-## Newsletter component engine
-
-XX1 and generated React/Vite projects can use the shared `@mycomind/newsletter-components` package for campaign setup, templates, subscribers, segmentation, previews, metrics, automation sequences, archive cards, signup consent, CSV imports and pre-send checks. The package is available in `packages/newsletter-components` and maintained in the shared reusable library. See [docs/NEWSLETTER-COMPONENTS.md](docs/NEWSLETTER-COMPONENTS.md). The original `~/Standalone` installation remains read-only.
-
-- Generated React projects now also receive a local `file:` dependency on `@mycomind/newsletter-components`; its CSS is imported by the starter so newsletter components are ready when needed.
+See `docs/ENGINE-CONSOLIDATION-INVENTORY.md` for the migration inventory and retirement gates, and `docs/BUILD-STATUS.md` for current verification evidence.

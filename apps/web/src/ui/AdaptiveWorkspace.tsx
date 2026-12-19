@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+const BookStudio = lazy(() => import('./BookStudio').then(module => ({ default: module.BookStudio })));
+import { MarketingWorkspace } from './MarketingWorkspace';
+import { SoundscapeStudio } from './SoundscapeStudio';
 import { BookOpen, Boxes, Clapperboard, Code2, Image, LayoutDashboard, PanelLeftClose, PanelRightClose, Plus, Sparkles, Upload, X } from 'lucide-react';
 
-type Mode = 'writing' | 'image' | 'video' | 'development';
+type Mode = 'writing' | 'image' | 'video' | 'development' | 'marketing' | 'soundscape';
 type Asset = { file: File; url: string; kind: 'video' | 'audio' | 'image' };
 
 type Props = {
@@ -9,6 +12,15 @@ type Props = {
   hasProject: boolean;
   onOpenBookStudio: () => void;
   onOpenProjectBuilder: () => void;
+  projectId?: string;
+  model?: string;
+  connected?: boolean;
+  onOpenPlugins?: () => void;
+  taskPrompt?: string;
+  preview?: { status: 'installing'|'starting'|'ready'|'failed'|'stopping'|'stopped'; url: string | null; error: string | null; logs: string[] } | null;
+  previewBusy?: boolean;
+  onStartPreview?: () => void;
+  onStopPreview?: () => void;
 };
 
 const modeInfo: Record<Mode, { label: string; title: string; subtitle: string; icon: typeof BookOpen; panels: string[] }> = {
@@ -16,6 +28,8 @@ const modeInfo: Record<Mode, { label: string; title: string; subtitle: string; i
   image: { label: 'Image creation', title: 'Image studio', subtitle: 'Organize prompts, visual references and generated assets.', icon: Image, panels: ['Prompt studio', 'Reference board', 'Gallery', 'Settings'] },
   video: { label: 'Video editing', title: 'Video studio', subtitle: 'Bring footage, audio, preview and timeline planning into one workspace.', icon: Clapperboard, panels: ['Preview', 'Timeline', 'Media bin', 'Audio', 'Export'] },
   development: { label: 'App development', title: 'Development studio', subtitle: 'Keep your project, files, preview and build workflow together.', icon: Code2, panels: ['Project', 'Files', 'Preview', 'Agent activity'] },
+  marketing: { label: 'Marketing', title: 'Marketing studio', subtitle: 'Research markets, shape positioning and build campaigns.', icon: Sparkles, panels: ['Strategy', 'Research', 'Campaigns'] },
+  soundscape: { label: 'Soundscape', title: 'Soundscape studio', subtitle: 'Plan, produce and quality-check long-form video and audio.', icon: Clapperboard, panels: ['Production brief', 'Pipeline', 'Render test'] },
 };
 
 const defaults: Record<Mode, string[]> = {
@@ -23,9 +37,11 @@ const defaults: Record<Mode, string[]> = {
   image: ['Prompt studio', 'Reference board', 'Gallery', 'Settings'],
   video: ['Preview', 'Timeline', 'Media bin', 'Audio', 'Export'],
   development: ['Project', 'Files', 'Preview', 'Agent activity'],
+  marketing: ['Strategy', 'Research', 'Campaigns'],
+  soundscape: ['Production brief', 'Pipeline', 'Render test'],
 };
 
-export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, onOpenProjectBuilder }: Props) {
+export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, onOpenProjectBuilder, projectId = 'global', model = '', connected = false, onOpenPlugins = () => {}, taskPrompt = '', preview = null, previewBusy = false, onStartPreview = () => {}, onStopPreview = () => {} }: Props) {
   const [mode, setMode] = useState<Mode>(() => {
     const saved = window.localStorage.getItem('mycomind.adaptive.mode');
     return saved && saved in modeInfo ? saved as Mode : 'writing';
@@ -39,6 +55,7 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
     } catch { return defaults[mode]; }
   });
   const [task, setTask] = useState('');
+  const [bookStudioOpen, setBookStudioOpen] = useState(false);
   const [notes, setNotes] = useState(() => window.localStorage.getItem('mycomind.adaptive.notes') || '');
   const [prompt, setPrompt] = useState('');
   const [videoAssets, setVideoAssets] = useState<Asset[]>([]);
@@ -47,6 +64,16 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
   const videoPreview = useMemo(() => videoAssets.find(asset => asset.kind === 'video'), [videoAssets]);
 
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.mode', mode); }, [mode]);
+  useEffect(() => {
+    const value = taskPrompt.toLowerCase();
+    if (!value) return;
+    if (/soundscape|ambience|ambient|rainforest|relaxation audio/.test(value)) changeMode('soundscape');
+    else if (/marketing|campaign|seo|keywords|lead generation|brand strategy/.test(value)) changeMode('marketing');
+    else if (/video|film|footage|clip|timeline|montage|reel/.test(value)) changeMode('video');
+    else if (/image|picture|illustration|graphic|visual|logo/.test(value)) changeMode('image');
+    else if (/book|write|chapter|manuscript|novel|article|kdp/.test(value)) changeMode('writing');
+    else if (/app|website|code|software|build|develop/.test(value)) changeMode('development');
+  }, [taskPrompt]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.rail', railCollapsed ? '1' : '0'); }, [railCollapsed]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.context', contextOpen ? '1' : '0'); }, [contextOpen]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.panels.' + mode, JSON.stringify(visible)); }, [mode, visible]);
@@ -63,7 +90,9 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
 
   function adaptFromTask() {
     const value = task.toLowerCase();
-    if (/video|film|footage|clip|timeline|montage|reel/.test(value)) changeMode('video');
+    if (/soundscape|ambience|ambient|rainforest|relaxation audio/.test(value)) changeMode('soundscape');
+    else if (/marketing|campaign|seo|keywords|lead generation|brand strategy/.test(value)) changeMode('marketing');
+    else if (/video|film|footage|clip|timeline|montage|reel/.test(value)) changeMode('video');
     else if (/image|picture|illustration|graphic|visual|logo/.test(value)) changeMode('image');
     else if (/book|write|chapter|manuscript|novel|article/.test(value)) changeMode('writing');
     else if (/app|website|code|software|build|develop/.test(value)) changeMode('development');
@@ -107,12 +136,12 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
         <div className="adaptive-rail-foot"><i/> LOCAL WORKSPACE</div>
       </nav>
       <main className="adaptive-workspace-main">
-        {mode === 'writing' ? <div className="adaptive-card-grid">
-          {panelVisible('Manuscript') && <section className="adaptive-card adaptive-card-feature"><div className="adaptive-card-heading"><BookOpen size={16}/><h2>Manuscript workspace</h2></div><p>Open the integrated Book Studio for chapter editing, manuscript structure and publishing preparation.</p><button className="adaptive-primary-action" onClick={onOpenBookStudio}>Open Book Studio</button></section>}
-          {panelVisible('Outline') && <section className="adaptive-card"><div className="adaptive-card-heading"><Boxes size={16}/><h2>Outline</h2></div><p>Use Book Studio to manage chapters and manuscript structure.</p></section>}
+        {mode === 'writing' ? (bookStudioOpen ? <section className="adaptive-book-studio"><div className="adaptive-book-studio-head"><div><b>Book Studio</b><span>Manuscript editor · chat stays open beside this workspace</span></div><button className="adaptive-icon-control" onClick={() => setBookStudioOpen(false)} aria-label="Close Book Studio"><X size={14}/></button></div><Suspense fallback={<div className="adaptive-card">Loading Book Studio…</div>}><BookStudio/></Suspense></section> : <div className="adaptive-card-grid">
+          {panelVisible('Manuscript') && <section className="adaptive-card adaptive-card-feature"><div className="adaptive-card-heading"><BookOpen size={16}/><h2>Manuscript workspace</h2></div><p>Open the integrated Book Studio for chapter editing, manuscript structure and publishing preparation without leaving this conversation.</p><button className="adaptive-primary-action" onClick={() => setBookStudioOpen(true)}>Open Book Studio</button></section>}
+          {panelVisible('Outline') && <section className="adaptive-card"><div className="adaptive-card-heading"><Boxes size={16}/><h2>Outline</h2></div><p>Manage chapters and manuscript structure in the integrated editor.</p></section>}
           {panelVisible('Research') && <section className="adaptive-card"><div className="adaptive-card-heading"><Sparkles size={16}/><h2>Research desk</h2></div><p>Research tools and source-linked notes can be added here as connected capabilities.</p></section>}
           {panelVisible('Notes') && <section className="adaptive-card"><div className="adaptive-card-heading"><BookOpen size={16}/><h2>Workspace notes</h2></div><textarea value={notes} onChange={event => setNotes(event.target.value)} placeholder="Capture ideas, questions and next steps…"/></section>}
-        </div> : null}
+        </div>) : null}
         {mode === 'image' ? <div className="adaptive-card-grid">
           {panelVisible('Prompt studio') && <section className="adaptive-card adaptive-card-feature"><div className="adaptive-card-heading"><Image size={16}/><h2>Prompt studio</h2></div><textarea value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Describe the image you want to create…"/><p className="adaptive-muted">Prompt workspace only. Image generation is not connected in this local editor yet.</p></section>}
           {panelVisible('Reference board') && <section className="adaptive-card"><div className="adaptive-card-heading"><Upload size={16}/><h2>Reference board</h2></div><label className="adaptive-upload"><input type="file" accept="image/*" multiple onChange={event => addAssets(event.target.files, 'image')}/><Upload size={15}/> Add reference images</label><div className="adaptive-asset-grid">{imageAssets.map((asset, index) => <img key={asset.url} src={asset.url} alt={asset.file.name} title={asset.file.name}/>)}</div></section>}
@@ -129,9 +158,11 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
         {mode === 'development' ? <div className="adaptive-card-grid">
           {panelVisible('Project') && <section className="adaptive-card adaptive-card-feature"><div className="adaptive-card-heading"><Code2 size={16}/><h2>Active project</h2></div><h3>{projectName || 'No project selected'}</h3><p>{hasProject ? 'Continue building in the existing Unified project workspace.' : 'Choose a project from the sidebar to connect the development workspace.'}</p><button className="adaptive-primary-action" onClick={onOpenProjectBuilder} disabled={!hasProject}>Open project workspace</button></section>}
           {panelVisible('Files') && <section className="adaptive-card"><div className="adaptive-card-heading"><Boxes size={16}/><h2>Project files</h2></div><p>Use the integrated file browser and editor inside the project workspace.</p></section>}
-          {panelVisible('Preview') && <section className="adaptive-card"><div className="adaptive-card-heading"><LayoutDashboard size={16}/><h2>Live preview</h2></div><p>Existing local preview and independent verification remain in the project workspace.</p></section>}
+          {panelVisible('Preview') && <section className="adaptive-card adaptive-card-feature adaptive-live-preview"><div className="adaptive-card-heading"><LayoutDashboard size={16}/><h2>Live app preview</h2><span className={'preview-state ' + (preview?.status || 'stopped')}>{preview?.status || 'not started'}</span></div>{preview?.status === 'ready' && preview.url ? <><iframe className="adaptive-preview-frame" title={(projectName || 'MycoMind project') + ' live preview'} src={preview.url} sandbox="allow-scripts allow-forms allow-same-origin"/><div className="adaptive-preview-actions"><a className="preview-link" href={preview.url} target="_blank" rel="noreferrer">Open in browser ↗</a><button className="preview-button" onClick={onStopPreview}>Stop preview</button></div></> : <><p>{preview?.error || (preview?.status === 'installing' || preview?.status === 'starting' ? 'Starting the local development server. The preview will appear here when it is ready.' : 'Start the project’s local development server to see changes alongside this conversation.')}</p><button className="adaptive-primary-action" onClick={onStartPreview} disabled={previewBusy || ['installing','starting','stopping'].includes(preview?.status || '')}>{previewBusy || ['installing','starting','stopping'].includes(preview?.status || '') ? 'Starting preview…' : 'Start live preview'}</button>{preview?.logs?.length ? <details className="preview-logs"><summary>Startup logs</summary><pre>{preview.logs.slice(-12).join('\n')}</pre></details> : null}</>}</section>}
           {panelVisible('Agent activity') && <section className="adaptive-card"><div className="adaptive-card-heading"><Sparkles size={16}/><h2>Agent activity</h2></div><p>Agent runs, approvals, checkpoints and verification remain managed by Unified's existing run system.</p></section>}
         </div> : null}
+        {mode === 'marketing' ? <MarketingWorkspace projectId={projectId} projectName={projectName || 'MycoMind'} model={model} connected={connected} onOpenPlugins={onOpenPlugins}/> : null}
+        {mode === 'soundscape' ? <SoundscapeStudio/> : null}
       </main>
       {contextOpen && <aside className="adaptive-workspace-context"><div className="adaptive-context-heading"><b>Workspace panels</b><button className="adaptive-icon-control" onClick={() => setContextOpen(false)} aria-label="Hide panel controls"><X size={14}/></button></div><p>Show or hide panels in this workspace.</p>{info.panels.map(panel => <label key={panel}><input type="checkbox" checked={panelVisible(panel)} onChange={() => togglePanel(panel)}/><span>{panel}</span></label>)}<button className="adaptive-reset" onClick={() => setVisible(defaults[mode])}><Plus size={13}/> Reset panels</button></aside>}
     </div>

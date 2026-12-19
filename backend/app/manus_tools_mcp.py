@@ -11,11 +11,13 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+ROOT = PROJECT_ROOT
+sys.path.insert(0, str(BACKEND_ROOT))
 from app import capability_registry, capability_router, custom_tool_builder, tool_gate, tool_manager  # noqa: E402
 
-LEGACY = Path(os.getenv("MYCOMIND_MANUS_ROOT", str(ROOT / "legacy" / "manus-agent"))).expanduser().resolve()
+LEGACY = Path(os.getenv("MYCOMIND_MANUS_ROOT", str(PROJECT_ROOT / "third_party" / "mycomind-manus-runtime"))).expanduser().resolve()
 RUNTIME = LEGACY / "mycomind_tool_runtime.py"
 PENDING_TIMEOUT = 900
 DISABLED = {
@@ -57,18 +59,18 @@ class Runtime:
         env = os.environ.copy()
         env.update(
             {
-                "WORKSPACE": os.getenv("MYCOMIND_PROJECT_PATH") or str(ROOT / "data" / "manus-workspace"),
-                "DATA_DIR": str(ROOT / "data" / "manus-data"),
-                "PUBLIC_DIR": str(ROOT / "data" / "manus-public"),
+                "WORKSPACE": os.getenv("MYCOMIND_PROJECT_PATH") or str(Path.home() / ".mycomind" / "tool-workspace"),
+                "DATA_DIR": os.getenv("MYCOMIND_DATA_DIR") or str(Path.home() / ".mycomind" / "original-tools-data"),
+                "PUBLIC_DIR": os.getenv("MYCOMIND_PUBLIC_DIR") or str(Path.home() / ".mycomind" / "original-tools-public"),
                 "AGENT_MODE": "ask",
                 "GATED_RISKS": "medium,high",
                 "PYTHONPATH": str(LEGACY),
             }
         )
         for p in (
-            ROOT / "data" / "manus-workspace",
-            ROOT / "data" / "manus-data",
-            ROOT / "data" / "manus-public",
+            Path(env["WORKSPACE"]),
+            Path(env["DATA_DIR"]),
+            Path(env["PUBLIC_DIR"]),
         ):
             p.mkdir(parents=True, exist_ok=True)
         self.proc = subprocess.Popen(

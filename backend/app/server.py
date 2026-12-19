@@ -859,14 +859,12 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 
-app.mount(
-    "/library-ui",
-    StaticFiles(directory=str(builder.LIBRARY_ROOT / "Reusable Libraries" / "UI Components" / "dist")),
-    name="library-ui",
-)
-app.mount(
-    "/library-voice",
-    StaticFiles(directory=str(builder.LIBRARY_ROOT / "Reusable Libraries" / "Voice Agent Components")),
-    name="library-voice",
-)
+library_ui_dist = builder.LIBRARY_ROOT / "packages" / "mycomind-ui-components" / "dist"
+if library_ui_dist.is_dir():
+    app.mount("/library-ui", StaticFiles(directory=str(library_ui_dist)), name="library-ui")
+
+voice_components = builder.LIBRARY_ROOT / "packages" / "voice-agent-components"
+if voice_components.is_dir():
+    app.mount("/library-voice", StaticFiles(directory=str(voice_components)), name="library-voice")
+
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")

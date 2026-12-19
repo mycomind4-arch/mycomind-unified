@@ -6,19 +6,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-ROOT = Path(__file__).resolve().parents[1]
-SHARED_ROOT = Path(os.getenv(
-    "MYCOMIND_SHARED_ROOT",
-    "/Users/macdizzle/MycoMind-Experiments/MycoMind-Adaptive-Workspace",
-)).expanduser()
-EXPERIMENTAL_LIBRARY = Path(os.getenv("MYCOMIND_LIBRARY_ROOT", str(SHARED_ROOT / "library"))).expanduser()
-os.environ.setdefault("MYCOMIND_LIBRARY_ROOT", str(EXPERIMENTAL_LIBRARY))
-os.environ.setdefault("MYCOMIND_MANUS_ROOT", str(SHARED_ROOT / "legacy" / "manus-agent"))
-os.environ.setdefault("MYCOMIND_PROJECTS_ROOT", str(ROOT / "workspace" / "projects"))
-os.environ.setdefault(
-    "MYCOMIND_TANSTACK_STARTER",
-    str(EXPERIMENTAL_LIBRARY / "Reusable Libraries" / "MyComind TanStack Starter"),
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MYCOMIND_HOME = Path(os.getenv("MYCOMIND_HOME", str(Path.home() / ".mycomind"))).expanduser().resolve()
+os.environ.setdefault("MYCOMIND_HOME", str(MYCOMIND_HOME))
+os.environ.setdefault("MYCOMIND_LIBRARY_ROOT", str(PROJECT_ROOT))
+os.environ.setdefault("MYCOMIND_MANUS_ROOT", str(PROJECT_ROOT / "third_party" / "mycomind-manus-runtime"))
+os.environ.setdefault("MYCOMIND_PROJECTS_ROOT", str(MYCOMIND_HOME / "workspace" / "projects"))
+os.environ.setdefault("MYCOMIND_BACKEND_DATA_DIR", str(MYCOMIND_HOME / "backend"))
+os.environ.setdefault("MYCOMIND_GHOSTDESK_DATA_DIR", str(MYCOMIND_HOME / "ghostdesk"))
+os.environ.setdefault("MYCOMIND_DATA_DIR", str(MYCOMIND_HOME / "original-tools-data"))
+os.environ.setdefault("MYCOMIND_PUBLIC_DIR", str(MYCOMIND_HOME / "original-tools-public"))
+os.environ.setdefault("MYCOMIND_TANSTACK_STARTER", str(PROJECT_ROOT / "templates" / "tanstack-start"))
 
 # Reuse the established MycoMind FastAPI service: Codex chat/SSE, projects,
 # library staging, jobs, approvals, tool gates, agents and previews.

@@ -1,16 +1,16 @@
 # MycoMind Unified — consolidation plan
 
-Status: unified MycoMind target active. The XX1 foundation and selected original-MycoMind capabilities are retained; PerchReedsy is now integrated as a native Book Studio module. Full feature, data and provider consolidation remains in progress.
+Status: MycoMind Unified is the canonical target. The XX1 foundation, selected original runtime modules, Book Studio, adaptive workspace, and first-party reusable engines are consolidated. Local data and GitHub repository retirement remain gated on backup and final verification.
 
 ## Decision
 
 Build one MycoMind product from a clean project directory, using the TypeScript-based XX1 implementation as the active foundation. Do not combine the two applications by copying both runtimes into one process or by merging their Git histories.
 
-The older MycoMind codebase remains a read-only source of proven features, component packages, workflows, and lessons. Bring those capabilities into the unified project only when the code is understood, licensed for reuse, compatible with the active stack, and independently tested.
+The older MycoMind codebase is now a migration source. Reusable capabilities have been brought into Unified only where code, licensing, compatibility and verification could be checked; unresolved or restricted material remains documented rather than blindly copied.
 
 ## What this project inherits
 
-The project was copied from the local XX1 working tree, not reconstructed from the remote main branch. It therefore carries forward the local working changes that existed at the time of the copy, including the newsletter component package and associated documentation. The original XX1 folder was not modified.
+The project began from the local XX1 working tree and has since received selected Original and Standalone runtime modules, first-party engines, adapters, package metadata, tests and documentation. Original source repositories remain separate until backup and retirement are complete.
 
 The active foundation includes:
 - React 19 + Vite frontend.
@@ -26,8 +26,8 @@ The active foundation includes:
 
 - mycomind4-arch/mycomindxx1: foundation source. Keep the original repository intact.
 - mycomind4-arch/Mycomind: source-review snapshot containing the older original and experimental applications plus shared library. Reference it; do not bulk-merge it.
-- /Users/macdizzle/Standalone: protected local installation. Read-only; do not edit its code, databases, credentials, runtime data, or running processes.
-- /Users/macdizzle/Standalone Engines: shared component/engine source. Inspect individual packages and their licenses before reuse.
+- /Users/macdizzle/Standalone: legacy local app. Its runtime source has been migrated/adapted under `backend/`; keep local databases, tokens and logs out of Git and back them up before deleting the old folder.
+- /Users/macdizzle/Projects/Standalone Engines: former engine collection. First-party packages are migrated into Unified; third-party source candidates are documented with license and upstream references.
 - MyCoMind-Unified: new active consolidation workspace.
 
 ## Integration order
@@ -40,7 +40,7 @@ The active foundation includes:
 
 ## Explicitly deferred
 
-- Wholesale import of the old Python/FastAPI runtime.
+- Activating every legacy Python/FastAPI route; source is retained under `backend/`, while the TypeScript app remains the primary runtime.
 - Bulk copying the entire shared library or third-party source.
 - Multi-agent swarms, self-modification, and autonomous agent orchestration.
 - GhostDesk or remote desktop control as a default execution dependency.
@@ -52,7 +52,7 @@ A capability is not complete until its source, tests, and boundaries are underst
 
 ## Preservation rules
 
-Do not reset, clean, stash, rebase, or force-push the source XX1 working tree. Do not alter the protected original installation. Keep secrets, local databases, runtime logs, dependency caches, and imported user project folders outside this repository.
+Do not reset, clean, stash, rebase, or force-push any remaining legacy source working tree before its backup is verified. Do not delete local-only data until its private backup is verified. Keep secrets, local databases, runtime logs, dependency caches, and imported user project folders outside this repository.
 
 ## Baseline validation — 2026-12-11
 

@@ -1,0 +1,10 @@
+{
+  "name": "@mycomind/web-ingestion-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency client and launcher for Firecrawl Local.",
+  "exports": { ".": "./src/index.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}

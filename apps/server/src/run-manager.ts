@@ -8,6 +8,7 @@ import { runFakeAdapter, type AdapterEvent } from './agents/fake';
 import { verifyProject } from './verification-manager';
 import { runBoundedRepairLoop } from './repair-loop';
 import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
+import { prepareAgentTeam } from './agent-team-bridge';
 
 export type RunMode = 'codex' | 'fake';
 export type RunRow = {
@@ -63,6 +64,18 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
+    let coordinatedPrompt = prompt;
+    if (mode === 'codex') {
+      try {
+        const team = await prepareAgentTeam(project.path, prompt);
+        record(id, 'agent.roster', { backend: team.roster.backend, agents: team.roster.agents.map(agent => ({ name: agent.name, title: agent.title })), maxConcurrentSpecialists: team.roster.max_concurrent_specialists });
+        record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
+        coordinatedPrompt = `${team.instructions}\n\nUSER TASK\n${prompt}`;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown agent-team bridge error.';
+        record(id, 'agent.integration.warning', { message: `Legacy specialist orchestration could not be loaded; continuing with the primary Codex agent. ${message}` });
+      }
+    }
     if (mode === 'codex') {
       preRef = await createRunCheckpoint(project.path, id);
       sqlite.prepare('UPDATE runs SET pre_ref = ? WHERE id = ?').run(preRef, id);
@@ -70,7 +83,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     }
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
-      : runCodexAdapter(prompt, project.path, threadId, controller.signal, saveThreadId, model);
+      : runCodexAdapter(coordinatedPrompt, project.path, threadId, controller.signal, saveThreadId, model);
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 

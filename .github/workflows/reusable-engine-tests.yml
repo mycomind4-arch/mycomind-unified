@@ -1,0 +1,54 @@
+name: Reusable Engine Tests
+
+on:
+  push:
+    paths:
+      - 'packages/civicsignal-contracts/**'
+      - 'packages/engineeringbible-calculators/**'
+      - 'packages/platform-foundations/**'
+      - 'packages/geospatial-core-engine/**'
+      - 'packages/geojson-geometry-engine/**'
+      - 'packages/share-link-engine/**'
+      - 'packages/weather-effects-engine/**'
+      - 'packages/rate-limit-engine/**'
+      - 'packages/screen-clustering-engine/**'
+      - 'packages/scene-playback-engine/**'
+      - 'packages/scene-document-engine/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/reusable-engine-tests.yml'
+  pull_request:
+    paths:
+      - 'packages/civicsignal-contracts/**'
+      - 'packages/engineeringbible-calculators/**'
+      - 'packages/platform-foundations/**'
+      - 'packages/geospatial-core-engine/**'
+      - 'packages/geojson-geometry-engine/**'
+      - 'packages/share-link-engine/**'
+      - 'packages/weather-effects-engine/**'
+      - 'packages/rate-limit-engine/**'
+      - 'packages/screen-clustering-engine/**'
+      - 'packages/scene-playback-engine/**'
+      - 'packages/scene-document-engine/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/reusable-engine-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  reusable-engines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:civicsignal-contracts
+      - run: npm run test:engineering-calculators
+      - run: npm run test:platform-foundations
+      - run: npm run test:geospatial
+      - run: npm run test:studio-control-plane

@@ -1,3 +1,5 @@
+> Historical reconnaissance snapshot. Paths, repository sizes, and migration status in this document may be superseded by `docs/ENGINE-CONSOLIDATION-INVENTORY.md` (2026-12-18). Do not use this file alone to decide what can be deleted.
+
 # MycoMind Development Inventory
 
 **Last reviewed:** 2026-12-08  

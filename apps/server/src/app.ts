@@ -120,6 +120,62 @@ function saveMarketingProfile(projectId: string, profile: { brief: Record<string
   sqlite.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(marketingKey(projectId), JSON.stringify(value));
   return value;
 }
+app.get('/api/marketing/research-tools', async (c) => {
+  const plugins = listPlugins().filter(plugin => plugin.connected);
+  const matches: Array<{ pluginId: string; pluginName: string; name: string; description: string; inputSchema: unknown }> = [];
+  for (const plugin of plugins) {
+    try {
+      const tools = await getPluginTools(plugin.id);
+      for (const tool of tools) {
+        if (/search|research|browser|serp|tavily|brave|exa|google.*web/i.test(tool.name + ' ' + tool.description)) {
+          matches.push({ pluginId: plugin.id, pluginName: plugin.name, name: tool.name, description: tool.description, inputSchema: tool.inputSchema });
+        }
+      }
+    } catch { /* A disconnected or unhealthy provider is omitted from discovery. */ }
+  }
+  return c.json({ tools: matches });
+});
+app.get('/api/marketing/research', (c) => {
+  try {
+    const projectId = c.req.query('projectId') || 'global';
+    const key = marketingKey(projectId) + ':research';
+    const row = sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json: string } | undefined;
+    const records = row ? JSON.parse(row.value_json) : [];
+    return c.json({ research: Array.isArray(records) ? records.slice(0, 30) : [] });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load research.' }, 400); }
+});
+app.post('/api/marketing/research', async (c) => {
+  try {
+    const body = await c.req.json<{ projectId?: string; pluginId?: string; toolName?: string; query?: string; arguments?: Record<string, unknown> }>();
+    const projectId = body.projectId || 'global';
+    const query = String(body.query || '').trim().slice(0, 1200);
+    const pluginId = String(body.pluginId || '').slice(0, 64);
+    const toolName = String(body.toolName || '').slice(0, 160);
+    if (!query) return c.json({ error: 'Enter a research question.' }, 400);
+    if (!pluginId || !toolName) return c.json({ error: 'Choose a connected search provider and tool.' }, 400);
+    const available = await getPluginTools(pluginId);
+    const tool = available.find(item => item.name === toolName && /search|research|browser|serp|tavily|brave|exa|google.*web/i.test(item.name + ' ' + item.description));
+    if (!tool) return c.json({ error: 'That search tool is not available on the selected connected provider.' }, 400);
+    const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+    const properties = schema?.properties || {};
+    const supplied = body.arguments && typeof body.arguments === 'object' ? body.arguments : {};
+    const args: Record<string, unknown> = { ...supplied };
+    const queryKey = Object.keys(properties).find(key => /^(q|query|search_query|searchquery|keyword|term|prompt)$/i.test(key));
+    if (queryKey && args[queryKey] === undefined) args[queryKey] = query;
+    else if (!queryKey && Object.keys(args).length === 0) return c.json({ error: 'This provider uses a custom argument schema. Supply its required arguments in the tool configuration before running it.', inputSchema: schema }, 400);
+    for (const required of schema?.required || []) if (args[required] === undefined) return c.json({ error: 'Missing required search argument: ' + required, inputSchema: schema }, 400);
+    const result = await callPluginTool(pluginId, toolName, args);
+    const content = (result as { content?: Array<{ type?: string; text?: string; resource?: { uri?: string; text?: string } }> }).content || [];
+    const evidence = content.map(item => item.type === 'text' ? item.text || '' : item.resource?.text || '').filter(Boolean).join('\n\n').slice(0, 40000);
+    const record = { id: randomUUID(), query, provider: pluginId, tool: toolName, capturedAt: new Date().toISOString(), evidence, isError: Boolean((result as { isError?: boolean }).isError) };
+    const key = marketingKey(projectId) + ':research';
+    const row = sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get(key) as { value_json: string } | undefined;
+    const prior = row ? JSON.parse(row.value_json) : [];
+    const records = [record, ...(Array.isArray(prior) ? prior : [])].slice(0, 30);
+    sqlite.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(key, JSON.stringify(records));
+    return c.json({ record });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Live research failed.' }, 503); }
+});
 app.get('/api/marketing/profile', (c) => {
   try { return c.json({ profile: readMarketingProfile(c.req.query('projectId') || 'global') }); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load marketing profile.' }, 400); }

@@ -1,0 +1,15 @@
+{
+  "name": "@mycomind/platform-foundations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private collection manifest for provider-neutral MycoMind application foundation engines.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@mycomind/backend-foundation": "*",
+    "@mycomind/forms-engine": "*",
+    "@mycomind/search-knowledge-engine": "*",
+    "@mycomind/notification-engine": "*",
+    "@mycomind/observability-engine": "*"
+  }
+}

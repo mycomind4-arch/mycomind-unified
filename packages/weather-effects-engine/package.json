@@ -1,0 +1,1 @@
+{"name":"gev-weather-effects-engine","version":"0.1.0","private":true,"type":"module","description":"Extracted deterministic weather-effect profile and altitude attenuation math from God's Eye View.","exports":"./src/index.js","scripts":{"test":"node --test test/*.test.mjs"},"engines":{"node":">=20"}}

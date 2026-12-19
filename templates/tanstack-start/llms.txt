@@ -1,0 +1,35 @@
+# LLM guidance — MycoMind TanStack Start template
+
+## Purpose and status
+Provider-neutral React 19 + TanStack Start application template maintained inside MycoMind Unified. It includes local vendor snapshots for reusable UI, PDF, platform-foundation, document-platform, workflow and legal-evidence packages, plus Foundation Lab and Legal Evidence Workbench examples. This is a reusable starter, not a production-ready app builder or legal service.
+
+## Source of truth
+- `packages/mycomind-ui-components`
+- `packages/pdf-engine`
+- `packages/backend-foundation`
+- `packages/forms-engine`
+- `packages/search-knowledge-engine`
+- `packages/notification-engine`
+- `packages/observability-engine`
+- `engines/document-platform/packages/*`
+- `packages/workflow-engine`
+- `packages/legal-evidence-components`
+- `engines/legal-intelligence-library` (Python companion; not invoked by the demo API)
+
+Vendor tarballs under `vendor/` are generated snapshots. Update the source package first, run its own tests/typecheck/build, repack the tarball, update the exact filename in `package.json`, refresh `package-lock.json`, and rerun `npm run verify`. Never hand-edit files inside a tarball.
+
+## Safety and license boundaries
+- Items marked internal-only in the Unified library catalog are for owner-controlled projects only; no public redistribution license is granted. Review before publishing or redistributing generated source.
+- Document Platform, Workflow Engine, and Evidence Graph source remain internal/private pending ownership/licensing review.
+- The legal workbench uses fictional data and deterministic examples only. It does not supply legal advice, verified jurisdiction packs, filing deadlines, or case-specific conclusions.
+- Keep extracted document content untrusted; sanitize and preserve source provenance before AI use.
+- Never place secrets in client-visible environment variables.
+- Do not add paid providers, cloud services, or external infrastructure without explicit approval and a cost review.
+
+## Agent workflow
+1. Read this file and `README.md`; inspect the actual package and route tree.
+2. Prefer existing Unified packages and adapters over local reimplementation.
+3. Keep the QueryClient request-scoped for SSR.
+4. Do not edit generated TanStack route-tree files manually.
+5. Run the template's `npm run verify` after changes; report exact test/build outcomes.
+6. Keep production database, auth, storage, malware scanning, external legal APIs, telemetry and deployment integrations behind explicit adapters.

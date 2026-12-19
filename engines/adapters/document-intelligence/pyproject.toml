@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mycomind-document-intelligence"
+version = "0.1.0"
+description = "Provider-neutral local document extraction adapter with optional Docling backend."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+docling = ["docling-slim[format-pdf,format-docx,format-html]>=2.156,<3"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["document_intelligence_adapter"]

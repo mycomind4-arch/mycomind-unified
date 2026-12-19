@@ -14,6 +14,16 @@ describe('MycoMind local API', () => {
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('not connected in this local build') });
   });
   it('lists projects as a collection', async () => { const response = await app.request('/api/projects'); expect(response.status).toBe(200); await expect(response.json()).resolves.toHaveProperty('projects'); });
+  it('lists saved marketing research and requires a real connected search tool', async () => {
+    const projectId = 'marketing-research-test-' + Date.now();
+    const empty = await app.request('/api/marketing/research?projectId=' + projectId);
+    await expect(empty.json()).resolves.toMatchObject({ research: [] });
+    const tools = await app.request('/api/marketing/research-tools');
+    expect(tools.status).toBe(200);
+    await expect(tools.json()).resolves.toHaveProperty('tools');
+    const missingQuery = await app.request('/api/marketing/research', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId, pluginId: 'missing', toolName: 'web_search', query: '' }) });
+    expect(missingQuery.status).toBe(400);
+  });
   it('saves and reloads isolated marketing profiles per workspace', async () => {
     const projectId = 'marketing-test-' + Date.now();
     try {

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA = Path(os.getenv("MYCOMIND_BACKEND_DATA_DIR", str(Path.home() / ".mycomind" / "backend"))).expanduser().resolve()
 DB = DATA / "custom-tools.sqlite3"
 OPERATIONS = {
     "text_stats": {

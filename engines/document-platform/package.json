@@ -1,0 +1,16 @@
+{
+  "name": "mycomind-document-platform",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.10.0",
+  "scripts": {
+    "build": "pnpm --filter @mailmypdf/core build && pnpm --filter @mailmypdf/documents build && pnpm --filter @mailmypdf/document-intelligence build && pnpm --filter @mailmypdf/packet-builder build && pnpm --filter @mailmypdf/intelligence build && pnpm --filter @mailmypdf/identity-capacity build && pnpm --filter @mailmypdf/agent-runtime build && pnpm --filter @mailmypdf/fulfillment build && pnpm --filter @mailmypdf/jurisdiction-rules build",
+    "test": "pnpm --filter @mailmypdf/core test && pnpm --filter @mailmypdf/documents test && pnpm --filter @mailmypdf/document-intelligence test && pnpm --filter @mailmypdf/packet-builder test && pnpm --filter @mailmypdf/intelligence test && pnpm --filter @mailmypdf/identity-capacity test && pnpm --filter @mailmypdf/agent-runtime test && pnpm --filter @mailmypdf/fulfillment test && pnpm --filter @mailmypdf/jurisdiction-rules test",
+    "typecheck": "pnpm --filter @mailmypdf/core typecheck && pnpm --filter @mailmypdf/documents typecheck && pnpm --filter @mailmypdf/document-intelligence typecheck && pnpm --filter @mailmypdf/packet-builder typecheck && pnpm --filter @mailmypdf/intelligence typecheck && pnpm --filter @mailmypdf/identity-capacity typecheck && pnpm --filter @mailmypdf/agent-runtime typecheck && pnpm --filter @mailmypdf/fulfillment typecheck && pnpm --filter @mailmypdf/jurisdiction-rules typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^5.6.0",
+    "tsx": "^4.23.12"
+  }
+}

@@ -62,6 +62,6 @@ See `UPSTREAM-RESEARCH.md` and `UPSTREAM-NOTICES.md` for source review, license 
 
 ## Consumers
 
-- Original MycoMind can stage/link this package from the shared library without changing the protected `~/Standalone` source installation.
-- MycoMind XX1 contains a synchronized copy at `packages/newsletter-components` and makes it available to generated React/Vite projects through a local dependency.
-- See `CONSUMERS.md` for the safe update/synchronization procedure.
+- MycoMind Unified owns this package at `packages/newsletter-components/`; generated projects can stage or link it through a local `file:` dependency.
+- MycoMind Unified contains the canonical copy at `packages/newsletter-components` and makes it available to generated React/Vite projects through a local dependency.
+- See `CONSUMERS.md` for package usage and maintenance notes.

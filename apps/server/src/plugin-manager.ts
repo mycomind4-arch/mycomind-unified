@@ -14,12 +14,12 @@ type LiveConnection = { client: Client; transport: StdioClientTransport };
 const live = new Map<string, LiveConnection>();
 const projectRoot = process.cwd();
 const tsxCli = resolve(projectRoot, 'node_modules/tsx/dist/cli.mjs');
-const originalRoot = resolve(process.env.MYCOMIND_ORIGINAL_ROOT || resolve(homedir(), 'Standalone'));
+const mycomindHome = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'));
 
-process.env.MYCOMIND_LIBRARY_ROOT ||= resolve(originalRoot, 'library');
+process.env.MYCOMIND_LIBRARY_ROOT ||= projectRoot;
 process.env.MYCOMIND_LIBRARY_INDEX ||= resolve(projectRoot, 'packages/component-foundry/library-index.json');
 process.env.MYCOMIND_TOOLS_RUNTIME ||= resolve(projectRoot, 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py');
-process.env.MYCOMIND_PYTHON ||= resolve(originalRoot, '.venv/bin/python');
+process.env.MYCOMIND_PYTHON ||= resolve(mycomindHome, 'venv/bin/python');
 process.env.MYCOMIND_DATA_DIR ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-data');
 process.env.MYCOMIND_APPROVAL_DB ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'approvals.sqlite');
 process.env.MYCOMIND_PUBLIC_DIR ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-public');
@@ -68,7 +68,7 @@ export async function connectPlugin(id: string) {
   await disconnectPlugin(id);
   const envKeys = JSON.parse(row.env_keys_json) as string[];
   const transport = new StdioClientTransport({ command: row.command, args: JSON.parse(row.args_json) as string[], env: envFor(envKeys), stderr: 'pipe' });
-  const client = new Client({ name: 'mycomind-xx1', version: '0.1.0' });
+  const client = new Client({ name: 'mycomind-unified', version: '0.1.0' });
   try {
     await client.connect(transport);
     live.set(id, { client, transport });

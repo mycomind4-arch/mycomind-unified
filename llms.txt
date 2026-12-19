@@ -1,26 +1,56 @@
-# LLM guidance — mycomindxx1
+# LLM guidance — MycoMind Unified
 
-## Purpose and status
-MycoMind XX1 local-first project-building workspace. TypeScript monorepo, Hono API, Vite/React UI, SQLite/Drizzle, Codex adapter plus deterministic fake adapter, SSE run events, independent verifier, bounded repair, Git checkpoints, project import/editor/preview. Read README.md and docs/architecture/ before changes. A successful model response is not verification; only recorded independent checks can mark a project verified.
+## Canonical project
+This repository (`mycomind4-arch/mycomind-unified`) is the single active MycoMind application and reusable-engine home. Do not treat Original, Standalone, XX1, Studio or the TanStack starter repository as parallel active products. Inspect `docs/ENGINE-CONSOLIDATION-INVENTORY.md` and `docs/UNIFICATION-SOURCE-MAP.md` before changing or retiring source locations.
 
-## Repository orientation
-- Read `README.md` and project-specific instructions if accessible; inspect the actual file tree and commit history.
-- Verify whether this repository is active, archived, a snapshot, a duplicate, or empty before any changes.
-- Distinguish local files and uncommitted work from the GitHub default branch.
+## Architecture map
+- `apps/server/`: Hono API, agent adapters, run manager, SSE events, verifier, bounded repair, Git checkpoints, approval manager, plugin/MCP registry and preview manager.
+- `apps/web/`: React/Vite UI, Adaptive Workspace, Book Studio and Marketing Workspace.
+- `backend/`: Python compatibility/capability layer, original tool registry adapter and FastAPI test surface. It is not the primary Unified HTTP API.
+- `packages/`: reusable packages. The curated catalog is `packages/component-foundry/library-index.json`.
+- `engines/`: MycoMind-owned adapters and third-party provenance/license records.
+- `templates/tanstack-start/`: reusable project starter and vendored snapshots.
+- `third_party/mycomind-manus-runtime/`: isolated original MycoMind tools runtime; preserve its license and keep its data outside the repository.
 
-## Agent workflow
-1. Establish the canonical source of truth and the requested scope.
-2. Read relevant architecture, security, product, and vendor documentation.
-3. Prefer a small, independently testable change and reuse existing libraries.
-4. Preserve source history, user data, package licenses, and safe configuration.
-5. Run available tests/builds and report exact results; do not imply unrun checks passed.
+## Data and runtime boundaries
+- Default persistent data home: `~/.mycomind`; never fall back to or merge `~/.mycomind-xx1` implicitly.
+- Projects: `~/.mycomind/workspace/projects/`.
+- Backend state: `~/.mycomind/backend/`; GhostDesk state: `~/.mycomind/ghostdesk/`.
+- Original tool data/public/workspace: `~/.mycomind/original-tools-data/`, `~/.mycomind/original-tools-public/`, `~/.mycomind/tool-workspace/`.
+- Python environment: `~/.mycomind/venv/`.
+- Keep secrets, databases, local logs, browser profiles and generated user data out of Git.
+- Default dev ports are UI 5174/API 4326; `npm run dev:local` uses UI 5275/API 4391. Bind local services to loopback.
 
-## Integrity rules
-- Never invent functionality, verification, or repository contents.
-- Do not commit secrets, private keys, local databases, or personal runtime data.
-- Do not rewrite published history or bypass branch protections.
-- Do not deploy archived or empty repositories as if they were maintained products.
+## Required working method
+1. Inspect the existing code, package, tests, current Git status and active data paths before editing.
+2. Preserve user changes. Never reset, clean, stash, overwrite or delete unrelated work.
+3. Reuse the curated library first. Search and inspect before staging; stage only what the task needs.
+4. `license_status: internal-only` means owner-controlled use only and no public redistribution grant. Preserve `INTERNAL-SOURCE-NOTICE.md`. `stage_allowed: false` means do not stage automatically.
+5. Keep one writer for overlapping files. Use independent QA/security review for substantial changes when actually available; report roles only if they ran.
+6. Do not claim tests, commits, pushes, deployments, approvals or external actions unless the tool output proves them.
+7. Never label a project verified from agent text or process exit alone; use the independent verifier.
+8. Do not create paid services, accounts, external infrastructure or production deployments without explicit approval and a cost review.
 
+## Verification
+Run the relevant checks, normally:
+- `npm run typecheck`
+- `npm test`
+- `npm run test:components`
+- `npm run test:platform-foundations`
+- `npm run test:civicsignal-contracts`
+- `npm run test:engineering-calculators`
+- `npm run test:geospatial`
+- `npm run test:studio-control-plane`
+- `npm run build`
+- `~/.mycomind/venv/bin/python -m pytest -q backend/tests
+~/.mycomind/venv/bin/python -m pytest -q engines/adapters/browser-agent engines/adapters/document-intelligence`
 
-## Precedence
-This file supplements project-specific `AGENTS.md`, README, architecture decisions, licenses, and source code. If the current repository state contradicts this guidance, inspect and report the mismatch before acting.
+Report exact pass/fail/skip counts and separate source tests from live model-backed behavior.
+
+## Known limits
+- Live Codex model-backed runs and actual specialist delegation are not yet certified end-to-end.
+- GhostDesk browser runtime source is migrated but not wired into the active app; upstream GhostDesk remains external and FSL-licensed.
+- PerchReedsy IndexedDB manuscript data is not automatically migrated; require a user-approved export/import.
+- Image/video editing surfaces are not complete production editors.
+- Temporal and OpenTelemetry adapters are optional and disabled.
+- Legal Intelligence Library is blocked pending authority/source review.

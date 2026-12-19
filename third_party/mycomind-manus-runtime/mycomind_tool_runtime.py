@@ -1,4 +1,4 @@
-"""Isolated original MycoMind tool registry for the MycoMind XX1 MCP adapter."""
+"""Isolated original MycoMind tool registry for the MycoMind Unified MCP adapter."""
 from __future__ import annotations
 import json, os, sys
 from pathlib import Path
@@ -32,7 +32,7 @@ def handle(message: dict) -> dict:
     if method == "tools/call":
         params=message.get("params") or {}; name=str(params.get("name") or ""); args=params.get("arguments") or {}
         if name not in registry.TOOLS: raise ValueError(f"Unknown original MycoMind tool: {name}")
-        output=registry.run(name,args,{"source":"mycomind-xx1","workspace":os.environ["WORKSPACE"]})
+        output=registry.run(name,args,{"source":"mycomind-unified","workspace":os.environ["WORKSPACE"]})
         return {"content":[{"type":"text","text":output if isinstance(output, str) else json.dumps(output, ensure_ascii=False, default=str)}],"isError":str(output).startswith("ERROR:")}
     raise ValueError(f"Unsupported method: {method}")
 

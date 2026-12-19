@@ -1,0 +1,10 @@
+{
+  "name": "@mycomind/engineeringbible-calculators",
+  "private": true,
+  "version": "0.0.2",
+  "type": "module",
+  "scripts": {
+    "test": "node run-tests.js && node fuzz.js ohms-law concrete-volume"
+  },
+  "license": "MIT"
+}

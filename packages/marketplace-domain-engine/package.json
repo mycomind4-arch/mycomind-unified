@@ -1,0 +1,1 @@
+{"name":"@mycomind/marketplace-domain-engine","version":"0.1.0","private":true,"description":"Provider-independent catalog, inventory, order and rating domain logic extracted from Atelier Market.","type":"module","exports":{".":{"types":"./src/index.d.ts","import":"./src/index.js"}},"scripts":{"test":"node --test"}}

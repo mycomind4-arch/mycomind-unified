@@ -2,6 +2,7 @@ export type AdapterEvent =
   | { kind: 'message'; payload: { text: string } }
   | { kind: 'command'; payload: { command: string; status: 'started' | 'completed' | 'failed'; output?: string; exitCode?: number } }
   | { kind: 'file_change'; payload: { changes: { path: string; kind: 'add' | 'update' | 'delete' }[] } }
+  | { kind: 'agent_activity'; payload: { action: string; agents: { id: string; name: string; role: string; status: string }[] } }
   | { kind: 'error'; payload: { message: string } };
 
 export async function* runFakeAdapter(prompt: string, signal: AbortSignal): AsyncGenerator<AdapterEvent> {

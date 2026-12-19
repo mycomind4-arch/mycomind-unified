@@ -1,0 +1,14 @@
+{
+  "name": "gev-geospatial-core-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Extracted geospatial math and camera geometry utilities from God's Eye View.",
+  "exports": "./src/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

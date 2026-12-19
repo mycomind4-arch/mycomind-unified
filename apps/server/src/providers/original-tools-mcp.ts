@@ -130,7 +130,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     const toolName = typeof args.toolName === 'string' ? args.toolName : '';
     const spec = tools.find(item => item.name === toolName);
     if (!spec) throw new Error('Unknown original MycoMind tool. Search the catalog first.');
-    if (blocked.has(toolName)) throw new Error('This tool is blocked in XX1 and cannot be approved.');
+    if (blocked.has(toolName)) throw new Error('This tool is blocked in MycoMind Unified and cannot be approved.');
     const risk = riskOf(spec);
     if (risk !== 'medium' && risk !== 'high') throw new Error('Only medium- and high-risk tools use this approval queue.');
     if (!args.arguments || typeof args.arguments !== 'object' || Array.isArray(args.arguments)) throw new Error('Tool arguments must be a JSON object.');
@@ -158,7 +158,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     }
   }
   const spec = tools.find(item => item.name === name);
-  if (!spec || !callable(spec)) throw new Error('This original MycoMind tool is not available in XX1. Use mycomind_original_tools_catalog to see its status. Medium/high-risk tools require the approval workflow; blocked tools remain unavailable.');
+  if (!spec || !callable(spec)) throw new Error('This original MycoMind tool is not available in MycoMind Unified. Use mycomind_original_tools_catalog to see its status. Medium/high-risk tools require the approval workflow; blocked tools remain unavailable.');
   const started = Date.now();
   try {
     const result = await runtimeCall('tools/call', { name, arguments: args });

@@ -1,0 +1,16 @@
+[
+  {
+    "source_id": "fictional-example-only",
+    "title": "Fictional example source record",
+    "jurisdiction": "US-FEDERAL",
+    "authority_type": "statute",
+    "publisher": "Example official publisher",
+    "canonical_url": "https://example.gov/law",
+    "status": "unverified",
+    "retrieved_at": "2026-12-05",
+    "last_verified_at": "2026-12-05",
+    "effective_from": "2020-01-01",
+    "version_label": "fictional-fixture",
+    "notes": "This is a test fixture, not a real source or statement of law."
+  }
+]

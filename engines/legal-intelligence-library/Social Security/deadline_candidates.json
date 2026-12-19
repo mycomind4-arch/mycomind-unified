@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0",
+  "status": "research_candidates_not_calculator_ready",
+  "reviewed_on": "2026-12-05",
+  "items": [
+    {
+      "id": "ssa_general_reconsideration_60_days",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "event": "receipt_of_initial_determination_notice",
+      "period": {
+        "value": 60,
+        "unit": "calendar_days"
+      },
+      "candidate_rule": "SSA public guidance says request reconsideration within 60 days after receiving decision; SSI page specifies written request within 60 days after receipt and describes a five-day presumed receipt rule. Both 20 CFR \u00a7\u00a7 404.901 and 416.1401 define date received as 5 days after notice date unless later receipt is shown. OHO central-print processing may have an additional 3-business-day handling rule under POMS HA 01205.080; scope must be checked.",
+      "sources": [
+        "SSA-APPEALS-SSI",
+        "SSA-REQUEST-RECON",
+        "CFR-404-0909",
+        "CFR-416-1409",
+        "CFR-404-0901",
+        "CFR-416-1401"
+      ],
+      "missing_validation": [
+        "Verify notice-specific category and any alternate administrative procedure",
+        "Apply the 5-day receipt presumption only after confirming governing definition and evidence of later receipt",
+        "Confirm filing-date rules for each submission channel and holidays"
+      ],
+      "calculator_ready": false
+    },
+    {
+      "id": "ssi_nonmedical_payment_continuation_10_days",
+      "programs": [
+        "SSI"
+      ],
+      "event": "receipt_of_nonmedical_initial_determination_notice",
+      "period": {
+        "value": 10,
+        "unit": "calendar_days"
+      },
+      "candidate_rule": "SSA public SSI appeal page describes continued payments when reconsideration is requested in writing within 10 days of receipt, subject to continuing eligibility.",
+      "sources": [
+        "SSA-APPEALS-SSI",
+        "CFR-416-1336",
+        "CFR-416-1401"
+      ],
+      "missing_validation": [
+        "Limit scope to covered nonmedical payment-status actions under \u00a7 416.1336",
+        "Model 60-day appeal period separately from 10-day payment-continuation condition",
+        "Apply 5-day receipt presumption only with rebuttal handling",
+        "Check exceptions in \u00a7 416.1337"
+      ],
+      "calculator_ready": false
+    },
+    {
+      "id": "title_ii_medical_cessation_sbc_election",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "event": "medical_cessation_notice",
+      "period": {
+        "value": 10,
+        "unit": "calendar_days_after_receipt"
+      },
+      "candidate_rule": "20 CFR \u00a7 404.1597a(f)-(g) requires the claimant to request reconsideration or hearing and continuation of benefits no later than 10 days after receipt of the relevant medical-cessation notice. 20 CFR \u00a7 404.901 generally presumes receipt 5 days after the notice date unless later receipt is shown. SSA Form SSA-792 instructions currently state receipt by SSA within 15 calendar days from the notice date. These are related but distinct trigger formulations; do not flatten them into one date formula. Parallel SSI authority is 20 CFR \u00a7 416.996(c)-(d), which likewise uses 10 days after receipt and requires a separate election at each appeal level.",
+      "sources": [
+        "POMS-GN-02201-009",
+        "CFR-404-1597A",
+        "CFR-404-0901",
+        "SSA-792",
+        "POMS-DI-12027-001",
+        "CFR-416-0996"
+      ],
+      "missing_validation": [
+        "Confirm current SSA-792 revision and applicability to exact cessation notice",
+        "Confirm exact receipt/filing mechanics and treatment of weekends/holidays",
+        "Model the 10-day-after-receipt rule and 5-day presumption as separate rule elements",
+        "Verify each appeal level and concurrent Title II/Title XVI handling",
+        "Check OHO central-print versus manual-mail handling where applicable; do not assume 15 days after notice is universal."
+      ],
+      "calculator_ready": false
+    },
+    {
+      "id": "overpayment_reconsideration_60_days",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "event": "receipt_of_initial_overpayment_notice",
+      "period": {
+        "value": 60,
+        "unit": "calendar_days"
+      },
+      "candidate_rule": "POMS identifies a 60-day reconsideration period and good-cause handling; title-specific procedures must be reconciled.",
+      "sources": [
+        "POMS-SI-02220-017",
+        "POMS-GN-02201-025",
+        "SSA-OVERPAYMENT-FACTSHEET",
+        "CFR-404-0909",
+        "CFR-416-1409"
+      ],
+      "missing_validation": [
+        "Confirm overpayment-specific notice and regulation cross-references",
+        "Title II and SSI recovery suspension consequences differ",
+        "Verify exact filing and receipt computation"
+      ],
+      "calculator_ready": false
+    },
+    {
+      "id": "ssa_alj_hearing_request_60_days",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "event": "receipt_of_notice_of_reconsidered_determination_or_other_hearing_eligible_decision",
+      "period": {
+        "value": 60,
+        "unit": "calendar_days"
+      },
+      "candidate_rule": "20 CFR \u00a7\u00a7 404.933 and 416.1433 generally require a written ALJ hearing request within 60 days after receipt of notice, with extensions for good cause under the respective regulations.",
+      "sources": [
+        "CFR-404-0933",
+        "CFR-416-1433",
+        "CFR-404-0901"
+      ],
+      "missing_validation": [
+        "Confirm hearing eligibility and exact notice/stage",
+        "Confirm applicable date-received definition for each title",
+        "Validate good-cause and filing-channel handling"
+      ],
+      "calculator_ready": false
+    },
+    {
+      "id": "notice_receipt_presumption_federal_ssa",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "event": "date_on_ssa_notice",
+      "period": {
+        "value": 5,
+        "unit": "calendar_days"
+      },
+      "candidate_rule": "20 CFR \u00a7\u00a7 404.901 and 416.1401 generally define the date a person receives an SSA notice as 5 days after the date on the notice, unless the person shows receipt later. This is a receipt-date presumption, not an appeal period. OHO central-print response handling may add 3 business days in its defined scope under POMS HA 01205.080.",
+      "sources": [
+        "CFR-404-0901",
+        "CFR-416-1401",
+        "POMS-HA-01205-080"
+      ],
+      "missing_validation": [
+        "Determine actual notice type and mailing method",
+        "Assess evidence of later or nonreceipt",
+        "Determine whether OHO central-print handling applies to this particular response",
+        "Do not convert this presumption into a universal notice-date deadline formula"
+      ],
+      "calculator_ready": false
+    }
+  ]
+}

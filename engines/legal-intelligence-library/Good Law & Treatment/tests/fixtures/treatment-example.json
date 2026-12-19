@@ -1,0 +1,13 @@
+{
+  "target_opinion_id": 100,
+  "fixture_only": true,
+  "citing_opinion": {
+    "id": 200,
+    "case_name": "Example v. State",
+    "court": "ca9",
+    "date_filed": "2024-01-02",
+    "plain_text": "The earlier decision was overruled by the en banc court."
+  },
+  "expected_candidate_signal": "overruled",
+  "expected_good_law_status": "not_determined"
+}

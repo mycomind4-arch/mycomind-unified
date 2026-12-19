@@ -1,0 +1,1 @@
+{"name":"gev-screen-clustering-engine","version":"0.1.0","private":true,"type":"module","description":"Screen-space point clustering with viewport projection, occlusion filtering and zoom-stable cluster state.","exports":"./src/screenCluster.js","scripts":{"test":"node --test test/*.test.mjs"},"dependencies":{"kdbush":"^4.0.2"},"engines":{"node":">=20"}}

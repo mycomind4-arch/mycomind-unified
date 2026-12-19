@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -9,8 +10,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "data"
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = Path(os.getenv("MYCOMIND_GHOSTDESK_DATA_DIR", str(Path.home() / ".mycomind" / "ghostdesk"))).expanduser().resolve()
 CONFIG_PATH = DATA_DIR / "ghostdesk.json"
 CONTAINER = "mycomind-ghostdesk-experiment"
 IMAGE = "ghcr.io/yv17labs/ghostdesk:latest"

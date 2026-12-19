@@ -1,0 +1,46 @@
+{
+  "name": "@mycomind/tanstack-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "vite build && tsc --noEmit",
+    "test:e2e": "playwright test",
+    "verify": "npm run typecheck && npm run test:e2e"
+  },
+  "dependencies": {
+    "@mailmypdf/core": "file:vendor/mailmypdf-core-0.1.0.tgz",
+    "@mailmypdf/document-intelligence": "file:vendor/mailmypdf-document-intelligence-0.1.0.tgz",
+    "@mailmypdf/documents": "file:vendor/mailmypdf-documents-0.1.0.tgz",
+    "@mailmypdf/identity-capacity": "file:vendor/mailmypdf-identity-capacity-0.1.0.tgz",
+    "@mailmypdf/intelligence": "file:vendor/mailmypdf-intelligence-0.1.0.tgz",
+    "@mailmypdf/jurisdiction-rules": "file:vendor/mailmypdf-jurisdiction-rules-0.1.0.tgz",
+    "@mailmypdf/packet-builder": "file:vendor/mailmypdf-packet-builder-0.1.0.tgz",
+    "@mycomind/backend-foundation": "file:vendor/mycomind-backend-foundation-0.1.0.tgz",
+    "@mycomind/forms-engine": "file:vendor/mycomind-forms-engine-0.1.0.tgz",
+    "@mycomind/legal-evidence-components": "file:vendor/mycomind-legal-evidence-components-0.1.0.tgz",
+    "@mycomind/notification-engine": "file:vendor/mycomind-notification-engine-0.1.0.tgz",
+    "@mycomind/observability-engine": "file:vendor/mycomind-observability-engine-0.1.0.tgz",
+    "@mycomind/pdf-engine": "file:vendor/mycomind-pdf-engine-0.1.0.tgz",
+    "@mycomind/search-knowledge-engine": "file:vendor/mycomind-search-knowledge-engine-0.1.0.tgz",
+    "@mycomind/ui-components": "file:vendor/mycomind-ui-components-0.4.0.tgz",
+    "@mycomind/workflow-engine": "file:vendor/mycomind-workflow-engine-0.1.0.tgz",
+    "@tanstack/react-query": "5.101.1",
+    "@tanstack/react-router": "1.170.42",
+    "@tanstack/react-start": "1.168.61",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "22.16.5",
+    "@types/react": "19.2.0",
+    "@types/react-dom": "19.2.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "typescript": "5.8.3",
+    "vite": "8.1.7"
+  }
+}

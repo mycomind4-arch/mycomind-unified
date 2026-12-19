@@ -1,0 +1,121 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/capability-services"
+    },
+    {
+      "path": "./packages/pricing"
+    },
+    {
+      "path": "./packages/ecosystem"
+    },
+    {
+      "path": "./packages/design-system"
+    },
+    {
+      "path": "./packages/fulfillment"
+    },
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/security"
+    },
+    {
+      "path": "./packages/ai"
+    },
+    {
+      "path": "./packages/documents"
+    },
+    {
+      "path": "./packages/forms"
+    },
+    {
+      "path": "./packages/audit"
+    },
+    {
+      "path": "./packages/jurisdiction-rules"
+    },
+    {
+      "path": "./packages/packet-builder"
+    },
+    {
+      "path": "./packages/workflow-acceptance"
+    },
+    {
+      "path": "./packages/intelligence"
+    },
+    {
+      "path": "./packages/identity-capacity"
+    },
+    {
+      "path": "./packages/registry-adapters"
+    },
+    {
+      "path": "./packages/mailing-client"
+    },
+    {
+      "path": "./packages/proof"
+    },
+    {
+      "path": "./packages/payment-fulfillment"
+    },
+    {
+      "path": "./packages/vertical-foundry"
+    },
+    {
+      "path": "./packages/workflows"
+    },
+    {
+      "path": "./packages/agent-runtime"
+    },
+    {
+      "path": "./packages/workflow-ui"
+    },
+    {
+      "path": "./packages/step-workflow"
+    },
+    {
+      "path": "./packages/seo"
+    },
+    {
+      "path": "./packages/notifications"
+    },
+    {
+      "path": "./packages/signature"
+    },
+    {
+      "path": "./packages/identity-verification"
+    },
+    {
+      "path": "./packages/notarization"
+    },
+    {
+      "path": "./packages/efiling"
+    },
+    {
+      "path": "./packages/autonomous-publishing"
+    },
+    {
+      "path": "./packages/secured-transactions"
+    }
+  ]
+}

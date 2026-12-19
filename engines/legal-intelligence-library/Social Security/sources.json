@@ -1,0 +1,557 @@
+{
+  "schema_version": "1.0",
+  "pack": "social-security",
+  "reviewed_on": "2026-12-05",
+  "sources": [
+    {
+      "id": "SSA-APPEALS-SSI",
+      "title": "Understanding SSI — Appeals Process",
+      "url": "https://www.ssa.gov/ssi/text-appeals-ussi.htm",
+      "authority_type": "agency_public_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "reconsideration",
+        "hearing",
+        "payment_continuation",
+        "medical_cessation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Official public explanation; verify operative rules in Title 20 CFR."
+    },
+    {
+      "id": "SSA-REQUEST-RECON",
+      "title": "Request reconsideration",
+      "url": "https://www.ssa.gov/apply/appeal-decision-we-made/request-reconsideration",
+      "authority_type": "agency_public_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "reconsideration"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Public page says submit within 60 days after receiving decision."
+    },
+    {
+      "id": "SSA-3441",
+      "title": "Form SSA-3441 — Disability Report - Appeal",
+      "url": "https://www.ssa.gov/forms/ssa-3441.html",
+      "authority_type": "agency_form_and_instructions",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_appeal",
+        "forms"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "SSA identifies SSA-3441, SSA-827 and SSA-561 for reconsideration; HA-501 for hearing."
+    },
+    {
+      "id": "SSA-561",
+      "title": "Form SSA-561 — Request for Reconsideration",
+      "url": "https://www.ssa.gov/forms/ssa-561.html",
+      "authority_type": "agency_form_and_instructions",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "reconsideration",
+        "forms"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Online and paper paths; medical reconsideration also uses SSA-827."
+    },
+    {
+      "id": "POMS-GN-03101-125",
+      "title": "POMS GN 03101.125 — iAppeals general and Title II instructions",
+      "url": "https://secure.ssa.gov/apps10/poms.nsf/lnx/0203101125",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "electronic_filing",
+        "appeals"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "POMS, not regulation; describes iAppeals eligibility and available forms."
+    },
+    {
+      "id": "POMS-DI-27001-001",
+      "title": "POMS DI 27001.001 — Introduction to the Reconsideration Process",
+      "url": "https://secure.ssa.gov/poms.nsf/links/0427001001",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_reconsideration",
+        "evidence",
+        "forms"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Explains de novo review and related forms; not regulation."
+    },
+    {
+      "id": "POMS-DI-12026-025",
+      "title": "POMS DI 12026.025 — FO processing for medical CDR reconsideration",
+      "url": "https://secure.ssa.gov/poms.nsf/links/0412026025",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_cessation",
+        "CDR",
+        "forms"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Operational processing instructions; confirm claimant rights in regulations and notice."
+    },
+    {
+      "id": "POMS-DI-12026-020",
+      "title": "POMS DI 12026.020 — FO responsibilities for medical CDR reconsideration",
+      "url": "https://secure.ssa.gov/poms.nsf/lnx/0412026020",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_cessation",
+        "SSA-789",
+        "SSA-3441"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Operational guidance on forms and processing."
+    },
+    {
+      "id": "POMS-SI-02220-017",
+      "title": "POMS SI 02220.017 — SSI overpayment reconsideration",
+      "url": "https://secure.ssa.gov/poms.nsf/links/0502220017",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "overpayment",
+        "reconsideration",
+        "good_cause"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Operational guidance on late requests and recovery handling."
+    },
+    {
+      "id": "POMS-GN-02201-025",
+      "title": "POMS GN 02201.025 — Title II overpayment reconsideration request",
+      "url": "https://secure.ssa.gov/poms.Nsf/lnx/0202201025",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "overpayment",
+        "reconsideration"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Identifies 20 CFR §§ 404.909 and 404.913(a); POMS transmittal marker TN 82 (01-26)."
+    },
+    {
+      "id": "POMS-GN-02201-009",
+      "title": "POMS GN 02201.009 — Notification of a Title II overpayment",
+      "url": "https://secure.ssa.gov/poms.nsf/lnx/0202201009",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "overpayment",
+        "medical_cessation",
+        "benefit_continuation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Operational guidance on statutory benefit continuation; verify underlying regulation."
+    },
+    {
+      "id": "SSA-OVERPAYMENT-FACTSHEET",
+      "title": "SSA Overpayments Fact Sheet",
+      "url": "https://www.ssa.gov/marketing/assets/materials/EN-05-10106.pdf",
+      "authority_type": "agency_publication",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "overpayment",
+        "waiver",
+        "reconsideration"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Publication dated May 2024; informational summary, not substitute for current regulation."
+    },
+    {
+      "id": "ECFR-T20-P404",
+      "title": "20 CFR Part 404 — Federal Old-Age, Survivors and Disability Insurance",
+      "url": "https://www.ecfr.gov/current/title-20/chapter-III/part-404",
+      "authority_type": "federal_regulation_ecfr",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "eligibility",
+        "disability",
+        "appeals",
+        "overpayments"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "eCFR is authoritative but unofficial; retrieve relevant sections and effective-date history."
+    },
+    {
+      "id": "ECFR-T20-P416",
+      "title": "20 CFR Part 416 — SSI",
+      "url": "https://www.ecfr.gov/current/title-20/chapter-III/part-416",
+      "authority_type": "federal_regulation_ecfr",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "eligibility",
+        "disability",
+        "appeals",
+        "overpayments"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "eCFR is authoritative but unofficial; retrieve relevant sections and effective-date history."
+    },
+    {
+      "id": "CFR-404-0901",
+      "title": "20 CFR § 404.901 — Definitions (date notice received)",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/404/404-0901.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "notice_receipt",
+        "five_day_presumption"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Defines date notice received as 5 days after notice date unless claimant shows later receipt."
+    },
+    {
+      "id": "CFR-404-0909",
+      "title": "20 CFR § 404.909 — How to request reconsideration",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/404/404-0909.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "reconsideration",
+        "60_day_period",
+        "good_cause"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Written reconsideration request within 60 days after receipt; extension for good cause under § 404.911."
+    },
+    {
+      "id": "CFR-416-1409",
+      "title": "20 CFR § 416.1409 — How to request reconsideration",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/416/416-1409.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "reconsideration",
+        "60_day_period",
+        "good_cause"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Written reconsideration request within 60 days after receipt; extension for good cause under § 416.1411."
+    },
+    {
+      "id": "CFR-404-0933",
+      "title": "20 CFR § 404.933 — How to request an ALJ hearing",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/404/404-0933.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "hearing",
+        "60_day_period",
+        "good_cause"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Written hearing request within 60 days after receipt; extension for good cause under § 404.911."
+    },
+    {
+      "id": "CFR-416-1433",
+      "title": "20 CFR § 416.1433 — How to request an ALJ hearing",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/416/416-1433.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "hearing",
+        "60_day_period",
+        "good_cause"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Written hearing request within 60 days after receipt; extension for good cause under § 416.1411."
+    },
+    {
+      "id": "CFR-404-1597A",
+      "title": "20 CFR § 404.1597a — Continued benefits pending appeal of medical cessation",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/404/404-1597a.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "medical_cessation",
+        "statutory_benefit_continuation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Separate election: request reconsideration and continued benefits within 10 days after receipt; notice-receipt presumption must be handled separately."
+    },
+    {
+      "id": "CFR-416-0996",
+      "title": "20 CFR § 416.996 — Continued SSI disability/blindness benefits pending appeal of medical cessation",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/416/416-0996.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "medical_cessation",
+        "statutory_benefit_continuation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Separate election: request reconsideration and continued benefits within 10 days after receipt; separate election at each appeal level."
+    },
+    {
+      "id": "CFR-416-1336",
+      "title": "20 CFR § 416.1336 — Notice of intended action affecting payment status",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/416/416-1336.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "nonmedical_payment_continuation",
+        "10_day_election",
+        "60_day_appeal"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "For specified payment-status actions, 60-day appeal period and 10-day payment-continuation condition; includes 5-day receipt presumption."
+    },
+    {
+      "id": "SSA-792",
+      "title": "Form SSA-792 — Statutory Benefit Continuation Election Statement",
+      "url": "https://www.ssa.gov/forms/ssa-792.pdf",
+      "authority_type": "agency_form_and_instructions",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_cessation",
+        "benefit_continuation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Current indexed form revision shown as 07-2026; instructions state receipt by SSA within 15 calendar days from notice date. Confirm actual current form revision and its applicability."
+    },
+    {
+      "id": "POMS-DI-12027-001",
+      "title": "POMS DI 12027.001 — Statutory Benefit Continuation",
+      "url": "https://secure.ssa.gov/apps10/poms.nsf/links/0412027001",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "medical_cessation",
+        "benefit_continuation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "POMS cites Social Security Act §§ 223(g), 1631(a)(7), and 20 CFR 404.1597, 404.1597a, 416.995, 416.996. Not regulation."
+    },
+    {
+      "id": "CFR-416-1401",
+      "title": "20 CFR § 416.1401 — Definitions (date notice received)",
+      "url": "https://www.ssa.gov/OP_Home/cfr20/416/416-1401.htm",
+      "authority_type": "federal_regulation_agency_hosted",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "notice_receipt",
+        "five_day_presumption"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Defines date notice received as 5 days after notice date unless claimant shows later receipt."
+    },
+    {
+      "id": "POMS-HA-01205-080",
+      "title": "POMS HA 01205.080 — Guidelines for Calculating Timeliness of Responses",
+      "url": "https://secure.ssa.gov/apps10/poms.nsf/lnx/2501205080",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "notice_receipt",
+        "central_print",
+        "manual_mail",
+        "timeliness"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Explains OHO central-print documents may add 3 business days after the regulatory 5-day presumption; manual mail does not. Scope is OHO response-timeliness handling; do not apply indiscriminately to all notices."
+    },
+    {
+      "id": "SSA-ADULT-SEQUENTIAL",
+      "title": "SSA Blue Book — Adult Disability Evaluation Overview",
+      "url": "https://www.ssa.gov/disability/professionals/bluebook/general-info.htm",
+      "authority_type": "agency_public_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "five_step_evaluation",
+        "adult_disability"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    },
+    {
+      "id": "POMS-DI-22001-001",
+      "title": "POMS DI 22001.001 — Sequential Evaluation of Adult Disability Claims",
+      "url": "https://secure.ssa.gov/apps10/poms.Nsf/lnx/0422001001",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II",
+        "SSI"
+      ],
+      "topics": [
+        "five_step_evaluation",
+        "SGA",
+        "severity",
+        "listings",
+        "RFC",
+        "vocational"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    },
+    {
+      "id": "POMS-DI-25501-310",
+      "title": "POMS DI 25501.310 — Established Onset Date and Date First Insured",
+      "url": "https://secure.ssa.gov/poms.nsf/lnx/0425501310",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "insured_status",
+        "date_first_insured",
+        "onset"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    },
+    {
+      "id": "POMS-DI-25501-320",
+      "title": "POMS DI 25501.320 — Date Last Insured and Established Onset Date",
+      "url": "https://secure.ssa.gov/poms.Nsf/lnx/0425501320",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "date_last_insured",
+        "onset"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    },
+    {
+      "id": "POMS-RS-00301-110",
+      "title": "POMS RS 00301.110 — Currently Insured Status",
+      "url": "https://secure.ssa.gov/poms.NSF/lnx/0300301110",
+      "authority_type": "agency_internal_operating_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "Title II"
+      ],
+      "topics": [
+        "quarters_of_coverage",
+        "insured_status"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    },
+    {
+      "id": "SSA-SSI-DISABILITY",
+      "title": "SSA — Understanding SSI if You Are Disabled or Blind",
+      "url": "https://www.ssa.gov/ssi/text-disable-ussi.htm",
+      "authority_type": "agency_public_guidance",
+      "jurisdiction": "US federal",
+      "programs": [
+        "SSI"
+      ],
+      "topics": [
+        "income",
+        "resources",
+        "living_arrangement",
+        "medical_evaluation"
+      ],
+      "reviewed_on": "2026-12-05",
+      "notes": "Discovery and workflow reference. Verify the operative regulation, source version, and applicability to the adjudicated period; POMS is internal agency guidance, not a statute or regulation."
+    }
+  ]
+}

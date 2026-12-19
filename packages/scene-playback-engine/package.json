@@ -1,0 +1,1 @@
+{"name":"gev-scene-playback-engine","version":"0.1.0","private":true,"type":"module","description":"Renderer-agnostic scene/shot queue orchestration, cancellation and playback clock utilities.","exports":{".":"./src/index.js","./clock":"./src/clock.js"},"scripts":{"test":"node --test test/*.test.mjs"},"engines":{"node":">=20"}}

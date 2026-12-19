@@ -1,0 +1,49 @@
+{
+  "name": "@mailmypdf/documents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./adapters/secure-intake": {
+      "types": "./src/adapters/secure-intake.ts",
+      "import": "./dist/adapters/secure-intake.js"
+    },
+    "./scanning": {
+      "types": "./src/scanning/scanner.ts",
+      "import": "./dist/scanning/scanner.js"
+    },
+    "./retention": {
+      "types": "./src/retention/retention.ts",
+      "import": "./dist/retention/retention.js"
+    },
+    "./privacy": {
+      "types": "./src/privacy/index.ts",
+      "import": "./dist/privacy/index.js"
+    },
+    "./document-source": {
+      "types": "./src/document-source.ts",
+      "import": "./dist/document-source.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mailmypdf/core": "workspace:*"
+  }
+}

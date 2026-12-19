@@ -1,0 +1,17 @@
+{
+  "name": "@mycomind4/veritio-evidence-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone extraction of Veritio's protocol-first tamper-evident audit and evidence-chain SDK",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.0"
+  }
+}

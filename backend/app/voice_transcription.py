@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SWIFT_SCRIPT = ROOT / "app" / "speech_transcribe.swift"
-FFMPEG = "/Users/macdizzle/homebrew/bin/ffmpeg"
+FFMPEG = os.getenv("MYCOMIND_FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
 
 
 class VoiceTranscriptionError(RuntimeError):
@@ -19,7 +21,7 @@ def transcribe_audio(data: bytes, filename: str = "voice.webm") -> dict:
         raise VoiceTranscriptionError("The recording was empty.")
     if len(data) > 15 * 1024 * 1024:
         raise VoiceTranscriptionError("Voice recordings must be 15 MB or smaller.")
-    if not Path(FFMPEG).is_file():
+    if not shutil.which(FFMPEG) and not Path(FFMPEG).is_file():
         raise VoiceTranscriptionError("The local audio converter is not installed.")
     with tempfile.TemporaryDirectory(prefix="mycomind-voice-") as temp:
         folder = Path(temp)

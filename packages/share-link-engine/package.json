@@ -1,0 +1,1 @@
+{"name":"gev-share-link-engine","version":"0.1.0","private":true,"type":"module","description":"Extracted share-path parsing and URL construction helpers from God's Eye View.","exports":"./src/index.js","scripts":{"test":"node --test test/*.test.mjs"},"engines":{"node":">=20"}}

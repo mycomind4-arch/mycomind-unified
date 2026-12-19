@@ -1,0 +1,153 @@
+{
+  "schema_version": "1.0",
+  "workflows": [
+    {
+      "id": "initial_disability_application",
+      "label": "Initial disability application",
+      "programs": [
+        "Title II SSDI",
+        "Title XVI SSI"
+      ],
+      "stages": [
+        "intake",
+        "identity_and_program_screen",
+        "work_history_and_insured_status",
+        "medical_impairment_and_function",
+        "medical_sources_and_records",
+        "application_submission",
+        "DDS_development",
+        "initial_determination"
+      ],
+      "required_intake": [
+        "notice_or_application_status",
+        "birth_date",
+        "alleged_onset_date",
+        "work_history",
+        "earnings_or_insured_status_evidence",
+        "medical_conditions",
+        "treatment_sources",
+        "medications",
+        "functional_limits",
+        "work_attempts",
+        "education_and_skills",
+        "living_arrangement_and_income_resources_for_SSI"
+      ],
+      "human_review": [
+        "insured_status",
+        "SGA",
+        "listing_or_medical_equivalence",
+        "RFC",
+        "past_relevant_work",
+        "other_work",
+        "SSI_income_and_resources"
+      ],
+      "sources": [
+        "ECFR-T20-P404",
+        "ECFR-T20-P416"
+      ]
+    },
+    {
+      "id": "medical_reconsideration",
+      "label": "Medical denial \u2014 reconsideration",
+      "programs": [
+        "Title II SSDI",
+        "Title XVI SSI"
+      ],
+      "stages": [
+        "capture_notice",
+        "identify_initial_medical_determination",
+        "calculate_deadline_after_rule_validation",
+        "file_reconsideration",
+        "collect_updated_medical_evidence",
+        "submit_appeal_report_and_authorization",
+        "track_DDS_review",
+        "record_reconsidered_determination"
+      ],
+      "forms": [
+        "SSA-561",
+        "SSA-3441",
+        "SSA-827"
+      ],
+      "sources": [
+        "SSA-APPEALS-SSI",
+        "SSA-REQUEST-RECON",
+        "SSA-3441",
+        "SSA-561",
+        "POMS-DI-27001-001",
+        "POMS-GN-03101-125"
+      ],
+      "guardrails": [
+        "Do not use SSA-789 unless notice is a medical cessation/CDR determination.",
+        "Check notice for correct appeal stage and program.",
+        "Do not treat evidence gathering as a reason to miss a filing deadline."
+      ]
+    },
+    {
+      "id": "medical_cessation_cdr",
+      "label": "Medical continuing-disability-review cessation",
+      "programs": [
+        "Title II SSDI",
+        "Title XVI SSI"
+      ],
+      "stages": [
+        "capture_cessation_notice",
+        "identify_title_and_cessation_type",
+        "explain_reconsideration_rights",
+        "evaluate_payment_continuation_election",
+        "file_cessation_reconsideration",
+        "gather_updated_evidence",
+        "track_review_and_hearing"
+      ],
+      "forms": [
+        "SSA-789",
+        "SSA-3441",
+        "SSA-827",
+        "SSA-792"
+      ],
+      "sources": [
+        "SSA-APPEALS-SSI",
+        "POMS-DI-12026-025",
+        "POMS-DI-12026-020",
+        "POMS-GN-02201-009"
+      ],
+      "guardrails": [
+        "Do not conflate general reconsideration period with shorter election period for continued payments.",
+        "Title II statutory benefit continuation and SSI payment continuation rules may differ.",
+        "Confirm notice date, receipt date, title, and election language."
+      ]
+    },
+    {
+      "id": "overpayment",
+      "label": "Overpayment \u2014 dispute, waiver, and recovery",
+      "programs": [
+        "Title II SSDI",
+        "Title XVI SSI"
+      ],
+      "stages": [
+        "capture_overpayment_notice",
+        "separate_fact_or_amount_dispute_from_waiver",
+        "identify_title_and_recovery_status",
+        "consider_reconsideration",
+        "consider_waiver",
+        "consider_repayment_rate_change",
+        "preserve_evidence_and_track_decisions"
+      ],
+      "forms": [
+        "SSA-561",
+        "SSA-632",
+        "SSA-634"
+      ],
+      "sources": [
+        "POMS-SI-02220-017",
+        "POMS-GN-02201-025",
+        "POMS-GN-02201-009",
+        "SSA-OVERPAYMENT-FACTSHEET"
+      ],
+      "guardrails": [
+        "Reconsideration disputes existence or amount; waiver asks SSA not to recover.",
+        "Do not assume waiver suspends recovery in every case.",
+        "Title II and SSI rules differ; confirm current rule and notice instructions."
+      ]
+    }
+  ]
+}

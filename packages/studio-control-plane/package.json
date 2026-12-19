@@ -1,0 +1,19 @@
+{
+  "name": "@mycomind/studio-control-plane",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Reusable project registry, autonomy policy, agent catalog and approval-aware orchestration boundary for MycoMind Unified.",
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check src/*.js"
+  },
+  "peerDependencies": {
+    "@opentelemetry/api": "^1.9.1",
+    "@temporalio/client": "^1.23.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/api": { "optional": true },
+    "@temporalio/client": { "optional": true }
+  }
+}

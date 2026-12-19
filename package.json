@@ -16,7 +16,12 @@
     "test": "vitest run",
     "test:components": "npm run test --workspace=@mycomind/ui-components && npm run test --workspace=@mycomind/legal-evidence-components && npm run test --prefix packages/newsletter-components",
     "m7:functional": "node scripts/m7-functional-check.mjs",
-    "dev:local": "bash scripts/dev-local.sh"
+    "dev:local": "bash scripts/dev-local.sh",
+    "test:geospatial": "npm run test --workspace=packages/geospatial-core-engine && npm run test --workspace=packages/geojson-geometry-engine && npm run test --workspace=packages/share-link-engine && npm run test --workspace=packages/weather-effects-engine && npm run test --workspace=packages/rate-limit-engine && npm run test --workspace=packages/screen-clustering-engine && npm run test --workspace=packages/scene-playback-engine && npm run test --workspace=packages/scene-document-engine",
+    "test:studio-control-plane": "npm run test --workspace=@mycomind/studio-control-plane",
+    "test:platform-foundations": "npm run test --workspace=packages/backend-foundation && npm run test --workspace=packages/forms-engine && npm run test --workspace=packages/search-knowledge-engine && npm run test --workspace=packages/notification-engine && npm run test --workspace=packages/observability-engine",
+    "test:civicsignal-contracts": "npm run typecheck --workspace=packages/civicsignal-contracts && npm run test --workspace=packages/civicsignal-contracts",
+    "test:engineering-calculators": "npm run test --workspace=packages/engineeringbible-calculators"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

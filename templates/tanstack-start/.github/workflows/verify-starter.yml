@@ -1,0 +1,25 @@
+name: Verify MyComind TanStack starter
+
+on:
+  push:
+    paths:
+      - "**"
+      - ".github/workflows/verify-starter.yml"
+  pull_request:
+    paths:
+      - "**"
+      - ".github/workflows/verify-starter.yml"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify

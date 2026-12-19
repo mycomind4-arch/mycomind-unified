@@ -1,0 +1,11 @@
+{
+  "name": "@mycomind4/evidence-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone evidence provenance graph for tracing sources, findings, strategies and drafts.",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p tsconfig.json", "typecheck": "tsc --noEmit -p tsconfig.json", "test": "tsx --test tests/*.test.ts", "check": "npm test && npm run build" },
+  "devDependencies": { "@types/node": "^22.16.5", "tsx": "^4.23.12", "typescript": "^5.8.3" }
+}

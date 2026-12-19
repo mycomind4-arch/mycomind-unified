@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SSA Adult Disability Evidence Intake",
+  "type": "object",
+  "required": ["program", "evidence"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "case_id": {"type": ["string", "null"]},
+    "program": {"enum": ["SSDI", "SSI", "SSDI_AND_SSI"]},
+    "claimant": {
+      "type": "object",
+      "properties": {
+        "date_of_birth": {"type": ["string", "null"], "format": "date"},
+        "alleged_onset_date": {"type": ["string", "null"], "format": "date"},
+        "application_date": {"type": ["string", "null"], "format": "date"}
+      }
+    },
+    "technical_screen": {
+      "type": "object",
+      "properties": {
+        "ssdi_insured_status": {"enum": ["not_assessed", "records_requested", "verified_insured", "verified_not_insured", "requires_specialist_review"]},
+        "ssi_nonmedical_status": {"enum": ["not_assessed", "records_requested", "verified_meets", "verified_does_not_meet", "requires_specialist_review"]}
+      }
+    },
+    "evidence": {"type": "object"},
+    "five_step_review": {"type": "object"}
+  }
+}
