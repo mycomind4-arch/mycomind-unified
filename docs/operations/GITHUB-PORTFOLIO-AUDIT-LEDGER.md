@@ -30,3 +30,29 @@
 - No local shell test/build/lint/security command was run. The declaration-file change is awaiting GitHub Actions; do not describe it as passing.
 - No PR merged, production deployment, production-data modification, secret access, repository-setting change, or paid resource creation occurred.
 - No new application PR was opened; the type declaration is an additional commit to existing draft PR #5.
+
+
+## Current run — 2026-12-19 (corrected append)
+
+### Live inventory and pilot
+- Current `list_repositories(owner="mycomind4-arch", page_size=100, page_offset=0)` returned 72 repositories: 59 non-archived and 13 archived. This conflicts with earlier 77-item notes; use 72 as the latest returned snapshot and investigate pagination/visibility differences before claiming completeness.
+- ParcelProof remains the pilot, public and MIT. PR #7 is open/draft; its own Actions #49618004008 passed. Main run #49617958960 failed, but the workflow-jobs endpoint returned an empty jobs collection. Exact cause unknown. Do not equate PR CI with main health or deployment.
+- Recent ParcelProof runs: #49618004008 and #49617983123 succeeded, #49617979411 failed, #49617961646 cancelled, and main #49617958960 failed. No deployment verified.
+
+### Gov Reply diagnosis and change
+- PR #5 Actions #50097191779 failed in `Typecheck` after dependency installation and `Build browser PDF engine` succeeded. Retrieved log diagnostics: TS7016 for `../client/form-core.js` imported by `tests/form-core.test.ts`, and TS7006 for callback parameter `f` because the imported API lacked a declaration/result type. Unit tests and Cloudflare dry-run were skipped.
+- Inspected `client/form-core.js` and its test. Added `client/form-core.d.ts` on existing branch `fix/ci-browser-build-step-20261217`, commit `e156ec8e083b1dfa454c9df64292f0f8ddbaa5f0`. It declares `inspectForm`, `fillForm`, `PDFFormField`, and the inspection result. This is a targeted response to observed errors, **not yet CI-verified**. Recheck the new Actions run.
+- GitHub metadata reports no license for Gov Reply. Do not extract/reuse its PDF engine until licensing is clarified.
+
+### Exact next actions
+1. Gov Reply: verify Actions triggered by commit `e156ec8e083b1dfa454c9df64292f0f8ddbaa5f0`; require typecheck, tests, Cloudflare dry-run and shared-UI checks to pass before calling PR #5 verified.
+2. ParcelProof: retrieve alternate check-run/job details for #49617958960 and inspect deployment records; do not alter lockfile until diagnosed.
+3. Ruth Solv Flow: map all eight function auth boundaries and case ownership before any JWT/service-role changes.
+4. CodeSale Finder: revise classifier, dashboard metrics, README and regression tests together to distinguish event sequence from causation.
+5. PermitSignal: retain free architecture; prioritize authentication, SSRF/egress and API-key handling.
+6. Continue PerchReedsy request limits, Capitol Lens hash-bound approvals, Unified/XX1 comparison, MycoCommander filesystem tests and AccessForge PDF isolation.
+
+### Verification boundary
+- Inspected live GitHub metadata, recursive trees, recent Actions, and Gov Reply job logs for ParcelProof, Gov Reply, Ruth Solv Flow and CodeSale Finder; reviewed PermitSignal architecture notes.
+- No local commands were run. Gov Reply declaration change awaits CI. No new application PR was opened; change is an additional commit to existing draft PR #5.
+- No merge, production deployment/data change, secret access, repository-setting change or paid resource creation.
