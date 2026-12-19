@@ -391,3 +391,12 @@ No PR merged, no production deployment, no production data modified, no reposito
 - Inspected live GitHub metadata, recursive trees, recent Actions, and Gov Reply job logs for ParcelProof, Gov Reply, Ruth Solv Flow and CodeSale Finder; reviewed PermitSignal architecture notes.
 - No local commands were run. Gov Reply declaration change awaits CI. No new application PR was opened; change is an additional commit to existing draft PR #5.
 - No merge, production deployment/data change, secret access, repository-setting change or paid resource creation.
+
+
+### Additional live checks — 2026-12-19
+- Gov Reply Actions run #50510861403 on PR #5 commit after declaration addition is in progress. Job #155854622137 shows install, browser PDF build, and TypeScript typecheck all **passed**; unit tests are currently running, Cloudflare dry-run and shared-UI checks are pending. Do not yet call the complete run green.
+- MycoCommander recursive tree confirms `src/security/approved-paths.js`, `src/safe-filesystem-tools.js`, and tests for approved paths, filesystem tools, and workspaces. The resolver canonicalizes target and approved roots with `realpath`, checks containment using `path.relative`, and tests rejection of outside paths and symlink escapes. Main CI #50268808372 passed environment check and `npm test`. This is useful evidence of a permissioned read-only filesystem component, but not a general OS sandbox; arbitrary shell command safety remains a separate boundary. No change made.
+- PerchReedsy main tree is complete (not truncated), includes `wrangler.jsonc`, Worker build workflow, LICENSE, TESTING.md, and Worker-specific `image_worker/requirements.txt`. Recent PR branch runs #49365838090, #49365064157 and #49364962538 succeeded. These are CI checks on the feature branch; no deployment inferred.
+- Capitol Lens main tree confirms frontend build workflow, root and frontend Node manifests/lockfiles, backend requirements, and `backend/app/routers/review.py`. Recent main CI #47995444798 succeeded. The earlier candidate-count approval concern remains a source-level finding; no patch made.
+- Current repository inventory result is 72 (59 active, 13 archived), superseding the earlier 77-item note only as the latest returned connector snapshot. Do not treat this as definitive until pagination/visibility differences are reconciled.
+- Ledger history was preserved from the prior Git blob and restored before this append. Latest ledger update commit: `b9e312ec8f74ee17dd5f7b612240e3ad02083c4e`.
