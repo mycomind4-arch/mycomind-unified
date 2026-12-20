@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolve } from 'node:path';
 
@@ -23,6 +24,7 @@ export type AgentTeamContext = {
     runtime: string;
   };
   instructions: string;
+  architectureContext: string;
 };
 
 const bridgeScript = String.raw`
@@ -36,20 +38,44 @@ plan = plan_swarm(task)
 print(json.dumps({"roster": roster(), "plan": plan, "instructions": coordinator_instructions(plan)}))
 `;
 
-/** Connects the existing Python agent roster/planner to the active TypeScript run. */
+async function loadArchitectureContext(repositoryRoot: string): Promise<string> {
+  const docs = [
+    ['OWNER-APPROVED ARCHITECTURE DECISIONS', 'ARCHITECTURE-DECISIONS.md'],
+    ['VERIFIED CAPABILITY INVENTORY AND GAPS', 'CAPABILITY-INVENTORY.md']
+  ];
+  const sections: string[] = [];
+  for (const [heading, filename] of docs) {
+    try {
+      const content = await readFile(resolve(repositoryRoot, 'docs', filename), 'utf8');
+      sections.push(`## ${heading}\n${content.trim()}`);
+    } catch {
+      sections.push(`## ${heading}\nThe canonical architecture record could not be loaded for this run. Do not invent its contents; proceed cautiously and report the missing record.`);
+    }
+  }
+  return [
+    'MYCOMIND CANONICAL PROJECT CONTEXT',
+    'The following owner-approved decisions and capability inventory are authoritative for this run. Consult them before proposing replacements or duplicate infrastructure. Preserve existing systems, distinguish implemented from unverified, and update the records when verified capabilities change.',
+    ...sections
+  ].join('\n\n');
+}
+
+/** Connects the existing Python agent roster/planner and canonical architecture records to an active run. */
 export async function prepareAgentTeam(projectPath: string, task: string): Promise<AgentTeamContext> {
   const project = resolve(projectPath);
   const repositoryRoot = resolve(process.env.MYCOMIND_SOURCE_ROOT || process.cwd());
   const python = process.env.MYCOMIND_PYTHON?.trim() || 'python3';
-  const { stdout } = await execFileAsync(python, ['-c', bridgeScript, project, task], {
-    cwd: repositoryRoot,
-    timeout: 15_000,
-    maxBuffer: 1024 * 1024,
-    env: process.env
-  });
-  const parsed = JSON.parse(stdout) as AgentTeamContext;
+  const [{ stdout }, architectureContext] = await Promise.all([
+    execFileAsync(python, ['-c', bridgeScript, project, task], {
+      cwd: repositoryRoot,
+      timeout: 15_000,
+      maxBuffer: 1024 * 1024,
+      env: process.env
+    }),
+    loadArchitectureContext(repositoryRoot)
+  ]);
+  const parsed = JSON.parse(stdout) as Omit<AgentTeamContext, 'architectureContext'>;
   if (!parsed.roster?.enabled || !Array.isArray(parsed.roster.agents) || !parsed.plan || !parsed.instructions) {
-    throw new Error('The legacy agent team returned an incomplete configuration.');
+    throw new Error('The legacy agent-team bridge returned an incomplete configuration.');
   }
-  return parsed;
+  return { ...parsed, architectureContext };
 }

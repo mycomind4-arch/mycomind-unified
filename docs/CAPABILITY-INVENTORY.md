@@ -1,0 +1,131 @@
+# MycoMind Unified — Capability Inventory
+
+**Last inspected:** 2026-12-19  
+**Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
+
+Status meanings:
+- **Implemented (code evidence):** relevant code exists.
+- **Partially integrated:** some runtime path is wired, but important behavior or scope is missing.
+- **Unverified live:** code/tests exist but real provider/runtime operation has not been certified.
+- **Missing:** required capability has not been found in the inspected active path.
+- **Legacy/reference:** preserved older implementation; not assumed to be active Unified runtime.
+
+## Agent workforce and orchestration
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Python specialist roster | `backend/app/agent_team.py` defines Planner, Researcher, Developer, QA, Security, Library Curator and Computer Operator roles | Implemented as role definitions; not a permanent fixed team requirement |
+| Adaptive swarm sizing | `backend/app/swarm_orchestrator.py` recommends 1–6 concurrent specialists based on task signals | Implemented as a planning policy; recommendation is not agent execution |
+| Native Codex subagents | TypeScript Codex adapter enables features.multi_agent_v2 and bounded agents settings | Enabled in run configuration; real specialist spawn/completion remains unverified because the last live attempt hit the account usage limit |
+| TypeScript bridge | `apps/server/src/agent-team-bridge.ts` calls the existing Python roster/planner and installs project-local role files | Implemented and covered by a focused test |
+| Project-run integration | `apps/server/src/run-manager.ts` invokes `prepareAgentTeam`, records roster/plan events and supplies adaptive instructions to Codex | Partially integrated; real specialist delegation has not been certified end-to-end |
+| Specialist activity events | Codex adapter maps sub_agent_activity lifecycle events into agent activity updates | Mapping covered by unit tests; live event behavior remains unverified |
+| Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace and calls prepareAgentTeam | Integrated in code; live native specialist execution remains unverified |
+| Task-specific agent creation | Adaptive instructions tell coordinator to create temporary task-specific specialists | Depends on actual native Codex subagent capability; not a MycoMind-owned general agent factory yet |
+| Independent QA/security | Role definitions and workflow instructions exist | Must verify actual reviewer invocation and evidence per run |
+| Model routing and cost controls | OpenRouter provider/model catalog and model selection exist | Partial: no verified task-aware least-cost router or per-agent budget enforcement |
+
+## Persistent memory and continuity
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Current conversation persistence | SQLite-backed conversations/messages in active server | Implemented |
+| Conversation thread resume | `agent_thread_id` stored for conversations and projects | Implemented in code |
+| Private conversation workspaces | `workspace/conversations/<id>` created by conversation agent | Implemented in code |
+| Historical ChatGPT archive | `apps/server/src/continuity-memory.ts` stores imported threads/messages separately with source IDs and timestamps | Implemented first slice |
+| Full-text archive search | SQLite FTS5 search and thread retrieval | Implemented first slice |
+| User-confirmed durable decisions | durable_memories SQLite table, FTS5 search, owner memory API and six seeded architecture decisions | Implemented first slice; correction/retention UI remains |
+| Project and agent memory retrieval/writeback | Scoped memory is injected into project and ordinary conversation runs; checkpoints/outcomes are written with confidence labels | Implemented first slice; retrieval relevance and richer agent findings/handoffs need further work |
+| Agent-facing memory tools | Shared local MCP gateway exposes scoped memory search and save; agent saves are constrained to workspace scope and confidence unverified | Implemented and covered by shared-gateway integration test; agents cannot create owner-confirmed global decisions |
+| Durable task handoffs | SQLite task_handoffs; project/conversation lifecycle events; startup recovery; scoped task MCP get/checkpoint tools; task APIs and automatic unfinished-task context | Implemented and covered by focused tests; real interrupted-run restart/resume still needs live certification |
+| Task checkpoint and handoff memory | Conversation and project-run checkpoints are stored in durable memory; specialist handoff lifecycle is not yet complete | Partial |
+| Context Commander dependency | Not required by inspected Unified runtime | External integration remains optional, not core |
+
+## Local filesystem and computer access
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Project file access | Codex uses workspace-write in selected project directory | Implemented, project-scoped |
+| Conversation workspace access | Codex uses workspace-write in private conversation directory | Implemented, conversation-scoped |
+| Shared MCP workspace context | `project-mcp-gateway.ts` validates project/conversation roots and passes scoped workspace path | Implemented in code; targeted tests cover gateway path |
+| Original Manus file tools | Preserved in `third_party/mycomind-manus-runtime` | Legacy runtime; inspect active exposure before relying on it |
+| Original tools catalog | Existing docs record 149 catalog entries; current availability and live execution must be rechecked | Catalog exists; do not equate catalog count with active tools |
+| Native access to owner-approved folders | Local filesystem provider, approved_filesystem_roots, owner grant/revoke API and Settings → Workspace controls | Implemented first slice; only explicitly granted roots are accessible; no unrestricted disk access |
+| MycoCommander integration | Separate ~/Projects/mycocommander source was inspected; Unified now has a first-party provider based on its security patterns | Core file operations no longer require the separate app; preserve the original repository |
+| Desktop GUI control | GhostDesk wrapper is documented as not wired into active runtime | Unverified / optional escalation |
+
+## Shared capabilities and workspace
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Plugin/MCP registry and local gateway | `plugin-manager.ts`, `project-mcp-gateway.ts` | Implemented in code; provider availability is connection-dependent |
+| Adaptive Workspace UI | AdaptiveWorkspace receives project-run and ordinary-conversation activity signals from App | Event-driven activation implemented in code; live browser journey and mode correctness still need certification |
+| Preview and verification | Run manager, preview manager, verification manager, bounded repair and Git checkpoint code | Implemented for project-run path; verify per workflow |
+| Reusable package/library | Component foundry catalog and library MCP tools | Implemented; inspect item/license before staging |
+| Minimal chat-first interface | App and Adaptive Workspace work in progress | Preserve current direction; no dashboard expansion |
+
+## Evidence and verification limits
+
+- Existing uncommitted changes were present before this audit; they were not reverted or overwritten.
+- This inventory is based on source inspection, not a full live integration test.
+- Prior `docs/BUILD-STATUS.md` reports earlier suite results; those results were not rerun as part of this inventory.
+- Do not describe specialist swarms, arbitrary full-disk access, automatic memory extraction, or model-cost optimization as complete until dedicated acceptance tests pass.
+
+
+## Follow-up implementation — 2026-12-19
+
+The ordinary conversation agent now calls the existing `prepareAgentTeam` Python/TypeScript bridge inside its private conversation workspace and prefixes the same adaptive delegation instructions used by project runs. If the compatibility bridge is unavailable, it logs a warning and retains the primary Codex path. This closes the code-level gap for sharing the agent-team setup across project and no-project conversations; actual live specialist spawning in both paths remains unverified.
+
+
+## MycoCommander recovery finding — 2026-12-19
+
+Located the separate first-party repository at `~/Projects/mycocommander`. Its source includes:
+- `src/safe-filesystem-server.js` and `src/safe-filesystem-tools.js`: local MCP server with safe list/read tools.
+- `src/security/approved-paths.js`: canonical realpath containment checks and symlink escape rejection.
+- `src/approval-store.js`: append-only proposal/decision audit log.
+- Existing tests for approved roots, symlink escapes, read-only tools and approval records.
+
+The current service is explicitly read-only. The approval queue records decisions but does not execute writes. Default roots are limited (Projects and the MycoCommander repo); additional roots are configured with `MYCO_APPROVED_DIRS`. This is a strong reusable foundation, but it does not yet satisfy native write/edit/move access across owner-approved hard-drive folders. Preserve this repo and integrate/reuse its security patterns; do not replace it with Desktop Commander.
+
+
+### Canonical architecture context integration
+
+The TypeScript/Python agent-team bridge now loads `ARCHITECTURE-DECISIONS.md` and `CAPABILITY-INVENTORY.md` from the canonical Unified repository and includes them in the coordinator prompt for both project and ordinary conversation runs. A bridge test verifies this context is supplied. This is runtime prompt integration; a separate structured memory retrieval/writeback service is still required.
+
+
+## Native memory and filesystem implementation — 2026-12-19
+
+| Capability | New implementation | Status / limits |
+|---|---|---|
+| Structured persistent memory | `durable_memories` + FTS5 index in the existing Unified SQLite database | Implemented first slice |
+| Memory provenance | Scope, type, confidence, source, source reference, timestamps and supersedes link | Implemented |
+| Memory scopes | Global, project, conversation, agent and task | Schema implemented; retrieval currently exposes global plus matching project/conversation scopes |
+| Owner-confirmed records | Local API to create confirmed decisions/preferences/facts and other memory types | Implemented API and compact owner-facing folder controls; memory correction UI remains |
+| Automatic conversation continuity | Each completed conversation turn writes a scoped checkpoint labelled unverified | Implemented |
+| Project memory | Relevant memory is retrieved before project agent runs; run outcome is saved with verified/unverified confidence | Implemented |
+| Memory retrieval | Bounded FTS5 search injected into ordinary conversation and project-run prompts | Implemented first slice; retrieval quality and relevance need broader evaluation |
+| Local folder grants | `approved_filesystem_roots` table; owner API to grant/revoke read or read-write roots | Implemented API and Settings → Workspace folder grant/revoke controls |
+| Native filesystem MCP tools | Gateway exposes list roots/directories, read, write existing file, create file/directory, and move file | Implemented in code |
+| Filesystem safety | Approved-root canonicalization, symlink rejection, traversal checks, credential-path blocking, size limits, no-overwrite create/move | Implemented and tested at provider level |
+| Filesystem deletion | No delete tool exposed | Intentionally withheld pending a separate approval workflow |
+| External MycoCommander dependency | Unified contains its own provider and does not launch the separate MycoCommander process for core file operations | Independent implementation based on its security patterns |
+
+No additional hard-drive roots were granted automatically. The user must explicitly approve each additional folder and choose read-only or read-write access. Existing project and conversation workspace boundaries remain in place.
+
+
+Owner-facing folder management is now present inside Settings → Workspace: enter an absolute folder path, choose read-only or read-write, approve it, and revoke it later. The agent cannot grant itself additional roots. Common API-key/password patterns and common GitHub/OpenAI/AWS token formats are redacted before durable memory is persisted.
+
+
+The six owner-approved architectural requirements (independent core, native memory, native filesystem, dynamic agents, conversation-first UI, and preserve-before-replace) are now seeded as confirmed global durable-memory records on first startup. Explicit user phrases such as “remember this” or “do not forget” are captured as confirmed owner memory after credential redaction.
+
+## Dynamic agents and activity-driven workspace
+
+| Capability | Implementation | Status / limits |
+|---|---|---|
+| Native Codex specialist runtime | `features.multi_agent_v2` plus per-run `agents.max_concurrent_threads_per_session` | Enabled in Codex run configuration; planner cap passed through, maximum six |
+| Specialist model cost control | `MYCOMIND_SUBAGENT_MODEL` | Optional owner-configured default specialist model; no guessed model IDs or automatic provider billing |
+| Project activity | Existing run event stream | Specialist coordination, command execution and file changes drive Adaptive Workspace |
+| Conversation activity | `conversation-activity.ts` bounded replay plus `/api/conversations/:id/events` SSE | Ordinary chat now publishes the same specialist, command, file-change and completion signals |
+| Contextual workspace | `AdaptiveWorkspace.tsx` receives real activity signals | Opens only when work activity requires it; switches to a relevant studio/development mode |
+
+Conversation activity replay is process-local and bounded; durable conversation checkpoints remain in the SQLite memory system. Live SSE reconnect after a server restart is not promised. A backend restart and real browser smoke test remain outstanding.

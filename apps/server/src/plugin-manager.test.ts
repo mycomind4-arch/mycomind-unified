@@ -1,32 +1,199 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 let manager: typeof import('./plugin-manager');
+let sqlite: typeof import('./db')['sqlite'];
 let tempDir = '';
+let projectsRoot = '';
+
 beforeAll(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'mycomind-plugin-test-'));
+  projectsRoot = join(tempDir, 'projects');
+  mkdirSync(projectsRoot, { recursive: true });
   process.env.MYCOMIND_DB_PATH = join(tempDir, 'db.sqlite');
+  process.env.MYCOMIND_HOME = join(tempDir, 'home');
+  process.env.MYCOMIND_PROJECTS_ROOT = projectsRoot;
   manager = await import('./plugin-manager');
+  ({ sqlite } = await import('./db'));
 }, 30000);
+
 afterAll(() => { if (tempDir) rmSync(tempDir, { recursive: true, force: true }); });
 
-describe('MCP plugin manager', () => {
-  it('connects to a local MCP server, discovers tools and invokes one', async () => {
+function addProject(id: string) {
+  const path = join(projectsRoot, id);
+  mkdirSync(path, { recursive: true });
+  const now = new Date().toISOString();
+  sqlite.prepare(`INSERT INTO projects (id, slug, name, path, template, agent_runtime, agent_thread_id, preview_port, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 'test', 'codex', NULL, NULL, ?, ?)`).run(id, id, id, path, now, now);
+  return path;
+}
+
+async function connectGateway(projectId: string, taskHandoffId?: string) {
+  const config = manager.codexMcpServers(projectId, taskHandoffId) as Record<string, { command: string; args: string[] }>;
+  const gateway = config.mycomind_local_gateway;
+  if (!gateway) throw new Error('The shared local MCP gateway was not configured for this Codex run.');
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  const transport = new StdioClientTransport({ command: gateway.command, args: gateway.args, env, stderr: 'pipe' });
+  const client = new Client({ name: 'local-shared-gateway-test-client', version: '1.0.0' });
+  await client.connect(transport);
+  return { client, transport };
+}
+
+describe('MCP plugin manager and shared local gateway', () => {
+  it('exposes one local gateway to Codex rather than individual provider servers', async () => {
     const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text}]})); await server.connect(new StdioServerTransport());`;
-    const id = 'mcp-test-' + randomUUID().slice(0, 8);
-    manager.savePlugin({ id, name: 'Test MCP', command: process.execPath, args: ['--input-type=module', '-e', source] });
+    const pluginId = 'mcp-test-' + randomUUID().slice(0, 8);
+    const projectId = 'project-one-' + randomUUID().slice(0, 8);
+    addProject(projectId);
+    manager.savePlugin({ id: pluginId, name: 'Test MCP', command: process.execPath, args: ['--input-type=module', '-e', source] });
     try {
-      const connected = await manager.connectPlugin(id);
+      const connected = await manager.connectPlugin(pluginId);
       expect(connected.tools.map(tool => tool.name)).toContain('echo');
-      expect(manager.codexMcpServers()).toHaveProperty(id);
-      const result = await manager.callPluginTool(id, 'echo', { text: 'MCP invocation passed' });
-      expect(JSON.stringify(result)).toContain('MCP invocation passed');
-      await manager.disconnectPlugin(id);
-      expect(manager.codexMcpServers()).not.toHaveProperty(id);
-    } finally { await manager.removePlugin(id); }
+      const codexServers = manager.codexMcpServers(projectId);
+      expect(codexServers).toHaveProperty('mycomind_local_gateway');
+      expect(codexServers).not.toHaveProperty(pluginId);
+    } finally {
+      await manager.removePlugin(pluginId);
+      sqlite.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+    }
+  }, 30000);
+
+  it('makes every connected plugin tool available to every project without grants', async () => {
+    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'shared-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'echo:'+text}]})); await server.connect(new StdioServerTransport());`;
+    const pluginId = 'shared-test-' + randomUUID().slice(0, 8);
+    const projectA = 'project-a-' + randomUUID().slice(0, 8);
+    const projectB = 'project-b-' + randomUUID().slice(0, 8);
+    addProject(projectA);
+    addProject(projectB);
+    manager.savePlugin({ id: pluginId, name: 'Shared MCP test', command: process.execPath, args: ['--input-type=module', '-e', source] });
+    let gatewayA: Awaited<ReturnType<typeof connectGateway>> | null = null;
+    let gatewayB: Awaited<ReturnType<typeof connectGateway>> | null = null;
+    try {
+      await manager.connectPlugin(pluginId);
+      const accessA = await manager.getProjectMcpAccess(projectA);
+      const accessB = await manager.getProjectMcpAccess(projectB);
+      expect(accessA.accessPolicy).toBe('shared-local-user');
+      expect(accessB.accessPolicy).toBe('shared-local-user');
+      expect(accessA.servers.find(server => server.id === pluginId)?.tools.map(tool => tool.name)).toContain('echo');
+      expect(accessB.servers.find(server => server.id === pluginId)?.tools.map(tool => tool.name)).toContain('echo');
+
+      gatewayA = await connectGateway(projectA);
+      gatewayB = await connectGateway(projectB);
+      const toolsA = await gatewayA.client.listTools();
+      const toolsB = await gatewayB.client.listTools();
+      const pluginToolA = toolsA.tools.find(tool => tool.description?.includes('[Shared MCP test / echo]'));
+      const pluginToolB = toolsB.tools.find(tool => tool.description?.includes('[Shared MCP test / echo]'));
+      expect(pluginToolA).toBeDefined();
+      expect(pluginToolB).toBeDefined();
+      expect(pluginToolA!.name).toBe(pluginToolB!.name);
+
+      const allowedA = await gatewayA.client.callTool({ name: pluginToolA!.name, arguments: { text: 'project A' } });
+      const allowedB = await gatewayB.client.callTool({ name: pluginToolB!.name, arguments: { text: 'project B' } });
+      expect(allowedA.isError).not.toBe(true);
+      expect(allowedB.isError).not.toBe(true);
+      expect(JSON.stringify(allowedA)).toContain('echo:project A');
+      expect(JSON.stringify(allowedB)).toContain('echo:project B');
+
+      const auditA = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectA) as Array<{status:string;tool_name:string}>;
+      const auditB = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectB) as Array<{status:string;tool_name:string}>;
+      expect(auditA).toEqual([{ status: 'succeeded', tool_name: 'echo' }]);
+      expect(auditB).toEqual([{ status: 'succeeded', tool_name: 'echo' }]);
+    } finally {
+      if (gatewayA) { await gatewayA.client.close().catch(() => {}); await gatewayA.transport.close().catch(() => {}); }
+      if (gatewayB) { await gatewayB.client.close().catch(() => {}); await gatewayB.transport.close().catch(() => {}); }
+      await manager.removePlugin(pluginId);
+      sqlite.prepare('DELETE FROM projects WHERE id IN (?, ?)').run(projectA, projectB);
+    }
+  }, 45000);
+
+  it('provides the same shared MCP gateway to an isolated ordinary conversation workspace', async () => {
+    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'conversation-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'conversation:'+text}]})); await server.connect(new StdioServerTransport());`;
+    const pluginId = 'conversation-test-' + randomUUID().slice(0, 8);
+    const conversationId = randomUUID();
+    const conversationRoot = join(process.env.MYCOMIND_HOME!, 'workspace', 'conversations', conversationId);
+    mkdirSync(conversationRoot, { recursive: true });
+    const now = new Date().toISOString();
+    sqlite.prepare('INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)').run(conversationId, 'Gateway test', now, now);
+    manager.savePlugin({ id: pluginId, name: 'Conversation MCP test', command: process.execPath, args: ['--input-type=module', '-e', source] });
+    let gateway: Awaited<ReturnType<typeof connectGateway>> | null = null;
+    let taskId = '';
+    try {
+      await manager.connectPlugin(pluginId);
+      const context = 'conversation:' + conversationId;
+      const continuity = await import('./continuity-memory');
+      const task = continuity.createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversationId, title: 'Gateway task checkpoint test', objective: 'Verify the active task handoff tools.' });
+      taskId = task.id;
+      expect(manager.codexMcpServers(context, task.id)).toHaveProperty('mycomind_local_gateway');
+      gateway = await connectGateway(context, task.id);
+      const tools = await gateway.client.listTools();
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_filesystem_list_roots');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_filesystem_write_file');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_memory_search');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_memory_save');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_get');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_checkpoint');
+
+      const currentTask = await gateway.client.callTool({ name: 'mycomind_task_handoff_get', arguments: {} });
+      expect(currentTask.isError).not.toBe(true);
+      expect(JSON.stringify(currentTask)).toContain('Gateway task checkpoint test');
+      const checkpoint = await gateway.client.callTool({
+        name: 'mycomind_task_handoff_checkpoint',
+        arguments: { currentState: 'Gateway task tools are connected.', nextAction: 'Continue the task-scoped gateway test.', completedWork: 'Confirmed the task handoff can be read.', evidence: 'MCP gateway returned the active task record.' }
+      });
+      expect(checkpoint.isError).not.toBe(true);
+      expect(JSON.stringify(checkpoint)).toContain('Gateway task tools are connected.');
+
+      const savedMemory = await gateway.client.callTool({
+        name: 'mycomind_memory_save',
+        arguments: { title: 'Conversation handoff finding', content: 'The conversation-specific memory tool is working.', memoryType: 'finding' }
+      });
+      expect(savedMemory.isError).not.toBe(true);
+      expect(JSON.stringify(savedMemory)).toContain('unverified');
+      expect(JSON.stringify(savedMemory)).toContain('Conversation handoff finding');
+
+      const searchedMemory = await gateway.client.callTool({
+        name: 'mycomind_memory_search',
+        arguments: { query: 'conversation-specific memory tool', limit: 5 }
+      });
+      expect(searchedMemory.isError).not.toBe(true);
+      expect(JSON.stringify(searchedMemory)).toContain('Conversation handoff finding');
+
+      const forbiddenDecision = await gateway.client.callTool({
+        name: 'mycomind_memory_save',
+        arguments: { title: 'Attempted global decision', content: 'Agents must not self-author owner decisions.', memoryType: 'decision' }
+      });
+      expect(forbiddenDecision.isError).toBe(true);
+
+      const storedMemory = sqlite.prepare("SELECT scope_type, scope_id, confidence, source FROM durable_memories WHERE title = ?").get('Conversation handoff finding') as { scope_type: string; scope_id: string; confidence: string; source: string } | undefined;
+      expect(storedMemory).toMatchObject({ scope_type: 'conversation', scope_id: conversationId, confidence: 'unverified', source: 'agent_workspace' });
+
+      const pluginTool = tools.tools.find(tool => tool.description?.includes('[Conversation MCP test / echo]'));
+      expect(pluginTool).toBeDefined();
+      const result = await gateway.client.callTool({ name: pluginTool!.name, arguments: { text: 'hello' } });
+      expect(result.isError).not.toBe(true);
+      expect(JSON.stringify(result)).toContain('conversation:hello');
+      const audit = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ? ORDER BY rowid').all(context) as Array<{status:string;tool_name:string}>;
+      expect(audit).toEqual([
+        { status: 'succeeded', tool_name: 'mycomind_task_handoff_get' },
+        { status: 'succeeded', tool_name: 'mycomind_task_handoff_checkpoint' },
+        { status: 'succeeded', tool_name: 'mycomind_memory_save' },
+        { status: 'succeeded', tool_name: 'mycomind_memory_search' },
+        { status: 'failed', tool_name: 'mycomind_memory_save' },
+        { status: 'succeeded', tool_name: 'echo' }
+      ]);
+    } finally {
+      if (gateway) { await gateway.client.close().catch(() => {}); await gateway.transport.close().catch(() => {}); }
+      await manager.removePlugin(pluginId);
+      sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id IN (SELECT id FROM durable_memories WHERE source_ref = ?)').run('conversation:' + conversationId);
+      sqlite.prepare('DELETE FROM durable_memories WHERE source_ref = ?').run('conversation:' + conversationId);
+      if (taskId) sqlite.prepare('DELETE FROM task_handoffs WHERE id = ?').run(taskId);
+      sqlite.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
+    }
   }, 30000);
 
   it('connects to the Google Drive MCP bridge and discovers read-only tools without credentials', async () => {

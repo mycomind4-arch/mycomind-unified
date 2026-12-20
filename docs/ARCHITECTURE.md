@@ -50,3 +50,12 @@ The specialist-agent bridge is implemented in the server, but live delegation ha
 - Image/video editor surfaces are not complete production editors.
 - Legal Intelligence Library is blocked pending authority/source review.
 - No paid infrastructure or production deployment is started by default.
+
+
+## Owner-approved architectural requirements
+
+The durable owner decisions are recorded in `ARCHITECTURE-DECISIONS.md`; implementation evidence and gaps are tracked in `CAPABILITY-INVENTORY.md`; ordered work is tracked in `BUILD-ROADMAP.md`.
+
+MycoMind is independently operable: native persistent memory, local filesystem/workspace capabilities, dynamic task-specific agents, cost-aware model routing and the shared Adaptive Workspace are core services. External integrations remain optional. The current filesystem boundary is project/conversation workspace-scoped; arbitrary owner-approved folders across the hard drive are not yet implemented as a first-party root-grant service. The current continuity archive is a first slice, not yet a complete project/decision/agent memory lifecycle.
+
+Dynamic orchestration already has a Python roster/planner and a TypeScript bridge wired into project runs. Ordinary conversation runs use the Codex adapter and private conversation workspace but do not yet call the agent-team bridge. Live specialist spawning and per-task model-cost optimization remain unverified.

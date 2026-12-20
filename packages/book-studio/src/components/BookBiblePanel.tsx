@@ -97,7 +97,7 @@ export default function BookBiblePanel() {
         const response = await fetch('/api/ai/text', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, includeImagePrompt: false, maxTokens: 1800 }),
+          body: JSON.stringify({ model: window.localStorage.getItem('mycomind.chatModel') || '', prompt, includeImagePrompt: false, maxTokens: 1800 }),
         });
         const data = await response.json() as { text?: string; error?: string };
         if (!response.ok || !data.text) throw new Error(data.error || 'Book analysis failed in ' + task.section.title + '.');

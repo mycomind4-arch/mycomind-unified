@@ -71,6 +71,24 @@ def codex_item_updates(item: dict[str, Any], lifecycle: str) -> list[dict[str, A
     item_id = str(item.get("id") or "")[:160] or None
     updates: list[dict[str, Any]] = []
 
+    if item_type == "sub_agent_activity":
+        kind = str(item.get("kind") or "activity")
+        agent_id = str(item.get("agent_thread_id") or item_id or "specialist")[:160]
+        path = str(item.get("agent_path") or "")[:100]
+        name = path.rsplit("/", 1)[-1] or ("Specialist " + agent_id[-5:])
+        updates.append({
+            "type": "agent_state",
+            "agent_id": agent_id,
+            "parent_agent": "coordinator",
+            "item_id": item_id,
+            "name": name[:100],
+            "role": path,
+            "status": {"started": "working", "interacted": "working", "interrupted": "interrupted", "completed": "completed"}.get(kind, kind),
+            "operation": kind,
+            "detail": f"{name}: {kind.replace('_', ' ')}",
+        })
+        return updates
+
     if item_type == "collab_tool_call":
         tool = str(item.get("tool") or "collaboration")
         sender = str(item.get("sender_thread_id") or "coordinator")[:160]

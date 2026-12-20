@@ -4,6 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { sqlite } from './db';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { clearGoogleDriveCredentials } from './google-drive-auth';
@@ -34,7 +35,7 @@ function ensureGitHubToken() {
 }
 
 function rows(): PluginRow[] { return sqlite.prepare('SELECT * FROM plugins ORDER BY name COLLATE NOCASE').all() as PluginRow[]; }
-function envFor(keys: string[]): Record<string, string> {
+export function pluginProcessEnvironment(keys: string[]): Record<string, string> {
   const base = getDefaultEnvironment();
   const env: Record<string, string> = {};
   for (const key of ['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL']) if (process.env[key]) env[key] = process.env[key]!;
@@ -67,7 +68,7 @@ export async function connectPlugin(id: string) {
   const row = getPlugin(id); if (!row) throw new Error('Plugin not found.');
   await disconnectPlugin(id);
   const envKeys = JSON.parse(row.env_keys_json) as string[];
-  const transport = new StdioClientTransport({ command: row.command, args: JSON.parse(row.args_json) as string[], env: envFor(envKeys), stderr: 'pipe' });
+  const transport = new StdioClientTransport({ command: row.command, args: JSON.parse(row.args_json) as string[], env: pluginProcessEnvironment(envKeys), stderr: 'pipe' });
   const client = new Client({ name: 'mycomind-unified', version: '0.1.0' });
   try {
     await client.connect(transport);
@@ -92,6 +93,55 @@ export async function callPluginTool(id: string, name: string, args: Record<stri
   const result = await connection.client.callTool({ name, arguments: args });
   return result;
 }
+
+export function getPluginRuntimeConfiguration(id: string) {
+  const row = getPlugin(id);
+  if (!row || !row.enabled) return null;
+  const envKeys = JSON.parse(row.env_keys_json) as string[];
+  return {
+    id: row.id,
+    name: row.name,
+    command: row.command,
+    args: JSON.parse(row.args_json) as string[],
+    envKeys,
+    env: pluginProcessEnvironment(envKeys)
+  };
+}
+
+export function getEnabledPluginRuntimeConfigurations() {
+  return rows().filter(row => row.enabled).map(row => getPluginRuntimeConfiguration(row.id)).filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
+export async function getProjectMcpAccess(projectId: string) {
+  const servers = [];
+  for (const plugin of listPlugins()) {
+    let tools: Array<{name:string;description:string;inputSchema:unknown}> = [];
+    if (plugin.connected) {
+      try { tools = await getPluginTools(plugin.id); } catch { tools = []; }
+    }
+    servers.push({ id: plugin.id, name: plugin.name, connected: plugin.connected, enabled: plugin.enabled, tools });
+  }
+  return { projectId, accessPolicy: 'shared-local-user', servers };
+}
+
+export async function callProjectMcpTool(projectId: string, serverId: string, toolName: string, args: Record<string, unknown>) {
+  const started = Date.now();
+  const row = getPlugin(serverId);
+  if (!row || !row.enabled || !live.has(serverId)) throw new Error('Connect this MCP server in Plugins before using its tools.');
+  const tools = await getPluginTools(serverId);
+  if (!tools.some(tool => tool.name === toolName)) throw new Error('That tool is no longer exposed by its connected MCP server.');
+  try {
+    const result = await callPluginTool(serverId, toolName, args);
+    sqlite.prepare(`INSERT INTO project_mcp_invocations (id, project_id, server_id, tool_name, status, duration_ms, error_code, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), projectId, serverId, toolName, result.isError ? 'failed' : 'succeeded', Date.now() - started, result.isError ? 'UPSTREAM_TOOL_ERROR' : null, new Date().toISOString());
+    return result;
+  } catch (error) {
+    sqlite.prepare(`INSERT INTO project_mcp_invocations (id, project_id, server_id, tool_name, status, duration_ms, error_code, created_at)
+      VALUES (?, ?, ?, ?, 'failed', ?, 'UPSTREAM_UNAVAILABLE', ?)`).run(randomUUID(), projectId, serverId, toolName, Date.now() - started, new Date().toISOString());
+    throw error;
+  }
+}
+
 export async function removePlugin(id: string) { await disconnectPlugin(id); sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id); }
 function builtInPlugin(id: string, name: string, script: string, extraEnv: string[] = []) {
   return savePlugin({ id, name, command: process.execPath, args: [tsxCli, resolve(projectRoot, script)], envKeys: ['PATH', 'HOME', ...extraEnv] });
@@ -116,30 +166,33 @@ export function registerMycoMindLibraryPlugin() {
   ]);
 }
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
-export function codexMcpServers(): Record<string, unknown> {
-  const servers: Record<string, unknown> = {};
-  for (const row of rows().filter(item => item.enabled)) {
-    const envKeys = JSON.parse(row.env_keys_json) as string[];
-    servers[row.id] = { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
-  }
-  return servers;
+export function codexMcpServers(workspaceContext: string, taskHandoffId?: string): Record<string, unknown> {
+  if (!workspaceContext) return {};
+  const connectedPlugins = rows().filter(item => item.enabled);
+  const envVars = new Set(['PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL','MYCOMIND_HOME','MYCOMIND_DB_PATH','MYCOMIND_PROJECTS_ROOT','MYCOMIND_PROJECT_PATH','MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_APPROVAL_DB','MYCOMIND_PUBLIC_DIR']);
+  for (const row of connectedPlugins) for (const key of JSON.parse(row.env_keys_json) as string[]) envVars.add(key);
+  const gatewayScript = resolve(projectRoot, 'apps/server/src/providers/project-mcp-gateway.ts');
+  return {
+    mycomind_local_gateway: {
+      command: process.execPath,
+      args: [tsxCli, gatewayScript, workspaceContext, ...(taskHandoffId ? [taskHandoffId] : [])],
+      env_vars: [...envVars]
+    }
+  };
 }
 export async function initializePlugins() {
-  const hadOriginalTools = !!getPlugin('original-tools');
-  const hadLibrary = !!getPlugin('mycomind-library');
   registerOriginalToolsPlugin();
   registerMycoMindLibraryPlugin();
-  for (const row of rows().filter(item => item.enabled)) {
+  // Built-in MycoMind capabilities are core workspace infrastructure, not optional
+  // per-project integrations. Restore them on every server start, even if an older
+  // database row was left disabled by a previous version.
+  for (const row of rows().filter(item => item.enabled && item.id !== 'original-tools' && item.id !== 'mycomind-library')) {
     try { await connectPlugin(row.id); }
     catch (error) { console.warn(`[plugins] Could not restore ${row.id}:`, error instanceof Error ? error.message : error); }
   }
-  if (!hadOriginalTools) {
-    try { await connectPlugin('original-tools'); }
-    catch (error) { console.warn('[plugins] Original MycoMind tools unavailable:', error instanceof Error ? error.message : error); }
-  }
-  if (!hadLibrary) {
-    try { await connectPlugin('mycomind-library'); }
-    catch (error) { console.warn('[plugins] MycoMind library unavailable:', error instanceof Error ? error.message : error); }
+  for (const id of ['original-tools', 'mycomind-library']) {
+    try { await connectPlugin(id); }
+    catch (error) { console.warn(`[plugins] Built-in ${id} unavailable:`, error instanceof Error ? error.message : error); }
   }
 }
 export async function closePluginConnections() {

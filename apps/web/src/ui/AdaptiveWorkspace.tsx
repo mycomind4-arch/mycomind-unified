@@ -8,6 +8,7 @@ type Mode = 'writing' | 'image' | 'video' | 'development' | 'marketing' | 'sound
 type Asset = { file: File; url: string; kind: 'video' | 'audio' | 'image' };
 
 type Props = {
+  compact?: boolean;
   projectName?: string;
   hasProject: boolean;
   onOpenBookStudio: () => void;
@@ -17,6 +18,7 @@ type Props = {
   connected?: boolean;
   onOpenPlugins?: () => void;
   taskPrompt?: string;
+  workspaceSignal?: string;
   preview?: { status: 'installing'|'starting'|'ready'|'failed'|'stopping'|'stopped'; url: string | null; error: string | null; logs: string[] } | null;
   previewBusy?: boolean;
   onStartPreview?: () => void;
@@ -41,13 +43,13 @@ const defaults: Record<Mode, string[]> = {
   soundscape: ['Production brief', 'Pipeline', 'Render test'],
 };
 
-export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, onOpenProjectBuilder, projectId = 'global', model = '', connected = false, onOpenPlugins = () => {}, taskPrompt = '', preview = null, previewBusy = false, onStartPreview = () => {}, onStopPreview = () => {} }: Props) {
+export function AdaptiveWorkspace({ compact = false, projectName, hasProject, onOpenBookStudio, onOpenProjectBuilder, projectId = 'global', model = '', connected = false, onOpenPlugins = () => {}, taskPrompt = '', workspaceSignal = '', preview = null, previewBusy = false, onStartPreview = () => {}, onStopPreview = () => {} }: Props) {
   const [mode, setMode] = useState<Mode>(() => {
     const saved = window.localStorage.getItem('mycomind.adaptive.mode');
     return saved && saved in modeInfo ? saved as Mode : 'writing';
   });
   const [railCollapsed, setRailCollapsed] = useState(() => window.localStorage.getItem('mycomind.adaptive.rail') === '1');
-  const [contextOpen, setContextOpen] = useState(() => window.localStorage.getItem('mycomind.adaptive.context') !== '0');
+  const [contextOpen, setContextOpen] = useState(() => !compact && window.localStorage.getItem('mycomind.adaptive.context') !== '0');
   const [visible, setVisible] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem('mycomind.adaptive.panels.' + mode) || 'null');
@@ -71,9 +73,19 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
     else if (/marketing|campaign|seo|keywords|lead generation|brand strategy/.test(value)) changeMode('marketing');
     else if (/video|film|footage|clip|timeline|montage|reel/.test(value)) changeMode('video');
     else if (/image|picture|illustration|graphic|visual|logo/.test(value)) changeMode('image');
-    else if (/book|write|chapter|manuscript|novel|article|kdp/.test(value)) changeMode('writing');
+    else if (/book|write|chapter|manuscript|novel|article|kdp/.test(value)) { changeMode('writing'); if (compact) setBookStudioOpen(true); }
     else if (/app|website|code|software|build|develop/.test(value)) changeMode('development');
   }, [taskPrompt]);
+  useEffect(() => {
+    const value = workspaceSignal.toLowerCase();
+    if (!value) return;
+    if (/soundscape|audio production|ambience/.test(value)) changeMode('soundscape');
+    else if (/marketing|campaign|seo specialist/.test(value)) changeMode('marketing');
+    else if (/video|film|timeline|media/.test(value)) changeMode('video');
+    else if (/image|visual|illustration|graphic/.test(value)) changeMode('image');
+    else if (/writer|manuscript|book|editorial/.test(value)) changeMode('writing');
+    else if (/developer|command_execution|file_change|frontend|software|code/.test(value)) changeMode('development');
+  }, [workspaceSignal]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.rail', railCollapsed ? '1' : '0'); }, [railCollapsed]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.context', contextOpen ? '1' : '0'); }, [contextOpen]);
   useEffect(() => { window.localStorage.setItem('mycomind.adaptive.panels.' + mode, JSON.stringify(visible)); }, [mode, visible]);
@@ -114,7 +126,7 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
   function togglePanel(name: string) { setVisible(current => current.includes(name) ? current.filter(item => item !== name) : [...current, name]); }
   const info = modeInfo[mode];
 
-  return <section className="adaptive-workspace-page">
+  return <section className={"adaptive-workspace-page" + (compact ? " adaptive-compact" : "")}>
     <header className="adaptive-head">
       <div><div className="adaptive-eyebrow"><Sparkles size={12}/> MYCOMIND / ADAPTIVE WORKSPACE</div><h1>{info.title}</h1><p>{info.subtitle}</p></div>
       <div className="adaptive-head-controls">
@@ -125,10 +137,10 @@ export function AdaptiveWorkspace({ projectName, hasProject, onOpenBookStudio, o
         <button className="adaptive-icon-control" onClick={() => setContextOpen(value => !value)} title="Toggle workspace panels"><PanelRightClose size={15}/></button>
       </div>
     </header>
-    <div className={'adaptive-taskbar' + (railCollapsed ? ' rail-is-collapsed' : '')}>
+    {!compact && <div className={'adaptive-taskbar' + (railCollapsed ? ' rail-is-collapsed' : '')}>
       <input value={task} onChange={event => setTask(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') adaptFromTask(); }} placeholder="Describe what you're working on…" aria-label="Describe your task"/>
       <button onClick={adaptFromTask}><Sparkles size={14}/> Adapt workspace</button>
-    </div>
+    </div>}
     <div className={'adaptive-workspace-layout' + (railCollapsed ? ' rail-is-collapsed' : '') + (!contextOpen ? ' context-is-hidden' : '')}>
       <nav className="adaptive-workspace-rail" aria-label="Workspace navigation">
         <button className="adaptive-icon-control rail-toggle" onClick={() => setRailCollapsed(value => !value)} title={railCollapsed ? 'Expand navigation' : 'Collapse navigation'}><PanelLeftClose size={15}/></button>

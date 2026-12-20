@@ -74,7 +74,7 @@ export default function WritingAssistant({ onClose }: { onClose: () => void }) {
       const response = await fetch('/api/ai/text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ model: window.localStorage.getItem('mycomind.chatModel') || '', prompt }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `Generation failed (${response.status})`);

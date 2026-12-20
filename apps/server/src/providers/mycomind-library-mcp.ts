@@ -62,7 +62,7 @@ function componentItem(component: Component): Item {
 function slug(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70) || 'library-item'; }
 const toolDefs = [
   { name: 'mycomind_library_search', description: 'Search the MycoMind Unified engine catalog and named UI components. Use before building a capability from scratch. Returns package, import name, runtime compatibility, license and maturity for component matches.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, category: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 30 } }, required: ['query'], additionalProperties: false } },
-  { name: 'mycomind_library_list', description: 'List MycoMind Unified engines, packages and named UI components, optionally filtered by category.', inputSchema: { type: 'object', properties: { category: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false } },
+  { name: 'mycomind_library_list', description: 'List MycoMind Unified engines, packages and named UI components, optionally filtered by category.', inputSchema: { type: 'object', properties: { category: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 200 } }, additionalProperties: false } },
   { name: 'mycomind_library_inspect', description: 'Inspect a library item or named component before reuse. Returns README, package manifest, license information, component import, runtime and source folder.', inputSchema: { type: 'object', properties: { item: { type: 'string', description: 'Exact component/package name or relative library path.' } }, required: ['item'], additionalProperties: false } },
   { name: 'mycomind_library_read_file', description: 'Read a source, API, test, README or license file from a catalogued library item. Read-only; files are limited to 500 KB.', inputSchema: { type: 'object', properties: { item: { type: 'string' }, file: { type: 'string', description: 'Relative path within the selected library item.' } }, required: ['item','file'], additionalProperties: false } },
   { name: 'mycomind_library_stage', description: 'Copy a selected catalogued library item into the active project at .mycomind/staged-library/<item>. Never overwrites an existing item, skips caches/secrets/symlinks, preserves licenses, and does not execute imported code. Internal-only first-party packages receive a no-redistribution notice; pending-review items remain blocked.', inputSchema: { type: 'object', properties: { item: { type: 'string' } }, required: ['item'], additionalProperties: false } }
@@ -87,7 +87,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   }
   if (name === 'mycomind_library_list') {
     const category = String(args.category || '').toLowerCase();
-    const limit = Math.max(1, Math.min(100, Number(args.limit || 60)));
+    const limit = Math.max(1, Math.min(200, Number(args.limit || 120)));
     const found = [
       ...components.filter(item => !category || item.category.toLowerCase().includes(category)).map(item => ({ type:'component', name:item.name, package:item.package, category:item.category, runtime:item.runtime, status:item.status, stage_allowed:true })),
       ...items.filter(item => !category || (item.category || '').toLowerCase().includes(category)).map(item => ({ type:item.kind || 'library-item', name:item.name, version:item.version, category:item.category, path:item.path, has_dist:item.has_dist, has_types:item.has_types, license_status:item.license_status, stage_allowed:item.stage_allowed, stage_mode:item.stage_mode }))
@@ -135,8 +135,13 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     const project = resolve(projectRoot);
     const projectInfo = await stat(project).catch(() => null);
     if (!projectInfo?.isDirectory()) throw new Error('No active project workspace was supplied by MycoMind.');
-    const realProjectsRoot = await realpath(projectsRoot), realProject = await realpath(project);
-    if (realProject !== realProjectsRoot && !realProject.startsWith(realProjectsRoot + sep)) throw new Error('Library staging is restricted to the active MycoMind project workspace.');
+    const realProject = await realpath(project);
+    const realProjectsRoot = await realpath(projectsRoot).catch(() => null);
+    const conversationsRoot = resolve(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'), 'workspace', 'conversations');
+    const realConversationsRoot = await realpath(conversationsRoot).catch(() => null);
+    const insideProjects = !!realProjectsRoot && realProject !== realProjectsRoot && realProject.startsWith(realProjectsRoot + sep);
+    const insideConversations = !!realConversationsRoot && realProject !== realConversationsRoot && realProject.startsWith(realConversationsRoot + sep);
+    if (!insideProjects && !insideConversations) throw new Error('Library staging is restricted to an active MycoMind project or private conversation workspace.');
     const metadataDir = resolve(project,'.mycomind');
     const destinationRoot = resolve(metadataDir,'staged-library');
     for (const folder of [metadataDir,destinationRoot]) {

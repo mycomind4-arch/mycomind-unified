@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus } from './continuity-memory';
+import { randomUUID } from 'node:crypto';
+import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { sqlite } from './db';
 import { app } from './app';
 
@@ -36,6 +37,86 @@ describe('continuity memory archive', () => {
     expect(search.status).toBe(200);
     expect((await search.json() as { results: unknown[] }).results.length).toBeGreaterThan(0);
   });
+  it('stores provenance-aware durable memories and retrieves only applicable scopes', async () => {
+    const globalMemory = saveDurableMemory({ scopeType: 'global', memoryType: 'decision', title: 'Local-first architecture decision', content: 'MycoMind core memory must work without external context services.', confidence: 'confirmed', source: 'owner_confirmed' }) as { id: string };
+    const projectMemory = saveDurableMemory({ scopeType: 'project', scopeId: 'project-fixture', memoryType: 'project_fact', title: 'QuoteCheck repository constraint', content: 'QuoteCheck reports must preserve source page references.', confidence: 'verified', source: 'project_audit' }) as { id: string };
+    const otherProject = saveDurableMemory({ scopeType: 'project', scopeId: 'other-project', memoryType: 'project_fact', title: 'Unrelated QuoteCheck note', content: 'QuoteCheck staging credentials are not available.', confidence: 'unverified', source: 'agent_observation' }) as { id: string };
+
+    const hits = searchDurableMemory('QuoteCheck reports', { projectId: 'project-fixture' }) as Array<{ id: string }>;
+    expect(hits.map(hit => hit.id)).toContain(projectMemory.id);
+    const globalHits = searchDurableMemory('local-first architecture', { projectId: 'project-fixture' }) as Array<{ id: string }>;
+    expect(globalHits.map(hit => hit.id)).toContain(globalMemory.id);
+    expect(hits.map(hit => hit.id)).not.toContain(otherProject.id);
+    const context = buildDurableMemoryContext('local-first architecture', { projectId: 'project-fixture' });
+    expect(context).toContain('owner_confirmed');
+    expect((durableMemoryStatus() as any).confirmed).toBeGreaterThanOrEqual(1);
+
+    const response = await app.request('/api/continuity/memories?q=' + encodeURIComponent('local-first architecture'));
+    expect(response.status).toBe(200);
+    expect((await response.json() as any).memories.length).toBeGreaterThan(0);
+
+    sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
+    sqlite.prepare('DELETE FROM durable_memories WHERE id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
+  });
+
+  it('persists task handoffs, records evidence, isolates workspaces and recovers interrupted work', async () => {
+    const projectA = 'handoff-project-a-' + randomUUID();
+    const projectB = 'handoff-project-b-' + randomUUID();
+    const conversation = 'handoff-conversation-' + randomUUID();
+    const task = createTaskHandoff({
+      workspaceType: 'project', workspaceId: projectA, sourceRunId: 'run-handoff-a',
+      title: 'Resume QuoteCheck implementation', objective: 'Finish the report workflow and verify the result. api_key=sk-abcdefghijklmnopqrstuvwx'
+    });
+    const other = createTaskHandoff({
+      workspaceType: 'project', workspaceId: projectB,
+      title: 'Separate project task', objective: 'Do not leak this task into another project.'
+    });
+    expect(task.objective).not.toContain('sk-');
+    recordTaskHandoffEvent(task.id, 'file_change', { changes: [{ path: 'src/report.ts', kind: 'update' }] });
+    recordTaskHandoffEvent(task.id, 'command', { command: 'npm test', status: 'failed', exitCode: 1 });
+    const blocked = getTaskHandoff(task.id)!;
+    expect(blocked.blockers_json).toContain('Command failed');
+    expect(blocked.evidence_json).toContain('src/report.ts');
+    expect(listTaskHandoffs({ workspaceType: 'project', workspaceId: projectA }).map(item => item.id)).toEqual([task.id]);
+    const context = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: projectA });
+    expect(context).toContain('Resume QuoteCheck implementation');
+    expect(context).not.toContain('Separate project task');
+
+    updateTaskHandoff(other.id, { status: 'completed', currentState: 'Separate task completed.' });
+    const interrupted = createTaskHandoff({
+      workspaceType: 'conversation', workspaceId: conversation,
+      title: 'Interrupted conversation task', objective: 'Persist and resume this task after a backend restart.'
+    });
+    expect(recoverInterruptedTaskHandoffs()).toBe(1);
+    expect(getTaskHandoff(interrupted.id)?.status).toBe('paused');
+    expect(getTaskHandoff(interrupted.id)?.next_action).toContain('last verified checkpoint');
+    const resumed = createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation, title: 'Resume interrupted conversation task', objective: 'Continue from the paused handoff.', resumedFrom: interrupted.id });
+    expect(resumed.resumed_from).toBe(interrupted.id);
+    const resumedContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: conversation });
+    expect(resumedContext).toContain('Resume interrupted conversation task');
+    expect(resumedContext).not.toContain('TASK ' + interrupted.id + ' [paused]');
+
+    recordTaskHandoffEvent(task.id, 'run.finished', { status: 'verified', note: 'Independent verification passed.' });
+    expect(getTaskHandoff(task.id)?.status).toBe('completed');
+
+    const apiList = await app.request('/api/continuity/tasks?workspaceType=project&workspaceId=' + encodeURIComponent(projectA));
+    expect(apiList.status).toBe(200);
+    expect((await apiList.json() as any).tasks).toHaveLength(1);
+    const apiDetail = await app.request('/api/continuity/tasks/' + task.id);
+    expect(apiDetail.status).toBe(200);
+    expect((await apiDetail.json() as any).task.evidence).toContain('Files changed: update src/report.ts');
+
+    sqlite.prepare('DELETE FROM task_handoffs WHERE id IN (?,?,?,?)').run(task.id, other.id, interrupted.id, resumed.id);
+  });
+
+  it('redacts common credentials before durable memory is persisted', () => {
+    const memory = saveDurableMemory({ scopeType: 'global', memoryType: 'finding', title: 'Credential handling', content: 'Do not retain api_key=sk-testvalue12345678901234567890 or ghp_abcdefghijklmnopqrstuvwxyz1234567890.', confidence: 'unverified', source: 'test' }) as { id: string; content: string };
+    expect(memory.content).toContain('api_key=[REDACTED]');
+    expect(memory.content).toContain('[REDACTED_GITHUB_TOKEN]');
+    sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id=?').run(memory.id);
+    sqlite.prepare('DELETE FROM durable_memories WHERE id=?').run(memory.id);
+  });
+
   it('imports idempotently and supports full-text retrieval with source metadata', () => {
     const first = importChatGPTExport(fixture);
     expect(first.importedThreads).toBe(1);

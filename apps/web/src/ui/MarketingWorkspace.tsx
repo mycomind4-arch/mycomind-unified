@@ -40,7 +40,7 @@ export function MarketingWorkspace({ projectId, projectName, model, connected, o
   const filled = useMemo(() => [brief.product, brief.audience, brief.market, brief.goal].filter(x => x.trim()).length, [brief]);
   useEffect(() => {
     let active = true;
-    fetch('/api/marketing/research-tools').then(r => r.json()).then(data => { if (active) { const tools = data.tools || []; setResearchTools(tools); if (tools.length) setResearchTool(current => current || tools[0].pluginId + '::' + tools[0].name); } }).catch(() => {});
+    fetch('/api/marketing/research-tools?projectId=' + encodeURIComponent(projectId)).then(r => r.json()).then(data => { if (active) { const tools = data.tools || []; setResearchTools(tools); if (tools.length) setResearchTool(current => current || tools[0].pluginId + '::' + tools[0].name); } }).catch(() => {});
     fetch('/api/marketing/research?projectId=' + encodeURIComponent(projectId)).then(r => r.json()).then(data => { if (active) setResearchRecords(data.research || []); }).catch(() => {});
     fetch('/api/marketing/profile?projectId=' + encodeURIComponent(projectId)).then(r => r.json()).then(data => {
       if (!active || !data.profile) return;
@@ -134,7 +134,7 @@ export function MarketingWorkspace({ projectId, projectName, model, connected, o
           <div className="marketing-research-description">{researchTools.find(tool=>tool.pluginId+'::'+tool.name===researchTool)?.description}</div>
           <label className="marketing-research-label">Research question<textarea rows={4} value={researchQuery} onChange={e=>setResearchQuery(e.target.value)} placeholder="Example: Identify the leading competitors, their positioning, pricing and customer complaints in [market]. Include source URLs and publication dates."/></label>
           <button className="marketing-primary" onClick={runResearch} disabled={researchBusy||!researchQuery.trim()}>{researchBusy?'Searching…':<><Search size={14}/> Run live research</>}</button>
-        </> : <div className="marketing-empty-output"><div><Globe2 size={22}/></div><h3>No search provider detected</h3><p>Connect an MCP server with a web search or research tool in Plugins. MycoMind will discover eligible tools automatically. It will not fabricate search results.</p><button onClick={onOpenPlugins}>Open Plugins <ArrowRight size={14}/></button></div>}
+        </> : <div className="marketing-empty-output"><div><Globe2 size={22}/></div><h3>No project-approved search tool</h3><p>Connect an MCP server in Plugins, then grant its exact search tool to this project in Project MCP access. Only project-approved search tools appear here. MycoMind will not fabricate search results.</p><button onClick={onOpenPlugins}>Open Plugins <ArrowRight size={14}/></button></div>}
       </section>
       <section className="marketing-panel marketing-research-history">
         <div className="marketing-panel-heading"><div><span>PROJECT EVIDENCE LOG</span><h2>Saved research</h2><p>{researchRecords.length} saved search record(s), newest first.</p></div></div>

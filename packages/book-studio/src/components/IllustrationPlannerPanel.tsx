@@ -63,7 +63,7 @@ export default function IllustrationPlannerPanel() {
       const response = await fetch('/api/ai/text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, includeImagePrompt: false }),
+        body: JSON.stringify({ model: window.localStorage.getItem('mycomind.chatModel') || '', prompt, includeImagePrompt: false }),
       });
       const data = await response.json() as { text?: string; error?: string };
       if (!response.ok || !data.text) throw new Error(data.error || 'Could not plan illustrations.');
@@ -82,7 +82,7 @@ export default function IllustrationPlannerPanel() {
       const response = await fetch('/api/ai/illustrate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: plan.imagePrompt, bookTitle: book.title, style: 'digital_painting' }),
+        body: JSON.stringify({ model: window.localStorage.getItem('mycomind.chatModel') || '', prompt: plan.imagePrompt, bookTitle: book.title, style: 'digital_painting' }),
       });
       const data = await response.json() as { imageUrl?: string; imageDataUrl?: string; error?: string };
       if (!response.ok) throw new Error(data.error || 'Image generation failed.');

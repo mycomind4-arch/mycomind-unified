@@ -1,22 +1,36 @@
 import { randomUUID } from 'node:crypto';
 import { sqlite } from './db';
+import { deleteKeychainCredential, readKeychainCredential, writeKeychainCredential } from './credential-store';
 
-let openRouterKey = process.env.OPENROUTER_API_KEY?.trim() || '';
+const OPENROUTER_KEYCHAIN_SERVICE = 'MycoMind-OpenRouter';
+const OPENROUTER_KEYCHAIN_ACCOUNT = 'api-key';
+const environmentOpenRouterKey = process.env.OPENROUTER_API_KEY?.trim() || '';
+let openRouterKey = environmentOpenRouterKey || readKeychainCredential(OPENROUTER_KEYCHAIN_SERVICE, OPENROUTER_KEYCHAIN_ACCOUNT) || '';
+let openRouterCredentialSource: 'environment' | 'keychain' | null = openRouterKey
+  ? (environmentOpenRouterKey ? 'environment' : 'keychain')
+  : null;
 let modelCache: { expiresAt: number; models: ModelInfo[] } | null = null;
 export type ModelInfo = { id: string; name: string; contextLength: number; promptPrice?: string; completionPrice?: string };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
-export function providerStatus() { return { openrouter: { connected: Boolean(openRouterKey), credentialSource: openRouterKey ? (process.env.OPENROUTER_API_KEY ? 'environment' : 'session') : null } }; }
+export function providerStatus() { return { openrouter: { connected: Boolean(openRouterKey), credentialSource: openRouterKey ? openRouterCredentialSource : null } }; }
 
 export async function connectOpenRouter(key: string) {
   const candidate = key.trim();
   if (!candidate || candidate.length > 500) throw new Error('Enter a valid OpenRouter API key.');
   const response = await fetch('https://openrouter.ai/api/v1/auth/key', { headers: { Authorization: `Bearer ${candidate}` }, signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(response.status === 401 ? 'OpenRouter rejected that API key.' : `OpenRouter connection check failed (${response.status}).`);
+  writeKeychainCredential(OPENROUTER_KEYCHAIN_SERVICE, OPENROUTER_KEYCHAIN_ACCOUNT, candidate);
   openRouterKey = candidate;
+  openRouterCredentialSource = 'keychain';
   return providerStatus();
 }
-export function disconnectOpenRouter() { openRouterKey = ''; return providerStatus(); }
+export function disconnectOpenRouter() {
+  deleteKeychainCredential(OPENROUTER_KEYCHAIN_SERVICE, OPENROUTER_KEYCHAIN_ACCOUNT);
+  openRouterKey = '';
+  openRouterCredentialSource = null;
+  return providerStatus();
+}
 
 export async function listOpenRouterModels(force = false): Promise<ModelInfo[]> {
   if (!force && modelCache && modelCache.expiresAt > Date.now()) return modelCache.models;

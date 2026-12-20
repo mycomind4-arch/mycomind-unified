@@ -112,6 +112,33 @@ def test_codex_spawn_agent_item_emits_real_agent_state_without_prompt():
     assert "prompt" not in updates[0]
 
 
+def test_codex_v2_sub_agent_activity_emits_privacy_safe_lifecycle_state():
+    from app.swarm_orchestrator import codex_item_updates
+
+    updates = codex_item_updates({
+        "id": "activity-1",
+        "type": "sub_agent_activity",
+        "kind": "started",
+        "agent_thread_id": "child-thread-12345",
+        "agent_path": "/root/researcher",
+        "model": "gpt-5.6-luna",
+        "reasoning_effort": "low",
+    }, "completed")
+    assert updates == [{
+        "type": "agent_state",
+        "agent_id": "child-thread-12345",
+        "parent_agent": "coordinator",
+        "item_id": "activity-1",
+        "name": "researcher",
+        "role": "/root/researcher",
+        "status": "working",
+        "operation": "started",
+        "detail": "researcher: started",
+    }]
+    assert "model" not in updates[0]
+    assert "reasoning_effort" not in updates[0]
+
+
 def test_codex_wait_updates_multiple_agent_states():
     from app.swarm_orchestrator import codex_item_updates
 

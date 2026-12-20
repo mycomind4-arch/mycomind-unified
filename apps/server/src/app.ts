@@ -1,3 +1,5 @@
+import { runConversationAgent } from './agents/chat-agent';
+import { readConversationActivity } from './conversation-activity';
 import './config/paths';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -13,9 +15,10 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
-import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus } from './continuity-memory';
-import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
+import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listTaskHandoffs, getTaskHandoff, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, getProjectMcpAccess, callProjectMcpTool } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
+import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
 import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 
@@ -53,6 +56,19 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+// Any task left active by the previous backend process becomes a durable paused handoff.
+recoverInterruptedTaskHandoffs();
+// The API is loopback-only, but browsers can still attempt cross-origin requests
+// against localhost. Accept browser-originated traffic only from the configured UI.
+const trustedWebOrigin = new URL(process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174').origin;
+app.use('*', async (c, next) => {
+  const origin = c.req.header('origin');
+  const fetchSite = c.req.header('sec-fetch-site');
+  if ((origin && origin !== trustedWebOrigin) || fetchSite === 'cross-site') {
+    return c.json({ error: 'Cross-origin request blocked.' }, 403);
+  }
+  await next();
+});
 const execFileAsync = promisify(execFile);
 const soundscapeOutputRoot = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'soundscapes');
 
@@ -121,6 +137,12 @@ function saveMarketingProfile(projectId: string, profile: { brief: Record<string
   return value;
 }
 app.get('/api/marketing/research-tools', async (c) => {
+  const projectId = c.req.query('projectId') || '';
+  if (!projectId) return c.json({ tools: [], accessPolicy: 'shared-local-user' });
+  if (projectId !== 'global') {
+    const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+    if (!project) return c.json({ tools: [], accessPolicy: 'shared-local-user' });
+  }
   const plugins = listPlugins().filter(plugin => plugin.connected);
   const matches: Array<{ pluginId: string; pluginName: string; name: string; description: string; inputSchema: unknown }> = [];
   for (const plugin of plugins) {
@@ -133,7 +155,7 @@ app.get('/api/marketing/research-tools', async (c) => {
       }
     } catch { /* A disconnected or unhealthy provider is omitted from discovery. */ }
   }
-  return c.json({ tools: matches });
+  return c.json({ tools: matches, accessPolicy: 'shared-local-user' });
 });
 app.get('/api/marketing/research', (c) => {
   try {
@@ -153,18 +175,22 @@ app.post('/api/marketing/research', async (c) => {
     const toolName = String(body.toolName || '').slice(0, 160);
     if (!query) return c.json({ error: 'Enter a research question.' }, 400);
     if (!pluginId || !toolName) return c.json({ error: 'Choose a connected search provider and tool.' }, 400);
+    if (projectId !== 'global') {
+      const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+      if (!project) return c.json({ error: 'Project not found.' }, 404);
+    }
     const available = await getPluginTools(pluginId);
     const tool = available.find(item => item.name === toolName && /search|research|browser|serp|tavily|brave|exa|google.*web/i.test(item.name + ' ' + item.description));
     if (!tool) return c.json({ error: 'That search tool is not available on the selected connected provider.' }, 400);
-    const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
-    const properties = schema?.properties || {};
+    const toolSchema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
+    const properties = toolSchema?.properties || {};
     const supplied = body.arguments && typeof body.arguments === 'object' ? body.arguments : {};
     const args: Record<string, unknown> = { ...supplied };
     const queryKey = Object.keys(properties).find(key => /^(q|query|search_query|searchquery|keyword|term|prompt)$/i.test(key));
     if (queryKey && args[queryKey] === undefined) args[queryKey] = query;
-    else if (!queryKey && Object.keys(args).length === 0) return c.json({ error: 'This provider uses a custom argument schema. Supply its required arguments in the tool configuration before running it.', inputSchema: schema }, 400);
-    for (const required of schema?.required || []) if (args[required] === undefined) return c.json({ error: 'Missing required search argument: ' + required, inputSchema: schema }, 400);
-    const result = await callPluginTool(pluginId, toolName, args);
+    else if (!queryKey && Object.keys(args).length === 0) return c.json({ error: 'This provider uses a custom argument schema. Supply its required arguments in the tool configuration before running it.', inputSchema: toolSchema }, 400);
+    for (const required of toolSchema?.required || []) if (args[required] === undefined) return c.json({ error: 'Missing required search argument: ' + required, inputSchema: toolSchema }, 400);
+    const result = await callProjectMcpTool(projectId, pluginId, toolName, args);
     const content = (result as { content?: Array<{ type?: string; text?: string; resource?: { uri?: string; text?: string } }> }).content || [];
     const evidence = content.map(item => item.type === 'text' ? item.text || '' : item.resource?.text || '').filter(Boolean).join('\n\n').slice(0, 40000);
     const record = { id: randomUUID(), query, provider: pluginId, tool: toolName, capturedAt: new Date().toISOString(), evidence, isError: Boolean((result as { isError?: boolean }).isError) };
@@ -224,7 +250,33 @@ app.get('/api/ai/models', async (c) => {
   try { return c.json({ provider: 'openrouter', models: await listOpenRouterModels(c.req.query('refresh') === '1') }); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load model catalog.' }, 502); }
 });
-app.get('/api/continuity/status', (c) => c.json({ archive: memoryStatus(), privacy: 'local-only' }));
+app.get('/api/filesystem/roots', (c) => c.json({ roots: listApprovedFilesystemRoots(), privacy: 'local-only' }));
+app.post('/api/filesystem/roots', async (c) => {
+  const body = await c.req.json<{ path?: string; access?: 'read' | 'read-write' }>().catch(() => ({} as { path?: string; access?: 'read' | 'read-write' }));
+  try {
+    const root = await grantApprovedFilesystemRoot(String(body.path || ''), body.access === 'read-write' ? 'read-write' : 'read');
+    return c.json({ root }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not approve this folder.' }, 400); }
+});
+app.delete('/api/filesystem/roots/:id', (c) => c.json({ revoked: revokeApprovedFilesystemRoot(c.req.param('id')) }));
+
+app.get('/api/continuity/status', (c) => c.json({ archive: memoryStatus(), durable: durableMemoryStatus(), privacy: 'local-only' }));
+app.get('/api/continuity/memories', (c) => {
+  const query = c.req.query('q') || '';
+  if (!query.trim()) return c.json({ memories: [], status: durableMemoryStatus() });
+  return c.json({ memories: searchDurableMemory(query, { projectId: c.req.query('projectId'), conversationId: c.req.query('conversationId'), limit: Number(c.req.query('limit') || 20) }), status: durableMemoryStatus() });
+});
+app.post('/api/continuity/memories', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try {
+    const memory = saveDurableMemory({
+      scopeType: body.scopeType, scopeId: body.scopeId, memoryType: body.memoryType,
+      title: body.title, content: body.content, confidence: body.confidence || 'confirmed',
+      source: body.source || 'owner_confirmed', sourceRef: body.sourceRef, supersedesId: body.supersedesId
+    });
+    return c.json({ memory }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save memory.' }, 400); }
+});
 app.post('/api/continuity/import/chatgpt', async (c) => {
   const raw = await c.req.text();
   if (Buffer.byteLength(raw, 'utf8') > 50 * 1024 * 1024) return c.json({ error: 'Import file exceeds the 50 MB limit.' }, 413);
@@ -237,6 +289,32 @@ app.get('/api/continuity/search', (c) => {
   try { return c.json({ results: searchMemory(query, Number(c.req.query('limit') || 20)) }); }
   catch { return c.json({ error: 'Search query could not be parsed. Try a simpler phrase.' }, 400); }
 });
+app.get('/api/continuity/tasks', (c) => {
+  const workspaceType = c.req.query('workspaceType');
+  if (workspaceType && !['project','conversation'].includes(workspaceType)) return c.json({ error: 'Invalid workspace type.' }, 400);
+  const tasks = listTaskHandoffs({
+    workspaceType: workspaceType as 'project' | 'conversation' | undefined,
+    workspaceId: c.req.query('workspaceId') || undefined,
+    status: (c.req.query('status') || undefined) as any,
+    limit: Number(c.req.query('limit') || 30)
+  }).map(task => ({
+    ...task,
+    completedWork: JSON.parse(task.completed_work_json || '[]'),
+    blockers: JSON.parse(task.blockers_json || '[]'),
+    evidence: JSON.parse(task.evidence_json || '[]')
+  }));
+  return c.json({ tasks });
+});
+app.get('/api/continuity/tasks/:id', (c) => {
+  const task = getTaskHandoff(c.req.param('id'));
+  if (!task) return c.json({ error: 'Task handoff not found.' }, 404);
+  return c.json({ task: {
+    ...task,
+    completedWork: JSON.parse(task.completed_work_json || '[]'),
+    blockers: JSON.parse(task.blockers_json || '[]'),
+    evidence: JSON.parse(task.evidence_json || '[]')
+  }});
+});
 app.get('/api/continuity/threads/:id', (c) => {
   const result = getMemoryThread(c.req.param('id'));
   return result ? c.json(result) : c.json({ error: 'Archived conversation not found.' }, 404);
@@ -244,27 +322,58 @@ app.get('/api/continuity/threads/:id', (c) => {
 app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
 app.post('/api/conversations', async (c) => { const body = await c.req.json<{ title?: string }>().catch(() => ({} as { title?: string })); return c.json({ conversation: createConversation(body.title || 'New conversation') }, 201); });
 app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
+app.get('/api/conversations/:id/events', (c) => {
+  const id = c.req.param('id');
+  if (!getConversation(id)) return c.json({ error: 'Conversation not found.' }, 404);
+  const after = Math.max(0, Number(c.req.query('after') || 0));
+  return streamSSE(c, async (stream) => {
+    let lastSeq = Number.isFinite(after) ? after : 0;
+    let idlePolls = 0;
+    let aborted = false;
+    stream.onAbort(() => { aborted = true; });
+    while (!aborted) {
+      const snapshot = readConversationActivity(id, lastSeq);
+      for (const event of snapshot.events) {
+        await stream.writeSSE({ id: String(event.seq), event: event.kind, data: event.payload_json });
+        lastSeq = event.seq;
+      }
+      if (snapshot.finished && lastSeq >= snapshot.lastSeq) break;
+      if (!snapshot.started && ++idlePolls > 120) break;
+      await stream.sleep(150);
+    }
+  });
+});
 app.post('/api/conversations/:id/messages', async (c) => {
   const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404);
   const body = await c.req.json<{ content?: string; model?: string }>().catch(() => ({} as { content?: string; model?: string }));
   const content = String(body.content || '').trim().slice(0, 30000); const model = String(body.model || '').trim();
   if (!content) return c.json({ error: 'Enter a message.' }, 400);
-  if (!providerStatus().openrouter.connected) return c.json({ error: 'Connect OpenRouter in Plugins & connections before sending a model request.' }, 503);
+  const agentModel = String(body.model || 'gpt-6-luna').trim();
+  if (!['gpt-6-luna', 'gpt-5.6-luna'].includes(agentModel)) return c.json({ error: 'Choose a supported agent model.' }, 400);
   try {
     const existing = listConversationMessages(conversation.id);
-    const userMessage = saveConversationMessage(conversation.id, 'user', content, model || null, 'openrouter');
+    const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, 'codex');
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    const history = [...existing, userMessage].map(message => ({ role: message.role, content: message.content }));
-    const answer = await completeOpenRouterChat(model, history);
-    const assistantMessage = saveConversationMessage(conversation.id, 'assistant', answer, model, 'openrouter');
-    return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: history.length });
-  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Model request failed.' }, 502); }
+    const answer = await runConversationAgent(conversation.id, content, agentModel);
+    const assistantMessage = saveConversationMessage(conversation.id, 'assistant', answer, agentModel, 'codex');
+    return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: existing.length + 1 });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Agent request failed.' }, 502); }
 });
 
-// Book Studio AI remains local-only until an explicit, reviewed provider adapter is added.
-const bookStudioAiUnavailable = (c: Context) => c.json({ error: 'Book Studio AI is not connected in this local build. Manuscript editing, autosave, import and export are available; AI writing and illustration generation are not enabled.' }, 503);
-app.post('/api/ai/text', bookStudioAiUnavailable);
-app.post('/api/ai/illustrate', bookStudioAiUnavailable);
+// Text generation uses the existing explicitly connected OpenRouter provider.
+app.post('/api/ai/text', async (c) => {
+  const body = await c.req.json<{ prompt?: string; model?: string; includeImagePrompt?: boolean; maxTokens?: number }>().catch(() => ({} as { prompt?: string; model?: string; includeImagePrompt?: boolean; maxTokens?: number }));
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  if (!prompt || prompt.length > 60000) return c.json({ error: 'Enter a prompt of at most 60,000 characters.' }, 400);
+  if (!providerStatus().openrouter.connected) return c.json({ error: 'Connect OpenRouter in Plugins & connections before using Book Studio AI.' }, 503);
+  const model = typeof body.model === 'string' ? body.model.trim() : '';
+  if (!model) return c.json({ error: 'Choose an OpenRouter chat model before using Book Studio AI.' }, 400);
+  try {
+    const text = await completeOpenRouterChat(model, [{ role: 'user', content: prompt }]);
+    return c.json({ text });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Book Studio text generation failed.' }, 502); }
+});
+app.post('/api/ai/illustrate', (c) => c.json({ error: 'Illustration generation is not configured.' }, 503));
 app.post('/api/images', (c) => c.json({ error: 'Image storage is not configured. Images remain embedded in the local manuscript.' }, 503));
 
 // Local-only render smoke test. It deliberately uses synthetic test video/audio,
@@ -326,8 +435,34 @@ app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.
 app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
 app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
 app.get('/api/plugins/:id/tools', async (c) => { try { return c.json({ tools: await getPluginTools(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); } });
-app.post('/api/plugins/:id/tools/:tool/call', async (c) => { try { const body = await c.req.json<{ arguments?: Record<string, unknown> }>().catch(() => ({ arguments: {} })); return c.json({ result: await callPluginTool(c.req.param('id'), c.req.param('tool'), body.arguments || {}) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); } });
+app.post('/api/plugins/:id/tools/:tool/call', async (c) => {
+  try {
+    const body = await c.req.json<{ projectId?: string; arguments?: Record<string, unknown> }>().catch(() => ({} as { projectId?: string; arguments?: Record<string, unknown> }));
+    const projectId = String(body.projectId || 'global').trim();
+    if (projectId !== 'global') {
+      const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+      if (!project) return c.json({ error: 'Project not found.' }, 400);
+    }
+    const serverId = c.req.param('id');
+    const toolName = c.req.param('tool');
+    return c.json({ result: await callProjectMcpTool(projectId, serverId, toolName, body.arguments || {}) });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); }
+});
 app.delete('/api/plugins/:id', async (c) => { if (c.req.param('id') === 'google-drive') await removeBuiltInGoogleDrive(); else await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
+app.get('/api/projects/:id/mcp-access', async (c) => {
+  const projectId = c.req.param('id');
+  const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try { return c.json(await getProjectMcpAccess(projectId)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load project MCP access.' }, 400); }
+});
+app.get('/api/projects/:id/mcp-invocations', async (c) => {
+  const projectId = c.req.param('id');
+  const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const invocations = sqlite.prepare('SELECT id, server_id, tool_name, status, duration_ms, error_code, created_at FROM project_mcp_invocations WHERE project_id = ? ORDER BY created_at DESC LIMIT 50').all(projectId);
+  return c.json({ invocations });
+});
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
 
 app.post('/api/projects/:id/runs', async (c) => {
@@ -337,9 +472,9 @@ app.post('/api/projects/:id/runs', async (c) => {
   const mode = (body.mode || 'codex') as RunMode;
   if (!prompt) return c.json({ error: 'Enter a build request.' }, 400);
   if (mode !== 'codex' && mode !== 'fake') return c.json({ error: 'Unknown agent mode.' }, 400);
-  const model = String(body.model || '').trim();
-  const allowedModels = new Set(['gpt-5.1-codex', 'gpt-5.1-codex-mini', 'gpt-5.1']);
-  if (model && !allowedModels.has(model)) return c.json({ error: 'That model is not in the enabled Codex model catalog.' }, 400);
+  const model = String(body.model || 'gpt-6-luna').trim();
+  const allowedModels = new Set(['gpt-6-luna', 'gpt-5.6-luna']);
+  if (!allowedModels.has(model)) return c.json({ error: 'Choose a model from the locally supported Codex catalog.' }, 400);
   const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
   if (!project) return c.json({ error: 'Project not found.' }, 404);
   const projectPath = resolve(project.path);
@@ -447,6 +582,100 @@ app.post('/api/projects/import', async (c) => {
   } catch (error) {
     await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
     return c.json({ error: error instanceof Error ? error.message : 'Project import failed.' }, 500);
+  }
+});
+
+app.post('/api/projects/import-github', async (c) => {
+  const body = await c.req.json<{ repository?: string; name?: string }>().catch(() => ({} as { repository?: string; name?: string }));
+  const repositoryInput = String(body.repository || '').trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repositoryInput)) {
+    return c.json({ error: 'Enter a GitHub repository as owner/repository.' }, 400);
+  }
+
+  let repository: string;
+  let repositoryUrl = '';
+  let defaultBranch = '';
+  try {
+    const { stdout } = await execFileAsync('gh', [
+      'repo', 'view', repositoryInput,
+      '--json', 'nameWithOwner,url,defaultBranchRef'
+    ], { timeout: 30000, maxBuffer: 1024 * 1024 });
+    const metadata = JSON.parse(stdout) as {
+      nameWithOwner?: string;
+      url?: string;
+      defaultBranchRef?: { name?: string } | null;
+    };
+    repository = String(metadata.nameWithOwner || '');
+    repositoryUrl = String(metadata.url || '');
+    defaultBranch = String(metadata.defaultBranchRef?.name || '');
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repository)) {
+      return c.json({ error: 'GitHub did not return a valid repository identity.' }, 502);
+    }
+  } catch {
+    return c.json({ error: 'GitHub could not access that repository. Check the owner/repository name and the authenticated GitHub CLI account.' }, 400);
+  }
+
+  const defaultName = repository.split('/')[1];
+  const name = String(body.name || defaultName).trim().slice(0, 80) || defaultName;
+  const slug = slugify(name);
+  if (!slug) return c.json({ error: 'The project name must contain letters or numbers.' }, 400);
+
+  await mkdir(projectsRoot, { recursive: true });
+  const target = resolve(projectsRoot, slug);
+  if (!target.startsWith(projectsRoot + sep) || await exists(target)) {
+    return c.json({ error: 'A project with that name already exists in MycoMind.' }, 409);
+  }
+
+  try {
+    await execFileAsync('gh', ['repo', 'clone', repository, target], {
+      cwd: projectsRoot,
+      timeout: 180000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const projectRoot = await realpath(projectsRoot);
+    const clonedRoot = await realpath(target);
+    if (clonedRoot === projectRoot || !clonedRoot.startsWith(projectRoot + sep)) {
+      throw new Error('The cloned repository did not resolve inside the MycoMind workspace.');
+    }
+
+    const git = simpleGit(clonedRoot);
+    if (!await git.checkIsRepo()) throw new Error('The GitHub clone completed without a valid Git repository.');
+    const remotes = await git.getRemotes(true);
+    const origin = remotes.find(remote => remote.name === 'origin');
+    const originUrl = origin?.refs.fetch || '';
+    const normalizedOrigin = originUrl
+      .replace(/^https:\/\/github\.com\//i, '')
+      .replace(/^git@github\.com:/i, '')
+      .replace(/\.git$/i, '')
+      .replace(/\/$/, '')
+      .toLowerCase();
+    if (normalizedOrigin !== repository.toLowerCase()) {
+      throw new Error('The cloned repository origin did not match the requested GitHub repository.');
+    }
+
+    if (!(await git.getConfig('user.name')).value) await git.addConfig('user.name', 'MycoMind');
+    if (!(await git.getConfig('user.email')).value) await git.addConfig('user.email', 'mycomind@localhost');
+
+    const now = new Date().toISOString();
+    const project = {
+      id: randomUUID(), slug, name, path: clonedRoot, template: 'imported',
+      agentRuntime: 'codex', agentThreadId: null, previewPort: null,
+      createdAt: now, updatedAt: now
+    };
+    await db.insert(schema.projects).values(project);
+    return c.json({
+      project,
+      imported: true,
+      sourceRepository: repository,
+      repositoryUrl,
+      defaultBranch,
+      gitHistoryPreserved: true
+    }, 201);
+  } catch (error) {
+    await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true })).catch(() => {});
+    const message = error instanceof Error ? error.message : 'GitHub repository import failed.';
+    return c.json({ error: message.includes('GitHub') ? message : 'GitHub repository clone failed. Check your network connection and repository permissions.' }, 400);
   }
 });
 

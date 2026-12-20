@@ -26,3 +26,15 @@ export const checks = sqliteTable('checks', {
 export const settings = sqliteTable('settings', { key: text('key').primaryKey(), valueJson: text('value_json').notNull() });
 
 export const plugins = sqliteTable('plugins', { id: text('id').primaryKey(), name: text('name').notNull(), command: text('command').notNull(), argsJson: text('args_json').notNull().default('[]'), envKeysJson: text('env_keys_json').notNull().default('[]'), enabled: integer('enabled').notNull().default(1), createdAt: text('created_at').notNull() });
+
+// Invocation records deliberately omit raw arguments and results; only audit metadata is stored.
+export const projectMcpInvocations = sqliteTable('project_mcp_invocations', {
+  id: text('id').primaryKey(),
+  projectId: text('project_id').notNull(),
+  serverId: text('server_id').notNull(),
+  toolName: text('tool_name').notNull(),
+  status: text('status').notNull(),
+  durationMs: integer('duration_ms').notNull().default(0),
+  errorCode: text('error_code'),
+  createdAt: text('created_at').notNull()
+});

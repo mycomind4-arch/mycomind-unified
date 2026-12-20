@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, FileSearch, Image, X } from 'lucide-react'
 import { useBookStore } from '../store/bookStore';
 import { analyzeManuscript } from '../lib/manuscript-analysis';
 import EditorialReviewPanel from './EditorialReviewPanel';
+import WholeBookReview from './WholeBookReview';
 import IllustrationPlannerPanel from './IllustrationPlannerPanel';
 import BookBiblePanel from './BookBiblePanel';
 import PublishingReadinessPanel from './PublishingReadinessPanel';
@@ -95,6 +96,7 @@ export default function ManuscriptReviewModal({ onClose }: Props) {
             )}
           </section>
 
+          <WholeBookReview onOpenChapter={openSection} />
           <EditorialReviewPanel />
           <IllustrationPlannerPanel />
           <BookBiblePanel />

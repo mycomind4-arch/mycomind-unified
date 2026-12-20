@@ -21,6 +21,8 @@ describe('legacy Python agent-team bridge', () => {
     expect(result.plan.max_concurrent_agents).toBeGreaterThanOrEqual(1);
     expect(result.plan.max_concurrent_agents).toBeLessThanOrEqual(6);
     expect(result.instructions).toContain('ADAPTIVE SWARM POLICY');
+    expect(result.architectureContext).toContain('OWNER-APPROVED ARCHITECTURE DECISIONS');
+    expect(result.architectureContext).toContain('Native persistent memory is a core service');
 
     const installed = await readFile(join(directory, '.codex', 'agents', 'developer.toml'), 'utf8');
     const metadata = JSON.parse(await readFile(join(directory, '.mycomind', 'agent-team.json'), 'utf8'));

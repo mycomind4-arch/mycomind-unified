@@ -9,6 +9,7 @@ import { verifyProject } from './verification-manager';
 import { runBoundedRepairLoop } from './repair-loop';
 import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
 import { prepareAgentTeam } from './agent-team-bridge';
+import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, saveDurableMemory } from './continuity-memory';
 
 export type RunMode = 'codex' | 'fake';
 export type RunRow = {
@@ -20,6 +21,7 @@ type StoredEvent = { run_id: string; seq: number; ts: string; kind: string; payl
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
 const active = new Map<string, AbortController>();
+const taskHandoffByRun = new Map<string, string>();
 const terminal = new Set(['unverified', 'verified', 'failed', 'cancelled']);
 
 export function getRun(id: string): RunRow | undefined {
@@ -32,6 +34,8 @@ function record(id: string, kind: string, payload: unknown): void {
   const seq = Number((sqlite.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE run_id = ?').get(id) as { next: number }).next);
   const event: StoredEvent = { run_id: id, seq, ts: new Date().toISOString(), kind, payload_json: JSON.stringify(payload) };
   sqlite.prepare('INSERT INTO events (run_id, seq, ts, kind, payload_json) VALUES (?, ?, ?, ?, ?)').run(id, seq, event.ts, kind, event.payload_json);
+  const handoffId = taskHandoffByRun.get(id);
+  if (handoffId) recordTaskHandoffEvent(handoffId, kind, payload);
   bus.emit(`run:${id}`, event);
 }
 export function subscribeRun(id: string, listener: (event: StoredEvent) => void): () => void {
@@ -48,6 +52,10 @@ function storeAdapterEvent(id: string, event: AdapterEvent): void {
 export function startRun(project: ProjectRow, prompt: string, mode: RunMode, model?: string): string {
   const id = randomUUID();
   sqlite.prepare('INSERT INTO runs (id, project_id, prompt, status, attempt, started_at, mode) VALUES (?, ?, ?, ?, 0, ?, ?)').run(id, project.id, prompt, 'queued', new Date().toISOString(), mode);
+  const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
+  const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'project', workspaceId: project.id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
+  const handoff = createTaskHandoff({ workspaceType: 'project', workspaceId: project.id, sourceRunId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });
+  taskHandoffByRun.set(id, handoff.id);
   record(id, 'run.status', { status: 'queued', mode });
   const controller = new AbortController();
   active.set(id, controller);
@@ -57,6 +65,7 @@ export function startRun(project: ProjectRow, prompt: string, mode: RunMode, mod
 async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController, model?: string): Promise<void> {
   let preRef: string | null = null;
   let threadId = project.agent_thread_id;
+  let maxConcurrentAgents = 6;
   const saveThreadId = (nextId: string) => {
     threadId = nextId;
     sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(nextId, new Date().toISOString(), project.id);
@@ -65,12 +74,17 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
     let coordinatedPrompt = prompt;
+    const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
+    const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
+    const continuityContext = [taskContext, memoryContext].filter(Boolean).join('\n\n');
+    if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT PROJECT TASK\n${prompt}`;
     if (mode === 'codex') {
       try {
         const team = await prepareAgentTeam(project.path, prompt);
+        maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         record(id, 'agent.roster', { backend: team.roster.backend, agents: team.roster.agents.map(agent => ({ name: agent.name, title: agent.title })), maxConcurrentSpecialists: team.roster.max_concurrent_specialists });
         record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
-        coordinatedPrompt = `${team.instructions}\n\nUSER TASK\n${prompt}`;
+        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${taskHandoffByRun.get(id)}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown agent-team bridge error.';
         record(id, 'agent.integration.warning', { message: `Legacy specialist orchestration could not be loaded; continuing with the primary Codex agent. ${message}` });
@@ -83,7 +97,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     }
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
-      : runCodexAdapter(coordinatedPrompt, project.path, threadId, controller.signal, saveThreadId, model);
+      : runCodexAdapter(coordinatedPrompt, project.path, threadId, controller.signal, saveThreadId, model, project.id, { maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id) });
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
@@ -118,7 +132,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           attempt, maxAttempts: 3,
           failedChecks: failure.checks.filter(check => check.status === 'failed').map(check => check.name)
         });
-        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId, model);
+        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId, model, project.id, { maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id) });
         for await (const event of repairStream) storeAdapterEvent(id, event);
         if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
         setStatus(id, 'verifying');
@@ -128,6 +142,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
     if (result.stopReason === 'verified') {
+      try { saveDurableMemory({ scopeType: 'project', scopeId: project.id, memoryType: 'checkpoint', title: `Verified project checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`, content: `Task: ${prompt.slice(0, 3000)}\nIndependent verification passed after ${result.attempts} repair attempt(s). Run ID: ${id}.`, confidence: 'verified', source: 'project_run', sourceRef: id }); } catch (error) { record(id, 'memory.write.warning', { message: error instanceof Error ? error.message : 'Could not save project memory.' }); }
       setStatus(id, 'verified');
       record(id, 'run.finished', {
         status: 'verified',
@@ -137,6 +152,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           : 'Independent verification passed after ' + result.attempts + ' repair attempt(s).'
       });
     } else {
+      try { saveDurableMemory({ scopeType: 'project', scopeId: project.id, memoryType: 'checkpoint', title: `Unverified project checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`, content: `Task: ${prompt.slice(0, 3000)}\nIndependent verification did not pass. Stop reason: ${result.stopReason}. Run ID: ${id}.`, confidence: 'unverified', source: 'project_run', sourceRef: id }); } catch (error) { record(id, 'memory.write.warning', { message: error instanceof Error ? error.message : 'Could not save project memory.' }); }
       const note = result.stopReason === 'repeated_failure'
         ? 'Stopped repairing because the same verification failure repeated.'
         : 'Stopped after the maximum of three repair attempts; independent verification still fails.';
@@ -164,6 +180,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       }
     }
     active.delete(id);
+    taskHandoffByRun.delete(id);
   }
 }
 

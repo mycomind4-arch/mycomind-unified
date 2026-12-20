@@ -34,22 +34,24 @@ Staging is restricted to the selected project inside `workspace/projects`, does 
 
 ## Original tool runtime
 
-The copied original Manus-compatible registry imports 149 tools in 29 categories. MycoMind Unified connects it as `original-tools` and exposes:
+The copied original Manus-compatible registry imports **all 149 tools across 29 categories**. MycoMind Unified connects it as the built-in `original-tools` MCP server and exposes every original tool schema to the agent:
 
-- `mycomind_original_tools_catalog` — discover all 149 tools and their execution status.
-- 60 low-risk tools — available to the agent through MCP after filtering blocked legacy operations.
-- 30 blocked tools — the original 26 blocked tools plus four additional low-risk operations withheld (notifications, persistent legacy memory writes and legacy shell-session output/listing).
-- 59 medium/high-risk tools — require a per-request approval through the Unified approval workflow; no blanket permission is granted.
+- **149 original tools discoverable** through MCP, plus `mycomind_original_tools_catalog` and `mycomind_request_tool_approval`.
+- **68 low-risk tools** are directly callable, subject to required provider credentials (for example GitHub CLI authentication).
+- **81 medium/high-risk tools** are discoverable and available through the one-time approval workflow. Calling one directly returns instructions to submit the exact name and arguments for approval.
+- **0 original tools are hidden or name-blocked** by the Unified adapter.
 
-When the existing GitHub CLI login is available, MycoMind Unified obtains its token in memory using `gh auth token` and passes it only to this read-only GitHub tool worker; the token value is not stored in the plugin database or project files. Without that login, GitHub tools are withheld. The runtime uses its own local data directory under `~/.mycomind/original-tools-data` and receives the selected project as its workspace when `MYCOMIND_PROJECT_PATH` is set; otherwise it uses `~/.mycomind/tool-workspace`. It does not use the original app's databases. The Python bridge uses the Unified-owned environment at `~/.mycomind/venv/bin/python`, configured by the plugin manager. Its requirements are installed from `backend/requirements.txt`; it no longer depends on `~/Standalone/.venv`.
+The built-in Original Tools and Library MCP servers are core workspace infrastructure and are automatically restored on every Unified server start. All connected MCP plugins are shared across all projects; there are no project-specific grants or allowlists.
 
-The 59 gated tools are not silently allowed just because the original application once had an approval gate. MycoMind Unified must enforce its own exact-action approval before each execution; blocked tools remain unavailable. The original arbitrary shell/Python, generic HTTP/fetch, legacy browser and project lifecycle helpers remain blocked.
+When the existing GitHub CLI login is available, MycoMind Unified obtains its token in memory using `gh auth token` and passes it only to this read-only GitHub tool worker; the token value is not stored in the plugin database or project files. Without that login, GitHub tool schemas remain visible but calls return an authentication-required error. The runtime uses its own local data directory under `~/.mycomind/original-tools-data` and receives the selected project as its workspace when `MYCOMIND_PROJECT_PATH` is set; otherwise it uses `~/.mycomind/tool-workspace`. It does not use the original app's databases. The Python bridge uses the Unified-owned environment at `~/.mycomind/venv/bin/python`, configured by the plugin manager. Its requirements are installed from `backend/requirements.txt`; it no longer depends on `~/Standalone/.venv`.
+
+The 81 medium/high-risk tools retain one-time, exact-action owner approval before execution. This is an execution safeguard, not a project access restriction: every tool schema is visible to the agent in every project. Low-risk tools are callable directly. No tool is removed from the imported catalog.
 
 ## Verification
 
-- Original tool registry import: 149 tools, 29 categories; 68 tools carry the original low-risk label before XX1's additional denylist.
-- MCP live smoke: catalog returned 149 entries (60 available, 30 blocked, 59 approval-gated, 0 withheld); `tools/list` exposed 60 low-risk tools plus catalog/request-approval controls, but not the hidden execute tool. A medium-risk `entity_create` request was queued in a temporary approval DB, and a direct call was correctly rejected. No medium/high-risk tool was executed.
-- Library and original-tools MCP servers connected and exposed their declared tool schemas.
+- Original tool registry import: 149 unique tools across 29 categories (68 low, 63 medium, 18 high).
+- Unified adapter policy: all 149 original tool schemas are exposed; 68 low-risk tools are directly callable and 81 medium/high-risk tools use one-time owner approval. The adapter no longer applies a name-based denylist.
+- Library and original-tools MCP servers are configured to auto-connect at Unified startup; live discovery/call verification is recorded after the current integration smoke test.
 - Unified typecheck and package checks are recorded in the engine consolidation inventory.
 - MycoMind UI Components package typecheck passed.
 - Legal Evidence Components package typecheck passed.
@@ -65,8 +67,8 @@ The 59 gated tools are not silently allowed just because the original applicatio
 - A request is stored in a separate local SQLite approval database and expires after 24 hours.
 - The Approvals page displays the risk level, full arguments and reason before the user can approve or reject.
 - Approval is single-use: pending → approved → executing → executed/failed. Rejected and expired requests cannot execute.
-- The hidden execution tool is not advertised to the agent. Only the local UI's approval action can call it. The approval-to-execution path is code-wired but still needs a live end-to-end action test.
-- Blocked tools remain blocked; there is no blanket permission or automatic allowlist.
+- The hidden execution tool is not advertised to the agent. Only the local UI's approval action can call it. The approval-to-execution path is code-wired and requires a live end-to-end action test.
+- All original tool schemas are available globally across projects. Medium/high-risk actions still require one-time owner approval; there are no per-project grants or allowlists.
 - The approval database is shared by the app and MCP subprocesses through `MYCOMIND_APPROVAL_DB`.
 
 
