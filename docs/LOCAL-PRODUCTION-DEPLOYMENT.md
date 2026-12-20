@@ -21,8 +21,12 @@ A public portfolio or product landing page may be hosted separately on Cloudflar
 5. Commit and push source changes; do not create paid resources without approval.
 
 ## Current status
-The source build and main test suite passed at commit 610ca83. A local production preview launcher is available at scripts/start-local-production.sh. It was smoke-tested with a temporary data home: UI, API settings and health responded successfully. Restart/persistence and browser interaction still need verification. No full-app cloud deployment has been made.
+The source build and main test suite passed at commit 610ca83. A local production preview launcher is available at scripts/start-local-production.sh. It was smoke-tested with a temporary data home: UI, API settings and health responded successfully. A subsequent isolated smoke test passed memory persistence across restart, browser rendering, and same-origin API access. Full interactive agent and task-resume journeys remain unverified. No full-app cloud deployment has been made.
 
 ## Launch
 
 After `npm run build`, run `bash scripts/start-local-production.sh` from the repository root. The default UI is http://127.0.0.1:5276 and API port is 4392. Ctrl-C stops the launcher. This uses Vite preview and the local TypeScript runtime, so it is a local production preview, not a hardened public server.
+
+## Repeatable smoke test
+
+Run `node scripts/smoke-local-production.mjs` after building. It uses temporary data and ports 4493/5377, and defaults to Google Chrome on macOS. Set `MYCOMIND_CHROME_PATH` for another Chromium executable. The temporary test directory is retained for inspection.
