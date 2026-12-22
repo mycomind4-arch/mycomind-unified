@@ -29,16 +29,22 @@ CREATE TABLE IF NOT EXISTS conversation_agent_preferences (conversation_id TEXT 
 CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, model TEXT, provider TEXT, created_at TEXT NOT NULL, FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
 CREATE INDEX IF NOT EXISTS idx_conversation_messages_conversation ON conversation_messages(conversation_id, created_at);
 `);
-// Idempotent additive migration: inspect first rather than swallowing every ALTER error.
-// Never delete user tables during application startup; obsolete data can be retired
-// later through an explicit, backed-up migration.
-const runColumns = sqlite.pragma('table_info(runs)') as Array<{ name: string }>;
-if (!runColumns.some((column) => column.name === 'mode')) {
-  sqlite.exec("ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'");
+// Idempotent additive migrations. A second server/test worker can open the
+// same SQLite file between PRAGMA and ALTER; if it wins that race, verify the
+// column now exists before treating the migration as complete.
+function addColumnIfMissing(table: string, column: string, statement: string) {
+  const columns = sqlite.pragma(`table_info(${table})`) as Array<{ name: string }>;
+  if (columns.some(item => item.name === column)) return;
+  try {
+    sqlite.exec(statement);
+  } catch (error) {
+    const refreshed = sqlite.pragma(`table_info(${table})`) as Array<{ name: string }>;
+    if (!refreshed.some(item => item.name === column)) throw error;
+  }
 }
-const conversationColumns = sqlite.pragma('table_info(conversations)') as Array<{ name: string }>;
-if (!conversationColumns.some(column => column.name === 'agent_thread_id')) {
-  sqlite.exec('ALTER TABLE conversations ADD COLUMN agent_thread_id TEXT');
-}
+// Never delete user tables during application startup; obsolete data can be
+// retired later through an explicit, backed-up migration.
+addColumnIfMissing('runs', 'mode', "ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'");
+addColumnIfMissing('conversations', 'agent_thread_id', 'ALTER TABLE conversations ADD COLUMN agent_thread_id TEXT');
 export const db = drizzle(sqlite, { schema });
 export { schema };
