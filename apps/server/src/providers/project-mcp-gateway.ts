@@ -204,7 +204,9 @@ async function requestWorkspaceCheck(args: Record<string, unknown>) {
   const reason = String(args.reason || '').trim();
   if (reason.length < 12) throw new Error('Explain why this verification check is needed in at least 12 characters.');
 
-  const command = plan.runner === 'node'\n    ? [plan.command, plan.scriptPath, ...plan.args].join(' ')\n    : [plan.command, ...plan.args].join(' ');
+  const command = plan.runner === 'node'
+    ? [plan.command, plan.scriptPath, ...plan.args].join(' ')
+    : [plan.command, ...plan.args].join(' ');
   const approval = createToolApproval({
     toolName: 'mycomind_workspace_run_check',
     risk: 'medium',
