@@ -54,7 +54,7 @@ try {
   console.log('PASS T01: 149 original tool schemas across ' + categoryCount + ' categories; risk distribution ' + JSON.stringify(risks));
 
   const currentTime = text(await client.callTool({ name: 'current_time', arguments: {} }));
-  assert(currentTime.includes('2026-12-22'));
+  assert(currentTime.includes(new Date().toISOString().slice(0, 10)), 'current_time must return the current UTC date');
   const found = text(await client.callTool({
     name: 'find_files',
     arguments: { pattern: 'tool-test.txt', path: '.', head_limit: 10 },
