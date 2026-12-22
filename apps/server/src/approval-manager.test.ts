@@ -67,6 +67,20 @@ describe('approval manager for native workspace checks', () => {
     expect(result.approval?.error).toContain('one test failed');
   });
 
+  it('records cancellation separately from failure', async () => {
+    mocks.startWorkspaceCheck.mockImplementation(async (check: string, approvalId: string, onComplete: (result: { check: string; status: 'cancelled'; exitCode: number; durationMs: number; output: string }) => void) => {
+      const result = { check, status: 'cancelled' as const, exitCode: 143, durationMs: 20, output: 'Cancellation requested' };
+      onComplete(result);
+      return { approvalId, ...result, startedAt: new Date().toISOString() };
+    });
+    const row = store.createToolApproval({ toolName: 'mycomind_workspace_run_check', risk: 'medium',
+      description: 'Run fixed tests.', reason: 'Verify cancellation.', args: { check: 'full-tests' } });
+    const result = await manager.approveAndExecute(row.id);
+    expect(result.approval?.status).toBe('cancelled');
+    expect(JSON.parse(result.approval!.result_json!)).toMatchObject({ status: 'cancelled', exitCode: 143 });
+    expect(manager.getApprovals('cancelled').some(item => item.id === row.id)).toBe(true);
+  });
+
   it('does not execute a workspace check from a rejected approval', async () => {
     const row = store.createToolApproval({
       toolName: 'mycomind_workspace_run_check',
