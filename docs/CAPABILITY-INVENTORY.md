@@ -180,3 +180,18 @@ The UI package test/build run was performed on 2026-12-20. It does not certify t
 | GitHub CI | `.github/workflows/mycomind-ci.yml` runs typecheck, automated tests, acceptance checks and production build on main pushes and pull requests | Workflow added; first GitHub run exposed a stale root npm lockfile; lockfile has now been regenerated and a clean rerun is pending |
 
 Verification performed 2026-12-22: repository TypeScript check passed; focused agent-workspace and chat/project routing tests passed (6 tests); `git diff --check` passed. This does not certify live provider execution or the entire application end-to-end.
+
+## MycoCommander approval-gated local execution — 2026-12-22
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Fixed self-workspace verification recipes | `apps/server/src/workspace-checks.ts` | Implemented for `typecheck` and focused `agent-tests`; no arbitrary command or path input |
+| Owner approval request | `mycomind_workspace_request_check` in the scoped MCP gateway | Implemented; queues exact recipe and rationale in the existing Approvals UI |
+| One-time approval execution | `approval-manager.ts` dispatches `mycomind_workspace_run_check` after pending → approved → executing transitions | Implemented in code; result and failure output are persisted in approval history |
+| Command boundary | Node executable + repository-contained script path; `execFile`, no shell; 3-minute timeout and 4 MiB output cap | Implemented; API keys, tokens, secrets and passwords are filtered from child environment |
+| Workspace authorization | Exact canonical `MYCOMIND_SELF_WORKSPACE` must still have an owner-granted read-write root | Implemented and covered by focused tests |
+| Browser control | Playwright tools in `project-mcp-gateway.ts` | Existing controlled browser; public HTTP(S) only plus exact local MycoMind dev origin; private/reserved network destinations blocked |
+| Separate MycoCommander companion | `mycomind4-arch/mycocommander` | Current companion is local stdio/read-only; no MycoCommander-owned remote pairing or general terminal control yet |
+| Live macOS approval journey | Local UI + server + real approved repository | Not yet verified; GitHub CI cannot certify the user's Mac runtime |
+
+This is the first constrained execution milestone, not a claim that full desktop control is complete. Future process recipes must remain fixed/allowlisted, owner-approved, auditable, cancellable and bounded. No unrestricted shell or public inbound listener is enabled.
