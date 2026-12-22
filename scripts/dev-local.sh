@@ -5,6 +5,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # Dedicated persistent MycoMind home. This is intentionally NOT ~/.mycomind-xx1.
+# Prefer the isolated original-tools Python environment when available.
+# An explicit MYCOMIND_PYTHON setting always takes precedence.
+if [[ -z "${MYCOMIND_PYTHON:-}" && -x "$HOME/.mycomind-python/bin/python" ]]; then
+  export MYCOMIND_PYTHON="$HOME/.mycomind-python/bin/python"
+fi
+
 export MYCOMIND_HOME="${MYCOMIND_HOME:-$HOME/.mycomind}"
 export MYCOMIND_DB_PATH="${MYCOMIND_DB_PATH:-$MYCOMIND_HOME/db.sqlite}"
 export MYCOMIND_APPROVAL_DB="${MYCOMIND_APPROVAL_DB:-$MYCOMIND_HOME/approvals.sqlite}"
