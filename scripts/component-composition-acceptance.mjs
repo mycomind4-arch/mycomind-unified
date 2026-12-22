@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { existsSync } from 'node:fs';
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -74,7 +75,9 @@ try{
  let ready=false;for(let i=0;i<80;i++){if(vite.exitCode!==null)throw new Error('Vite exited early');try{if((await fetch('http://127.0.0.1:'+port)).ok){ready=true;break}}catch{}await delay(250)}assert(ready);
  run(join(repo,'node_modules/.bin/vite'),['build','--config',join(project,'vite.config.ts')],project);
  console.log('PASS C03: Production build succeeded with both staged packages.');
- browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--no-sandbox']});
+ const configuredBrowser=process.env.MYCOMIND_BROWSER_EXECUTABLE,macChrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+ const executablePath=configuredBrowser||(existsSync(macChrome)?macChrome:undefined);
+ browser=await chromium.launch({... (executablePath?{executablePath}:{}),headless:true,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:'+port,{waitUntil:'networkidle'});
  await page.getByTestId('library-button').click();await page.getByTestId('library-button').click();
