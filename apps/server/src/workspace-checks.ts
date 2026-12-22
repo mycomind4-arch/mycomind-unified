@@ -73,7 +73,7 @@ export async function startApprovedWorkspaceCheck(check: string, approvalId: str
   if (processes.size > 120) for (const [id, entry] of processes) { if (entry.snapshot.status !== 'running') processes.delete(id); if (processes.size <= 100) break; }
   return { ...active.snapshot };
 }
-export function getWorkspaceCheckProcess(approvalId: string): WorkspaceCheckProcess|null { const active = processes.get(approvalId); return active ? { ...active.snapshot } : null; }
+export function getWorkspaceCheckProcess(approvalId: string): WorkspaceCheckProcess|null { const active = processes.get(approvalId); return active ? { ...active.snapshot, durationMs: active.snapshot.status === 'running' ? Date.now() - active.startedMs : active.snapshot.durationMs } : null; }
 export function cancelWorkspaceCheckProcess(approvalId: string): WorkspaceCheckProcess|null {
   const active = processes.get(approvalId);
   if (!active || active.snapshot.status !== 'running') return active ? { ...active.snapshot } : null;
