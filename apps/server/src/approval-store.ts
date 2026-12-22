@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 
-export type ToolApprovalStatus = 'pending'|'approved'|'rejected'|'executing'|'executed'|'failed'|'expired';
+export type ToolApprovalStatus = 'pending'|'approved'|'rejected'|'executing'|'executed'|'failed'|'cancelled'|'expired';
 export type ToolApproval = {
   id: string; tool_name: string; risk: 'medium'|'high'; description: string; reason: string;
   args_json: string; status: ToolApprovalStatus; requested_at: string; expires_at: string;
@@ -29,12 +29,32 @@ approvalDb.exec(`
 CREATE TABLE IF NOT EXISTS tool_approvals (
   id TEXT PRIMARY KEY, tool_name TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('medium','high')),
   description TEXT NOT NULL, reason TEXT NOT NULL, args_json TEXT NOT NULL,
-  status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','executing','executed','failed','expired')),
+  status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','executing','executed','failed','cancelled','expired')),
   requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, decided_at TEXT, executed_at TEXT,
   result_json TEXT, error TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tool_approvals_status_requested ON tool_approvals(status, requested_at DESC);
 `);
+
+// Upgrade the original CHECK constraint without discarding approval history.
+// The transaction serializes concurrent startup migrations.
+approvalDb.transaction(() => {
+  const schema = approvalDb.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='tool_approvals'").get() as { sql: string };
+  if (schema.sql.includes("'cancelled'")) return;
+  approvalDb.exec(`
+    ALTER TABLE tool_approvals RENAME TO tool_approvals_legacy;
+    CREATE TABLE tool_approvals (
+      id TEXT PRIMARY KEY, tool_name TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('medium','high')),
+      description TEXT NOT NULL, reason TEXT NOT NULL, args_json TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected','executing','executed','failed','cancelled','expired')),
+      requested_at TEXT NOT NULL, expires_at TEXT NOT NULL, decided_at TEXT, executed_at TEXT,
+      result_json TEXT, error TEXT
+    );
+    INSERT INTO tool_approvals SELECT * FROM tool_approvals_legacy;
+    DROP TABLE tool_approvals_legacy;
+    CREATE INDEX IF NOT EXISTS idx_tool_approvals_status_requested ON tool_approvals(status, requested_at DESC);
+  `);
+}).immediate();
 
 export function createToolApproval(input: { toolName: string; risk: 'medium'|'high'; description: string; reason: string; args: Record<string, unknown> }) {
   const argsJson = JSON.stringify(input.args);
@@ -50,7 +70,7 @@ export function getToolApproval(id: string): ToolApproval | undefined {
   return approvalDb.prepare('SELECT * FROM tool_approvals WHERE id=?').get(id) as ToolApproval|undefined;
 }
 export function listToolApprovals(status = 'pending', limit = 100) {
-  if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','expired'].includes(status)) throw new Error('Invalid approval status.');
+  if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
   const rows = status === 'all'
     ? approvalDb.prepare('SELECT * FROM tool_approvals ORDER BY requested_at DESC LIMIT ?').all(Math.max(1, Math.min(limit, 200)))
     : approvalDb.prepare('SELECT * FROM tool_approvals WHERE status=? ORDER BY requested_at DESC LIMIT ?').all(status, Math.max(1, Math.min(limit, 200)));
@@ -62,7 +82,7 @@ export function transitionToolApproval(id: string, from: ToolApprovalStatus, to:
     .run(to, decided ? 1 : 0, now, id, from, now);
   return result.changes === 1;
 }
-export function finishToolApproval(id: string, status: 'executed'|'failed', result: unknown, error?: string) {
+export function finishToolApproval(id: string, status: 'executed'|'failed'|'cancelled', result: unknown, error?: string) {
   const now = new Date().toISOString();
   approvalDb.prepare('UPDATE tool_approvals SET status=?, executed_at=?, result_json=?, error=? WHERE id=? AND status=?')
     .run(status, now, result === undefined ? null : JSON.stringify(result).slice(0, 200_000), error?.slice(0, 4000) || null, id, 'executing');
