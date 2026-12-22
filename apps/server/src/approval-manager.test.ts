@@ -3,8 +3,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 
-const mocks = vi.hoisted(() => ({ executeCheck: vi.fn(), callPluginTool: vi.fn() }));
-vi.mock('./workspace-checks', () => ({ executeApprovedWorkspaceCheck: mocks.executeCheck }));
+const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn() }));
+vi.mock('./workspace-checks', () => ({
+  startApprovedWorkspaceCheck: mocks.startWorkspaceCheck,
+  getWorkspaceCheckProcess: mocks.getWorkspaceCheckProcess,
+  cancelWorkspaceCheckProcess: mocks.cancelWorkspaceCheckProcess
+}));
 vi.mock('./plugin-manager', () => ({ callPluginTool: mocks.callPluginTool }));
 
 const approvalDbPath = join(tmpdir(), 'mycomind-approval-manager-test-' + process.pid + '-' + Date.now() + '.sqlite');
@@ -13,13 +17,19 @@ const store = await import('./approval-store');
 const manager = await import('./approval-manager');
 
 beforeEach(() => {
-  mocks.executeCheck.mockReset();
+  mocks.startWorkspaceCheck.mockReset();
+  mocks.getWorkspaceCheckProcess.mockReset();
+  mocks.cancelWorkspaceCheckProcess.mockReset();
   mocks.callPluginTool.mockReset();
 });
 
 describe('approval manager for native workspace checks', () => {
   it('consumes a one-time approval before running the fixed workspace check', async () => {
-    mocks.executeCheck.mockResolvedValue({ check: 'typecheck', status: 'passed', exitCode: 0, output: 'typecheck passed' });
+    mocks.startWorkspaceCheck.mockImplementation(async (check: string, approvalId: string, onComplete: (result: { check: string; status: 'passed'|'failed'|'cancelled'; exitCode: number|null; durationMs: number; output: string }) => void) => {
+      const result = { check, status: 'passed' as const, exitCode: 0, durationMs: 18, output: 'typecheck passed' };
+      onComplete(result);
+      return { approvalId, ...result, startedAt: new Date().toISOString() };
+    });
     const row = store.createToolApproval({
       toolName: 'mycomind_workspace_run_check',
       risk: 'medium',
@@ -29,14 +39,19 @@ describe('approval manager for native workspace checks', () => {
     });
 
     const result = await manager.approveAndExecute(row.id);
-    expect(mocks.executeCheck).toHaveBeenCalledWith('typecheck');
+    expect(mocks.startWorkspaceCheck).toHaveBeenCalledWith('typecheck', row.id, expect.any(Function));
     expect(mocks.callPluginTool).not.toHaveBeenCalled();
-    expect(result.result).toMatchObject({ status: 'passed', exitCode: 0 });
+    expect(result.process).toMatchObject({ status: 'passed', exitCode: 0 });
     expect(result.approval?.status).toBe('executed');
+    expect(result.approval?.result_json).toContain('typecheck passed');
   });
 
   it('records failed verification output without marking the approval successful', async () => {
-    mocks.executeCheck.mockResolvedValue({ check: 'agent-tests', status: 'failed', exitCode: 1, output: 'one test failed' });
+    mocks.startWorkspaceCheck.mockImplementation(async (check: string, approvalId: string, onComplete: (result: { check: string; status: 'passed'|'failed'|'cancelled'; exitCode: number|null; durationMs: number; output: string }) => void) => {
+      const result = { check, status: 'failed' as const, exitCode: 1, durationMs: 21, output: 'one test failed' };
+      onComplete(result);
+      return { approvalId, ...result, startedAt: new Date().toISOString() };
+    });
     const row = store.createToolApproval({
       toolName: 'mycomind_workspace_run_check',
       risk: 'medium',
@@ -46,6 +61,8 @@ describe('approval manager for native workspace checks', () => {
     });
 
     const result = await manager.approveAndExecute(row.id);
+    expect(mocks.startWorkspaceCheck).toHaveBeenCalledWith('agent-tests', row.id, expect.any(Function));
+    expect(result.process).toMatchObject({ status: 'failed', exitCode: 1, output: 'one test failed' });
     expect(result.approval?.status).toBe('failed');
     expect(result.approval?.error).toContain('one test failed');
   });
@@ -61,7 +78,7 @@ describe('approval manager for native workspace checks', () => {
     store.transitionToolApproval(row.id, 'pending', 'rejected', true);
 
     await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
-    expect(mocks.executeCheck).not.toHaveBeenCalled();
+    expect(mocks.startWorkspaceCheck).not.toHaveBeenCalled();
   });
 });
 
