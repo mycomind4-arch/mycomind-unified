@@ -172,7 +172,7 @@ export async function removeBuiltInGoogleDrive() { await removePlugin('google-dr
 export function codexMcpServers(workspaceContext: string, taskHandoffId?: string): Record<string, unknown> {
   if (!workspaceContext) return {};
   const connectedPlugins = rows().filter(item => item.enabled);
-  const envVars = new Set(['PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL','MYCOMIND_HOME','MYCOMIND_DB_PATH','MYCOMIND_PROJECTS_ROOT','MYCOMIND_PROJECT_PATH','MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_APPROVAL_DB','MYCOMIND_PUBLIC_DIR']);
+  const envVars = new Set(['PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL','MYCOMIND_HOME','MYCOMIND_SELF_WORKSPACE','MYCOMIND_DB_PATH','MYCOMIND_PROJECTS_ROOT','MYCOMIND_PROJECT_PATH','MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_APPROVAL_DB','MYCOMIND_PUBLIC_DIR']);
   for (const row of connectedPlugins) for (const key of JSON.parse(row.env_keys_json) as string[]) envVars.add(key);
   const gatewayScript = resolve(projectRoot, 'apps/server/src/providers/project-mcp-gateway.ts');
   return {

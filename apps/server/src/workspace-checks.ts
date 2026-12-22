@@ -67,7 +67,7 @@ export async function executeApprovedWorkspaceCheck(check: string): Promise<Work
   // Never invoke a shell and never pass the server's API keys or provider credentials
   // into project test processes.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !/(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key)
+    !/(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key)
   ));
 
   try {

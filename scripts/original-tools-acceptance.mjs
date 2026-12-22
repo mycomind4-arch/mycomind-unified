@@ -26,7 +26,7 @@ const transport = new StdioClientTransport({
   command: process.execPath,
   args: ['--import', 'tsx', 'apps/server/src/providers/original-tools-mcp.ts'],
   env,
-  stderr: 'pipe',
+  stderr: 'inherit',
 });
 const text = result => {
   assert(!result.isError, result.content?.map(item => item.text || '').join('\n'));

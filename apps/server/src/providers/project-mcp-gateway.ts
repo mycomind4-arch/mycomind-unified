@@ -190,7 +190,7 @@ const workspaceCheckTools = [
 ];
 
 async function requestWorkspaceCheck(args: Record<string, unknown>) {
-  if (workspaceContext !== 'self') throw new Error('Workspace checks can only be requested from the MycoMind self-workspace.');
+  if (workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:')) throw new Error('Workspace checks can only be requested from the MycoMind self-workspace or an ordinary conversation.');
   const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
   if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
   const selfRoot = await realpath(configuredRoot);
@@ -403,7 +403,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...browserTools, ...workspaceCheckTools, ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...browserTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
