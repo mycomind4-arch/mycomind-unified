@@ -24,6 +24,12 @@ describe('approval-gated MycoMind workspace checks', () => {
     expect(plan.command).toBe(process.execPath);
     expect(plan.scriptPath).toBe('/tmp/mycomind/node_modules/typescript/bin/tsc');
     expect(plan.args).toEqual(['--noEmit']);
+    expect(getWorkspaceCheckPlan('full-tests', '/tmp/mycomind').args).toEqual(['run', '--reporter=dot']);
+    expect(getWorkspaceCheckPlan('production-build', '/tmp/mycomind')).toMatchObject({
+      runner: 'npm', command: 'npm', scriptPath: null, args: ['run', 'build'], timeoutMs: 600_000
+    });
+    expect(getWorkspaceCheckPlan('tool-acceptance', '/tmp/mycomind').scriptPath).toBe('/tmp/mycomind/scripts/original-tools-acceptance.mjs');
+    expect(getWorkspaceCheckPlan('component-acceptance', '/tmp/mycomind').scriptPath).toBe('/tmp/mycomind/scripts/component-composition-acceptance.mjs');
     expect(() => getWorkspaceCheckPlan('rm -rf /', '/tmp/mycomind')).toThrow('Choose one of the supported fixed checks');
   });
 
@@ -39,6 +45,7 @@ describe('approval-gated MycoMind workspace checks', () => {
     expect(result.status).toBe('passed');
     expect(result.exitCode).toBe(0);
     expect(result.output).toContain('APPROVED_CHECK_RAN');
+    expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
 
   it('rejects checks when the repository is only read-only', async () => {
