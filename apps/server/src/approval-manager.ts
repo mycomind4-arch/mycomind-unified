@@ -3,7 +3,7 @@ import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getTo
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 
 export function getApprovals(status = 'pending') {
-  if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','expired'].includes(status)) throw new Error('Invalid approval status.');
+  if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
   const rows = listToolApprovals(status);
   for (const row of rows) if (row.status === 'pending' && row.expires_at <= new Date().toISOString()) expireToolApproval(row.id);
   return listToolApprovals(status).map(row => row.tool_name === 'mycomind_workspace_run_check'
@@ -36,7 +36,7 @@ export async function approveAndExecute(id: string) {
     try {
       const args = JSON.parse(row.args_json) as Record<string, unknown>;
       const process = await startApprovedWorkspaceCheck(String(args.check || ''), id, result => {
-        finishToolApproval(id, result.status === 'passed' ? 'executed' : 'failed', result, result.status === 'failed' || result.status === 'cancelled' ? result.output : undefined);
+        finishToolApproval(id, result.status === 'passed' ? 'executed' : result.status === 'cancelled' ? 'cancelled' : 'failed', result, result.status === 'failed' || result.status === 'cancelled' ? result.output : undefined);
       });
       return { approval: getToolApproval(id), process };
     } catch (error) {
