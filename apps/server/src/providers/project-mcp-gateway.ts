@@ -1,7 +1,5 @@
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { realpath } from 'node:fs/promises';
 import { lookup } from 'node:dns/promises';
 import { existsSync } from 'node:fs';
@@ -17,6 +15,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { sqlite } from '../db';
 import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
 import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile } from './local-filesystem';
+import { createToolApproval } from '../approval-store';
+import { getWorkspaceCheckPlan } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
 import { searchWeb } from '../web-search';
 
@@ -27,7 +27,6 @@ type Upstream = { client: Client; transport: StdioClientTransport };
 let workspaceContext = String(process.argv[2] || '').trim();
 const taskHandoffId = String(process.argv[3] || '').trim();
 const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(homedir(), '.mycomind/workspace/projects'));
-const execFileAsync = promisify(execFile);
 const conversationsRoot = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'workspace', 'conversations');
 const upstreams = new Map<string, Upstream>();
 const aliases = new Map<string, GatewayTool>();
@@ -176,19 +175,22 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
 
 const workspaceCheckTools = [
   {
-    name: 'mycomind_workspace_run_check',
-    description: 'Run one of MycoMind’s fixed, non-shell verification checks in the exact owner-approved self-workspace. Supported checks: typecheck, agent-tests. No arbitrary commands or paths are accepted.',
+    name: 'mycomind_workspace_request_check',
+    description: 'Request one-time owner approval to run one fixed verification check in the exact owner-approved MycoMind self-workspace. Supported checks: typecheck, agent-tests. Nothing executes until the owner approves it in MycoMind Approvals.',
     inputSchema: {
       type: 'object',
-      properties: { check: { type: 'string', enum: ['typecheck', 'agent-tests'] } },
-      required: ['check'],
+      properties: {
+        check: { type: 'string', enum: ['typecheck', 'agent-tests'] },
+        reason: { type: 'string', minLength: 12, maxLength: 1000, description: 'Explain why this check is needed.' }
+      },
+      required: ['check', 'reason'],
       additionalProperties: false
     }
   }
 ];
 
-async function callWorkspaceCheck(args: Record<string, unknown>) {
-  if (workspaceContext !== 'self') throw new Error('Workspace checks are available only in the explicitly approved MycoMind self-workspace.');
+async function requestWorkspaceCheck(args: Record<string, unknown>) {
+  if (workspaceContext !== 'self') throw new Error('Workspace checks can only be requested from the MycoMind self-workspace.');
   const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
   if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
   const selfRoot = await realpath(configuredRoot);
@@ -196,48 +198,26 @@ async function callWorkspaceCheck(args: Record<string, unknown>) {
   if (!approved) throw new Error('Workspace checks require explicit read-write approval for the exact MycoMind source repository.');
 
   const check = String(args.check || '');
-  const plans: Record<string, { command: string; args: string[] }> = {
-    typecheck: {
-      command: resolve(selfRoot, 'node_modules/.bin/tsc'),
-      args: ['--noEmit']
-    },
-    'agent-tests': {
-      command: resolve(selfRoot, 'node_modules/.bin/vitest'),
-      args: ['run', '--reporter=dot',
-        'apps/server/src/agents/antigravity.test.ts',
-        'apps/server/src/agents/provider-router.test.ts',
-        'apps/server/src/agents/chat-and-run-routing.test.ts',
-        'apps/server/src/plugin-manager.test.ts'
-      ]
-    }
-  };
-  const plan = plans[check];
-  if (!plan) throw new Error('Choose one of the supported fixed checks: typecheck or agent-tests.');
+  const plan = getWorkspaceCheckPlan(check, selfRoot);
+  const reason = String(args.reason || '').trim();
+  if (reason.length < 12) throw new Error('Explain why this verification check is needed in at least 12 characters.');
 
-  const started = Date.now();
-  try {
-    const result = await execFileAsync(plan.command, plan.args, {
-      cwd: selfRoot,
-      env: process.env,
-      timeout: 180000,
-      maxBuffer: 4 * 1024 * 1024,
-      encoding: 'utf8'
-    });
-    return {
-      check,
-      status: 'passed',
-      exitCode: 0,
-      output: (String(result.stdout || '') + String(result.stderr || '')).slice(-16000)
-    };
-  } catch (error) {
-    const failure = error as Error & { code?: number | string; stdout?: string; stderr?: string };
-    return {
-      check,
-      status: 'failed',
-      exitCode: typeof failure.code === 'number' ? failure.code : null,
-      output: (String(failure.stdout || '') + String(failure.stderr || '') + '\n' + failure.message).slice(-16000)
-    };
-  }
+  const command = [plan.command, plan.scriptPath, ...plan.args].join(' ');
+  const approval = createToolApproval({
+    toolName: 'mycomind_workspace_run_check',
+    risk: 'medium',
+    description: `Run ${plan.label} in the approved MycoMind source repository. Exact command: ${command}`,
+    reason,
+    args: { check: plan.check }
+  });
+  return {
+    status: 'pending_approval',
+    approvalId: approval.id,
+    tool: 'mycomind_workspace_run_check',
+    risk: 'medium',
+    expiresAt: approval.expires_at,
+    message: 'Nothing has executed. Review the exact command and approve it once in MycoMind Approvals.'
+  };
 }
 
 const taskHandoffTools = [
@@ -469,12 +449,12 @@ async function main() {
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Task handoff operation failed.' }], isError: true };
       }
     }
-    if (request.params.name === 'mycomind_workspace_run_check') {
+    if (request.params.name === 'mycomind_workspace_request_check') {
       const started = Date.now();
       try {
-        const result = await callWorkspaceCheck((request.params.arguments || {}) as Record<string, unknown>);
-        audit('mycomind-workspace-check', String((request.params.arguments || {}).check || ''), result.status === 'passed' ? 'succeeded' : 'failed', Date.now() - started, result.status === 'passed' ? null : 'CHECK_FAILED');
-        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: result.status !== 'passed' };
+        const result = await requestWorkspaceCheck((request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-workspace-check-request', String((request.params.arguments || {}).check || ''), 'succeeded', Date.now() - started);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
         audit('mycomind-workspace-check', String((request.params.arguments || {}).check || ''), 'failed', Date.now() - started, 'CHECK_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Workspace check failed.' }], isError: true };
