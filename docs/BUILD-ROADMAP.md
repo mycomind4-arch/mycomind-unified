@@ -198,3 +198,14 @@ Acceptance: one canonical, accessible navigation shell can be reused across Myco
 - [ ] Verify the full GitHub-hosted CI workflow after its first push.
 
 Acceptance: the agent retains a stable identity across restarts/upgrades, applies it in chat and build workflows, and can be improved without bypassing owner permissions or security controls.
+
+### MycoCommander approval-gated local execution — 2026-12-22
+
+- [x] Reuse the existing MycoMind Approvals screen and SQLite approval queue rather than add another control panel.
+- [x] Replace direct self-workspace check execution with a one-time owner approval request for the fixed `typecheck` and `agent-tests` recipes.
+- [x] Execute only the fixed Node-based scripts with `execFile` (no shell), exact self-repository path validation, explicit read-write root approval, time/output limits, and provider-secret environment filtering.
+- [x] Add focused tests for allowlisted commands, approved-root enforcement, one-time approval consumption, and failed-check reporting.
+- [ ] Verify the approval → execution → result journey in the live macOS app.
+- [ ] Expand the fixed recipe catalog to safe build/test/process tasks, with cancellation and process-output tracking.
+- [ ] Add owner-managed pairing/status for the separate MycoCommander companion; its current stdio companion remains read-only.
+- [ ] Do not add a generic unrestricted shell or public inbound listener. Any future command capability must remain scoped, explicit, audited and owner-approved.
