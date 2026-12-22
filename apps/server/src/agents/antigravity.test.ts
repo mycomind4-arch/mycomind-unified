@@ -94,7 +94,7 @@ rl.on('line', () => {
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_filesystem_list_roots)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_browser_navigate)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_web_search)');
-    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_workspace_run_check)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_workspace_request_check)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_library_search)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_library_list)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_library_inspect)');
