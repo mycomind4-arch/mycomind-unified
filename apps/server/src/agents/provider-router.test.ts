@@ -5,15 +5,18 @@ const tempEnv = vi.hoisted(() => {
   const base = (process.env.TMPDIR || '/tmp').replace(/\/$/, '');
   const dir = `${base}/mycomind-provider-router-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const fakeAgy = `${dir}/fake-agy`;
+  const fakeGemini = `${dir}/fake-gemini`;
   process.env.MYCOMIND_HOME = dir;
   process.env.MYCOMIND_DB_PATH = `${dir}/db.sqlite`;
   process.env.MYCOMIND_AGY_PATH = fakeAgy;
-  return { dir, fakeAgy };
+  return { dir, fakeAgy, fakeGemini };
 });
 
 mkdirSync(tempEnv.dir, { recursive: true });
 writeFileSync(tempEnv.fakeAgy, '#!/bin/sh\nexit 0\n', 'utf8');
 chmodSync(tempEnv.fakeAgy, 0o755);
+writeFileSync(tempEnv.fakeGemini, '#!/bin/sh\nexit 0\n', 'utf8');
+chmodSync(tempEnv.fakeGemini, 0o755);
 
 import { sqlite } from '../db';
 import { runCodexAdapter } from './codex';
@@ -33,17 +36,20 @@ vi.mock('./ollama-local', () => ({ isLocalOllamaReady: vi.fn().mockResolvedValue
 beforeEach(() => {
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.MYCOMIND_AGY_PATH = tempEnv.fakeAgy;
+  process.env.MYCOMIND_GEMINI_PATH = tempEnv.fakeGemini;
   sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','gemini-cli','ollama')").run();
   vi.clearAllMocks();
 });
 
 afterEach(() => {
   delete process.env.GEMINI_API_KEY;
+  delete process.env.MYCOMIND_GEMINI_PATH;
   sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','gemini-cli','ollama')").run();
 });
 
 afterAll(() => {
   delete process.env.MYCOMIND_AGY_PATH;
+  delete process.env.MYCOMIND_GEMINI_PATH;
   rmSync(tempEnv.dir, { recursive: true, force: true });
 });
 
