@@ -22,6 +22,7 @@ export async function approveAndExecute(id: string) {
   if (row.expires_at <= new Date().toISOString()) { expireToolApproval(id); throw new Error('This approval request expired. Ask the agent to submit it again.'); }
   if (!transitionToolApproval(id, 'pending', 'approved', true)) throw new Error('This approval expired or was already decided.');
   if (row.tool_name === 'mycomind_workspace_run_check') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This workspace check approval could not be consumed.');
     try {
       const args = JSON.parse(row.args_json) as Record<string, unknown>;
       const result = await executeApprovedWorkspaceCheck(String(args.check || ''));
