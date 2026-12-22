@@ -199,3 +199,13 @@ This is the first constrained execution milestone, not a claim that full desktop
 The gateway receives the canonical self-workspace path from the main server environment; project runs do not expose the self-workspace check tool. The CI runner installs the minimal Python dependencies required by the archived original-tool acceptance harness (`requests` and `APScheduler`) rather than assuming a developer virtual environment exists.
 
 The component acceptance browser step now selects an explicitly configured browser or macOS Chrome when present, and otherwise uses Playwright-managed Chromium. GitHub Actions installs Chromium with its Linux dependencies before the visual interaction checks.
+
+## MycoCommander native filesystem search and copy — 2026-12-22
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Approved-root filename search | `searchApprovedFiles()` in `local-filesystem.ts` | Implemented; skips symlinks, credential paths and dependency/build folders; maximum 5,000 entries, depth 10 and 100 results |
+| Optional text search | Same function with `includeContent=true` | Implemented; UTF-8 text only, 1 MB per file and 10 MB total scanned, bounded snippets |
+| Safe file copy | `copyApprovedFile()` | Implemented for files up to 50 MB within one read-write approved root; exclusive destination creation; no overwrite or symlink following |
+| Native MCP exposure | `mycomind_filesystem_search` and `mycomind_filesystem_copy_file` | Added to the local gateway and audited with existing filesystem tool logging |
+| Live macOS behavior | User's local app and real approved folders | Not yet verified; GitHub CI can verify code/tests, not local permissions or live filesystem state |

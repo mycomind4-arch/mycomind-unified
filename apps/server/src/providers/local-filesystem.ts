@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, lstat, mkdir, readdir, realpath, rename, stat } from 'node:fs/promises';
+import { open, lstat, mkdir, readdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import { resolve, relative, sep, isAbsolute, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { sqlite } from '../db';
@@ -139,4 +139,111 @@ export async function moveApprovedFile(rootId: string, fromPath: string, toPath:
   });
   await rename(source, destination);
   return { moved: fromPath, to: toPath };
+}
+
+
+const blockedSearchDirectories = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.cache', '.next', '.turbo']);
+const isSensitivePathPart = (part: string) =>
+  /^\.env($|\.)/i.test(part) || /^(credentials|secret)/i.test(part) || ['.ssh', '.gnupg'].includes(part);
+
+export async function searchApprovedFiles(
+  rootId: string,
+  query: string,
+  relativePath = '',
+  includeContent = false,
+  limit = 100
+) {
+  const root = rootById(rootId);
+  const needle = String(query || '').trim().toLocaleLowerCase();
+  if (!needle || needle.length > 200) throw new Error('Enter a search phrase between 1 and 200 characters.');
+  const start = relativeTarget(root, relativePath, true);
+  const { actual, info } = await assertExistingInside(root, start);
+  if (!info.isDirectory()) throw new Error('Search starting path must be a directory.');
+
+  const maxResults = Math.max(1, Math.min(Number.isFinite(limit) ? Math.floor(limit) : 100, 100));
+  const results: Array<{ path: string; match: 'name' | 'content'; snippet?: string }> = [];
+  let visited = 0;
+  let scannedBytes = 0;
+  const maxEntries = 5000;
+  const maxDepth = 10;
+  const maxFileBytes = 1024 * 1024;
+  const maxTotalBytes = 10 * 1024 * 1024;
+
+  async function visit(directory: string, depth: number): Promise<void> {
+    if (depth > maxDepth || visited >= maxEntries || results.length >= maxResults) return;
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (visited >= maxEntries || results.length >= maxResults) break;
+      visited += 1;
+      if (entry.isSymbolicLink() || isSensitivePathPart(entry.name)) continue;
+      const child = resolve(directory, entry.name);
+      const relativeName = relative(root.path, child).split(sep).join('/');
+      if (entry.isDirectory()) {
+        if (!blockedSearchDirectories.has(entry.name)) await visit(child, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (entry.name.toLocaleLowerCase().includes(needle)) {
+        results.push({ path: relativeName, match: 'name' });
+        continue;
+      }
+      if (!includeContent || results.length >= maxResults) continue;
+      const metadata = await lstat(child).catch(() => null);
+      if (!metadata || !metadata.isFile() || metadata.isSymbolicLink() || metadata.size > maxFileBytes) continue;
+      if (scannedBytes + metadata.size > maxTotalBytes) continue;
+      let handle;
+      try {
+        handle = await open(child, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+        const bytes = await handle.readFile();
+        if (bytes.byteLength > maxFileBytes || scannedBytes + bytes.byteLength > maxTotalBytes || bytes.includes(0)) continue;
+        scannedBytes += bytes.byteLength;
+        const content = bytes.toString('utf8');
+        if (!Buffer.from(content, 'utf8').equals(bytes)) continue;
+        const index = content.toLocaleLowerCase().indexOf(needle);
+        if (index >= 0) {
+          const startAt = Math.max(0, index - 100);
+          const endAt = Math.min(content.length, index + needle.length + 140);
+          results.push({ path: relativeName, match: 'content', snippet: content.slice(startAt, endAt).replace(/\s+/g, ' ').trim() });
+        }
+      } catch {
+        // A file may become unavailable or be replaced while a bounded search is running.
+      } finally {
+        await handle?.close().catch(() => {});
+      }
+    }
+  }
+
+  await visit(actual, 0);
+  return { results, visitedEntries: visited, contentBytesScanned: scannedBytes, truncated: visited >= maxEntries || results.length >= maxResults };
+}
+
+export async function copyApprovedFile(rootId: string, fromPath: string, toPath: string) {
+  const root = rootById(rootId, true);
+  const source = relativeTarget(root, fromPath);
+  const destination = relativeTarget(root, toPath);
+  const { actual, info } = await assertExistingInside(root, source);
+  if (!info.isFile()) throw new Error('Only regular files can be copied.');
+  if (info.size > 50 * 1024 * 1024) throw new Error('Files larger than 50 MB cannot be copied by this operation.');
+  await assertParentInside(root, destination);
+
+  let sourceHandle;
+  let destinationHandle;
+  try {
+    sourceHandle = await open(actual, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    destinationHandle = await open(destination, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
+    const bytes = await sourceHandle.readFile();
+    if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('Source file grew beyond the 50 MB copy limit.');
+    await destinationHandle.writeFile(bytes);
+    return { copied: fromPath, to: toPath, bytes: bytes.byteLength };
+  } catch (error) {
+    if (destinationHandle) {
+      await destinationHandle.close().catch(() => {});
+      destinationHandle = undefined;
+      await unlink(destination).catch(() => {});
+    }
+    throw error;
+  } finally {
+    await sourceHandle?.close().catch(() => {});
+    await destinationHandle?.close().catch(() => {});
+  }
 }

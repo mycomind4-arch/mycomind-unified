@@ -14,7 +14,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { sqlite } from '../db';
 import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
-import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile } from './local-filesystem';
+import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile, searchApprovedFiles, copyApprovedFile } from './local-filesystem';
 import { createToolApproval } from '../approval-store';
 import { getWorkspaceCheckPlan } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
@@ -42,7 +42,9 @@ const filesystemTools = [
   { name: 'mycomind_filesystem_write_file', description: 'Edit an existing regular text file (maximum 1 MB) inside a root explicitly granted read-write access. No symlinks or credential paths.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, path: { type: 'string' }, content: { type: 'string' } }, required: ['rootId','path','content'], additionalProperties: false } },
   { name: 'mycomind_filesystem_create_file', description: 'Create a new text file inside a root explicitly granted read-write access. Does not overwrite existing files.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, path: { type: 'string' }, content: { type: 'string' } }, required: ['rootId','path'], additionalProperties: false } },
   { name: 'mycomind_filesystem_create_directory', description: 'Create one directory level inside a root explicitly granted read-write access.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, path: { type: 'string' } }, required: ['rootId','path'], additionalProperties: false } },
-  { name: 'mycomind_filesystem_move_file', description: 'Move a regular file within the same approved read-write root. Destination must not already exist.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, fromPath: { type: 'string' }, toPath: { type: 'string' } }, required: ['rootId','fromPath','toPath'], additionalProperties: false } }
+  { name: 'mycomind_filesystem_move_file', description: 'Move a regular file within the same approved read-write root. Destination must not already exist.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, fromPath: { type: 'string' }, toPath: { type: 'string' } }, required: ['rootId','fromPath','toPath'], additionalProperties: false } },
+  { name: 'mycomind_filesystem_search', description: 'Search filenames inside an owner-approved folder. Optional text search scans only bounded UTF-8 text files, skips symlinks, credentials, dependency/build folders, and returns bounded snippets.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, query: { type: 'string', minLength: 1, maxLength: 200 }, path: { type: 'string' }, includeContent: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['rootId','query'], additionalProperties: false } },
+  { name: 'mycomind_filesystem_copy_file', description: 'Copy one regular file within the same approved read-write root, up to 50 MB. Destination must not exist; symlinks are not followed.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, fromPath: { type: 'string' }, toPath: { type: 'string' } }, required: ['rootId','fromPath','toPath'], additionalProperties: false } }
 ];
 
 // Agents may search shared global memory and their current workspace scope.
@@ -306,6 +308,8 @@ async function callFilesystemTool(name: string, args: Record<string, unknown>) {
     case 'mycomind_filesystem_create_file': return createApprovedFile(String(args.rootId || ''), String(args.path || ''), String(args.content ?? ''));
     case 'mycomind_filesystem_create_directory': return createApprovedDirectory(String(args.rootId || ''), String(args.path || ''));
     case 'mycomind_filesystem_move_file': return moveApprovedFile(String(args.rootId || ''), String(args.fromPath || ''), String(args.toPath || ''));
+    case 'mycomind_filesystem_search': return searchApprovedFiles(String(args.rootId || ''), String(args.query || ''), String(args.path || ''), args.includeContent === true, Number(args.limit || 100));
+    case 'mycomind_filesystem_copy_file': return copyApprovedFile(String(args.rootId || ''), String(args.fromPath || ''), String(args.toPath || ''));
     default: throw new Error('Unknown MycoMind filesystem tool.');
   }
 }

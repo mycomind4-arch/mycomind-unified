@@ -34,12 +34,12 @@ Reuse the current Codex workspace access, original Manus file tools and MycoComm
 
 - [x] Locate and audit MycoCommander source and its local runtime configuration.
 - [x] Implement first-party owner-approved filesystem roots with explicit read-only/read-write grants.
-- [ ] Add filesystem search/copy; list/read/create/edit/move are implemented.
+- [x] Add bounded filename/text search and safe same-root file copy; search skips symlinks, credential paths and dependency/build directories, and caps traversal, text bytes and result count.
 - [x] Canonicalize paths; reject traversal and unsafe symlink escapes; prevent writes outside granted roots.
 - [ ] Add operation-specific permission levels and confirmation for future destructive operations. Current provider supports read/read-write roots; delete is deliberately not exposed.
 - [x] Audit filesystem tool invocations without storing file contents or raw arguments.
 - [ ] Verify native terminal/browser workflows; desktop GUI control remains optional escalation.
-- [ ] Expand filesystem tests for large files, Unicode paths, concurrent writes, macOS denied paths and recovery.
+- [ ] Expand filesystem tests for large files, Unicode paths, concurrent writes, macOS denied paths and recovery. Search/copy tests now cover bounded text search, excluded paths, symlink handling and no-overwrite copying.
 
 Acceptance: MycoMind can work directly in owner-approved folders outside a selected app project, without relying on Desktop Commander as a required product. It never silently receives unrestricted disk access.
 

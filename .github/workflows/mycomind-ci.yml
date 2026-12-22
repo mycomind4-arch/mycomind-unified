@@ -40,8 +40,6 @@ jobs:
         run: npm run typecheck
       - name: Run automated tests
         run: npm test
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
       - name: Run tool and component acceptance checks
         run: |
           npm run test:acceptance:tools

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApprovedDirectory, createApprovedFile, grantApprovedFilesystemRoot, listApprovedDirectory, moveApprovedFile, readApprovedFile, revokeApprovedFilesystemRoot, writeApprovedFile } from './local-filesystem';
+import { copyApprovedFile, createApprovedDirectory, createApprovedFile, grantApprovedFilesystemRoot, listApprovedDirectory, moveApprovedFile, readApprovedFile, revokeApprovedFilesystemRoot, searchApprovedFiles, writeApprovedFile } from './local-filesystem';
 
 let rootPath = '';
 let outsidePath = '';
@@ -72,4 +72,49 @@ describe('MycoMind native approved-root filesystem', () => {
     await expect(moveApprovedFile(rootId, 'existing.txt', 'existing.txt')).rejects.toThrow();
     expect(await readFile(join(rootPath, 'existing.txt'), 'utf8')).toBe('keep');
   });
+
+  it('searches filenames and optional text without following symlinks or entering dependency and credential folders', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-search-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;
+    await mkdir(join(rootPath, 'src'), { recursive: true });
+    await mkdir(join(rootPath, 'node_modules', 'hidden-lib'), { recursive: true });
+    await mkdir(join(rootPath, '.ssh'), { recursive: true });
+    await writeFile(join(rootPath, 'src', 'agent.ts'), 'export const capability = "workspace search";');
+    await writeFile(join(rootPath, 'src', 'notes.txt'), 'The reusable component is ready.');
+    await writeFile(join(rootPath, 'node_modules', 'hidden-lib', 'agent.ts'), 'workspace search');
+    await writeFile(join(rootPath, '.ssh', 'known_hosts'), 'workspace search');
+    await symlink(join(rootPath, 'src', 'agent.ts'), join(rootPath, 'linked-agent.ts'));
+
+    const names = await searchApprovedFiles(rootId, 'agent');
+    expect(names.results.map(item => item.path)).toEqual(['src/agent.ts']);
+    const content = await searchApprovedFiles(rootId, 'reusable component', '', true);
+    expect(content.results).toEqual([expect.objectContaining({ path: 'src/notes.txt', match: 'content' })]);
+    expect(content.results[0].snippet).toContain('reusable component');
+  });
+
+  it('copies a regular file within the same approved root without overwriting', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-copy-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;
+    await mkdir(join(rootPath, 'archive'));
+    await writeFile(join(rootPath, 'source.txt'), 'copy me');
+    const result = await copyApprovedFile(rootId, 'source.txt', 'archive/copy.txt');
+    expect(result).toMatchObject({ copied: 'source.txt', to: 'archive/copy.txt', bytes: 7 });
+    expect(await readFile(join(rootPath, 'archive/copy.txt'), 'utf8')).toBe('copy me');
+    await expect(copyApprovedFile(rootId, 'source.txt', 'archive/copy.txt')).rejects.toThrow();
+    expect(await readFile(join(rootPath, 'archive/copy.txt'), 'utf8')).toBe('copy me');
+  });
+
+  it('rejects copy from symlinks and read-only roots', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-copy-'));
+    outsidePath = await mkdtemp(join(tmpdir(), 'mycomind-fs-copy-outside-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;
+    await writeFile(join(outsidePath, 'secret.txt'), 'not for MycoMind');
+    await symlink(join(outsidePath, 'secret.txt'), join(rootPath, 'link.txt'));
+    await expect(copyApprovedFile(rootId, 'link.txt', 'copy.txt')).rejects.toThrow();
+    revokeApprovedFilesystemRoot(rootId);
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read')).id;
+    await writeFile(join(rootPath, 'source.txt'), 'read only');
+    await expect(copyApprovedFile(rootId, 'source.txt', 'copy.txt')).rejects.toThrow('read-only');
+  });
+
 });
