@@ -24,7 +24,7 @@ import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durab
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, getProjectMcpAccess, callProjectMcpTool } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
-import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
+import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
 import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
 import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from './backup-manager';
@@ -544,6 +544,7 @@ app.get('/api/soundscape/test-render/:file', async (c) => {
 
 app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
 app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
+app.post('/api/approvals/:id/cancel', (c) => { try { return c.json({ process: cancelApprovedWorkspaceCheck(c.req.param('id')) }, 202); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not cancel workspace check.' }, 409); } });
 app.post('/api/approvals/:id/approve', async (c) => { try { return c.json(await approveAndExecute(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not execute approved tool.' }, 400); } });
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
 app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
