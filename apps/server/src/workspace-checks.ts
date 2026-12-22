@@ -7,7 +7,7 @@ export type WorkspaceCheck = 'typecheck' | 'agent-tests' | 'full-tests' | 'produ
 type WorkspaceCheckPlan = { check: WorkspaceCheck; label: string; runner: 'node'|'npm'; command: string; scriptPath: string|null; args: string[]; timeoutMs: number };
 export type WorkspaceCheckResult = { check: WorkspaceCheck; status: 'passed'|'failed'|'cancelled'; exitCode: number|null; durationMs: number; output: string };
 export type WorkspaceCheckProcess = { approvalId: string; check: WorkspaceCheck; status: 'running'|'passed'|'failed'|'cancelled'; startedAt: string; durationMs: number; exitCode: number|null; output: string };
-type ActiveProcess = { snapshot: WorkspaceCheckProcess; child: ChildProcess; startedMs: number; cancelRequested: boolean; timedOut: boolean; finalized: boolean; timeout: ReturnType<typeof setTimeout>; forceKill?: ReturnType<typeof setTimeout> };
+type ActiveProcess = { snapshot: WorkspaceCheckProcess; child: ChildProcess; startedMs: number; cancelRequested: boolean; timedOut: boolean; finalized: boolean; timeout: ReturnType<typeof setTimeout>; onComplete?: (result: WorkspaceCheckResult) => void; forceKill?: ReturnType<typeof setTimeout> };
 const processes = new Map<string, ActiveProcess>();
 const MAX_OUTPUT = 24_000;
 
