@@ -186,7 +186,7 @@ Verification performed 2026-12-22: repository TypeScript check passed; focused a
 | Capability | Evidence | Status / limits |
 |---|---|---|
 | Fixed self-workspace verification recipes | `apps/server/src/workspace-checks.ts` | Implemented for `typecheck` and focused `agent-tests`; no arbitrary command or path input |
-| Owner approval request | `mycomind_workspace_request_check` in the scoped MCP gateway | Implemented; queues exact recipe and rationale in the existing Approvals UI |
+| Owner approval request | `mycomind_workspace_request_check` in the scoped MCP gateway | Implemented for self-workspace and ordinary conversation contexts; queues exact recipe and rationale in the existing Approvals UI |
 | One-time approval execution | `approval-manager.ts` dispatches `mycomind_workspace_run_check` after pending → approved → executing transitions | Implemented in code; result and failure output are persisted in approval history |
 | Command boundary | Node executable + repository-contained script path; `execFile`, no shell; 3-minute timeout and 4 MiB output cap | Implemented; API keys, tokens, secrets and passwords are filtered from child environment |
 | Workspace authorization | Exact canonical `MYCOMIND_SELF_WORKSPACE` must still have an owner-granted read-write root | Implemented and covered by focused tests |
@@ -195,3 +195,5 @@ Verification performed 2026-12-22: repository TypeScript check passed; focused a
 | Live macOS approval journey | Local UI + server + real approved repository | Not yet verified; GitHub CI cannot certify the user's Mac runtime |
 
 This is the first constrained execution milestone, not a claim that full desktop control is complete. Future process recipes must remain fixed/allowlisted, owner-approved, auditable, cancellable and bounded. No unrestricted shell or public inbound listener is enabled.
+
+The gateway receives the canonical self-workspace path from the main server environment; project runs do not expose the self-workspace check tool. The CI runner installs the minimal Python dependencies required by the archived original-tool acceptance harness (`requests` and `APScheduler`) rather than assuming a developer virtual environment exists.
