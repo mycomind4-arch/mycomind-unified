@@ -209,3 +209,4 @@ The component acceptance browser step now selects an explicitly configured brows
 | Safe file copy | `copyApprovedFile()` | Implemented for files up to 50 MB within one read-write approved root; exclusive destination creation; no overwrite or symlink following |
 | Native MCP exposure | `mycomind_filesystem_search` and `mycomind_filesystem_copy_file` | Added to the local gateway and audited with existing filesystem tool logging |
 | Live macOS behavior | User's local app and real approved folders | Not yet verified; GitHub CI can verify code/tests, not local permissions or live filesystem state |
+Verification note: focused filesystem tests were added for filename search, optional UTF-8 content search, dependency/credential/symlink exclusions, and copy no-overwrite/read-write authorization. GitHub Actions is the authoritative automated verification for this commit; live macOS permission behavior remains a separate check.
