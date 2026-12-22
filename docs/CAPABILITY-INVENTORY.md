@@ -197,3 +197,5 @@ Verification performed 2026-12-22: repository TypeScript check passed; focused a
 This is the first constrained execution milestone, not a claim that full desktop control is complete. Future process recipes must remain fixed/allowlisted, owner-approved, auditable, cancellable and bounded. No unrestricted shell or public inbound listener is enabled.
 
 The gateway receives the canonical self-workspace path from the main server environment; project runs do not expose the self-workspace check tool. The CI runner installs the minimal Python dependencies required by the archived original-tool acceptance harness (`requests` and `APScheduler`) rather than assuming a developer virtual environment exists.
+
+The component acceptance browser step now selects an explicitly configured browser or macOS Chrome when present, and otherwise uses Playwright-managed Chromium. GitHub Actions installs Chromium with its Linux dependencies before the visual interaction checks.
