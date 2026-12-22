@@ -10,7 +10,7 @@ let openRouterCredentialSource: 'environment' | 'keychain' | null = openRouterKe
   ? (environmentOpenRouterKey ? 'environment' : 'keychain')
   : null;
 let modelCache: { expiresAt: number; models: ModelInfo[] } | null = null;
-export type ModelInfo = { id: string; name: string; contextLength: number; promptPrice?: string; completionPrice?: string };
+export type ModelInfo = { id: string; name: string; contextLength: number; promptPrice?: string; completionPrice?: string; outputModalities?: string[] };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
 export function providerStatus() { return { openrouter: { connected: Boolean(openRouterKey), credentialSource: openRouterKey ? openRouterCredentialSource : null } }; }
@@ -36,10 +36,41 @@ export async function listOpenRouterModels(force = false): Promise<ModelInfo[]> 
   if (!force && modelCache && modelCache.expiresAt > Date.now()) return modelCache.models;
   const response = await fetch('https://openrouter.ai/api/v1/models', { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`Could not load the OpenRouter model catalog (${response.status}).`);
-  const payload = await response.json() as { data?: Array<{ id?: string; name?: string; context_length?: number; pricing?: { prompt?: string; completion?: string } }> };
-  const models = (payload.data || []).filter(m => m.id && m.name).map(m => ({ id: m.id!, name: m.name!, contextLength: Number(m.context_length || 0), promptPrice: m.pricing?.prompt, completionPrice: m.pricing?.completion })).sort((a,b) => a.name.localeCompare(b.name));
+  const payload = await response.json() as { data?: Array<{ id?: string; name?: string; context_length?: number; pricing?: { prompt?: string; completion?: string }; architecture?: { output_modalities?: string[] } }> };
+  const models = (payload.data || []).filter(m => m.id && m.name).map(m => ({ id: m.id!, name: m.name!, contextLength: Number(m.context_length || 0), promptPrice: m.pricing?.prompt, completionPrice: m.pricing?.completion, outputModalities: m.architecture?.output_modalities || [] })).sort((a,b) => a.name.localeCompare(b.name));
   modelCache = { expiresAt: Date.now() + 5 * 60 * 1000, models };
   return models;
+}
+
+export async function listOpenRouterImageModels(force = false) {
+  return (await listOpenRouterModels(force)).filter(model => model.outputModalities?.includes('image'));
+}
+
+export async function generateOpenRouterImage(model: string, prompt: string) {
+  if (!openRouterKey) throw new Error('Connect OpenRouter in Plugins & connections before generating images.');
+  const cleanPrompt = prompt.trim().slice(0, 5000);
+  if (!cleanPrompt) throw new Error('Enter a description for the image.');
+  const supported = await listOpenRouterImageModels();
+  if (!supported.some(item => item.id === model)) throw new Error('Choose a model that advertises image output in the OpenRouter catalog.');
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + openRouterKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'http://127.0.0.1', 'X-Title': 'MycoMind Unified' },
+    body: JSON.stringify({ model, modalities: ['text', 'image'], messages: [{ role: 'user', content: cleanPrompt }], stream: false }),
+    signal: AbortSignal.timeout(120000)
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    choices?: Array<{ message?: { images?: Array<{ image_url?: { url?: string } }>; content?: string | Array<{ type?: string; image_url?: { url?: string } }> } }>;
+    error?: { message?: string };
+  };
+  if (!response.ok) throw new Error(payload.error?.message || 'Image generation failed (' + response.status + ').');
+  const message = payload.choices?.[0]?.message;
+  const candidates = [
+    ...(message?.images || []).map(image => image.image_url?.url || ''),
+    ...(Array.isArray(message?.content) ? message.content.map(part => part.image_url?.url || '') : [])
+  ];
+  const dataUrl = candidates.find(value => /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/.test(value));
+  if (!dataUrl) throw new Error('The selected model did not return an embeddable PNG, JPEG or WebP image.');
+  return { dataUrl, provider: 'OpenRouter', model, prompt: cleanPrompt };
 }
 
 export async function completeOpenRouterChat(model: string, messages: ChatMessage[]) {

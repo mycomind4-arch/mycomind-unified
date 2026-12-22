@@ -166,3 +166,17 @@ The UI package test/build run was performed on 2026-12-20. It does not certify t
 | Portfolio build and prerender | Vite client/SSR build and `scripts/prerender.mjs` | Passed; 94 canonical URLs, 47 project references in generated llms.txt |
 | Portfolio browser review | Headless Chrome at desktop and 390px mobile widths | Passed; no horizontal overflow at 390px; no page errors on tested routes |
 | Portfolio end-to-end suite | `npm run test:e2e` | Full suite passed: 17/17. Two stale expected project counts were corrected from 46 to current 47. |
+
+
+## Persistent agent identity workspace — 2026-12-22
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Persistent agent identity/personality | `apps/server/src/agent-workspace.ts` seeds SOUL, IDENTITY, AGENTS, USER, TOOLS, BOOT, BOOTSTRAP, MEMORY and HEARTBEAT foundations under the private local data home | Implemented; defaults are created only when missing and never overwrite owner edits |
+| Agent workspace isolation | Default path is `~/.mycomind/workspace/agent`, configurable with `MYCOMIND_AGENT_WORKSPACE`; separate from the source repository and project/conversation workspaces | Implemented in code |
+| Conversation and project-run identity | `chat-agent.ts` and `run-manager.ts` load the same bounded foundation context before invoking coding/chat providers | Integrated in code; focused routing tests pass |
+| Safe context loading | Foundation files have per-file and aggregate size limits; injected instructions remain subordinate to system/runtime permissions and approval gates | Implemented and covered by focused tests |
+| First-run persistence | Runtime initializer creates the foundation folders/files without replacing existing files | Seeded successfully in the local runtime; owner-edit preservation test passes |
+| GitHub CI | `.github/workflows/mycomind-ci.yml` runs typecheck, automated tests, acceptance checks and production build on main pushes and pull requests | Workflow added; GitHub-hosted run pending first push |
+
+Verification performed 2026-12-22: repository TypeScript check passed; focused agent-workspace and chat/project routing tests passed (6 tests); `git diff --check` passed. This does not certify live provider execution or the entire application end-to-end.

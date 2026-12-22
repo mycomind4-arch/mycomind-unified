@@ -82,7 +82,18 @@ export async function readApprovedFile(rootId: string, relativePath: string) {
   if (!info.isFile()) throw new Error('Only regular files can be read.');
   if (info.size > 2 * 1024 * 1024) throw new Error('File is larger than the 2 MB text-read limit.');
   const handle = await open(actual, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-  try { return await handle.readFile({ encoding: 'utf8' }); } finally { await handle.close(); }
+  try {
+    const bytes = await handle.readFile();
+    const content = bytes.toString('utf8');
+    const disallowedControls = [...content].filter(char => {
+      const code = char.charCodeAt(0);
+      return (code < 0x20 && ![0x09, 0x0a, 0x0c, 0x0d].includes(code)) || code === 0x7f;
+    }).length;
+    if (bytes.includes(0) || !Buffer.from(content, 'utf8').equals(bytes) || disallowedControls > Math.max(1, Math.floor(content.length * 0.01))) {
+      throw new Error('Binary or non-UTF-8 files cannot be read by the text filesystem tool.');
+    }
+    return content;
+  } finally { await handle.close(); }
 }
 
 export async function writeApprovedFile(rootId: string, relativePath: string, content: string) {

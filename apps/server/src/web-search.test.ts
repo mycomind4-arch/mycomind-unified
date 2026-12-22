@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalUrl, fuseWebResults, searchWeb } from './web-search';
+import { canonicalUrl, fuseWebResults, mapWikimediaImageMetadata, searchWeb } from './web-search';
 describe('web search', () => {
   it('normalizes tracking links and rejects non-web URLs', () => {
     expect(canonicalUrl('https://example.com/a?utm_source=x#part')).toBe('https://example.com/a');
@@ -12,6 +12,23 @@ describe('web search', () => {
     expect(results).toHaveLength(1);
     expect(results[0].source).toBe('A, B');
     expect(results[0].score).toBeCloseTo(2/61);
+  });
+  it('normalizes Wikimedia creator and license metadata for stock-image results', () => {
+    const details = mapWikimediaImageMetadata({
+      url:'https://upload.wikimedia.org/example/photo.jpg',
+      extmetadata:{
+        LicenseShortName:{value:'CC BY-SA 4.0'},
+        LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/4.0/'},
+        Artist:{value:'<a href="https://commons.wikimedia.org/wiki/User:Photographer">Photographer</a>'},
+        Attribution:{value:'Photographer / Wikimedia Commons'}
+      }
+    });
+    expect(details.license).toBe('CC BY-SA 4.0');
+    expect(details.licenseUrl).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
+    expect(details.creator).toBe('Photographer');
+    expect(details.creatorUrl).toBe('https://commons.wikimedia.org/wiki/User:Photographer');
+    expect(details.downloadUrl).toBe('https://upload.wikimedia.org/example/photo.jpg');
+    expect(details.attribution).toBe('Photographer / Wikimedia Commons');
   });
   it('rejects blank queries before making network requests', async () => {
     await expect(searchWeb('  ')).rejects.toThrow('Enter a search query');

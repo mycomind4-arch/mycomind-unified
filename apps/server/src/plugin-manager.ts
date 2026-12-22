@@ -26,7 +26,7 @@ process.env.MYCOMIND_APPROVAL_DB ||= resolve(process.env.MYCOMIND_HOME || resolv
 process.env.MYCOMIND_PUBLIC_DIR ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-public');
 process.env.MYCOMIND_PROJECT_PATH ||= resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'tool-workspace');
 process.env.MYCOMIND_PROJECTS_ROOT ||= resolve(projectRoot, 'workspace/projects');
-function ensureGitHubToken() {
+export function ensureGitHubToken() {
   if (process.env.GITHUB_TOKEN) return;
   try {
     const token = execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();

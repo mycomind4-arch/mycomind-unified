@@ -63,10 +63,31 @@ export async function searchWeb(query: string, page = 1) {
   return { results:fuseWebResults(outcomes.map(x=>x.hits)), providers:outcomes.map(x=>({name:x.name,count:x.hits.length,status:x.error?'unavailable':'ok'})) };
 }
 
-export type MediaHit = { title: string; url: string; preview: string; source: string; duration?: string; published?: string };
+export type MediaHit = { title: string; url: string; preview: string; source: string; duration?: string; published?: string; provider?: string; downloadUrl?: string; license?: string; licenseUrl?: string; creator?: string; creatorUrl?: string; attribution?: string };
 export type MediaSearchOptions = { sites?: string[]; timeRange?: 'day'|'week'|'month'|'year'|''; duration?: 'short'|'medium'|'long'|''; sort?: 'relevance'|'date' };
 function durationSeconds(value?: string): number | null {
   if (!value) return null; const parts=value.split(':').map(Number); if (!parts.length || parts.some(n=>!Number.isFinite(n))) return null; return parts.reduce((total,n)=>total*60+n,0);
+}
+
+export function mapWikimediaImageMetadata(info: any): Partial<MediaHit> {
+  const metadata = info?.extmetadata || {};
+  const value = (key: string) => clean(String(metadata[key]?.value || ''));
+  const artistRaw = String(metadata.Artist?.value || metadata.Credit?.value || '');
+  const creator = clean(artistRaw);
+  const creatorHref = artistRaw.match(/href=["']([^"']+)["']/i)?.[1] || '';
+  const creatorUrl = creatorHref.startsWith('//') ? 'https:' + creatorHref : creatorHref;
+  const license = value('LicenseShortName') || value('UsageTerms');
+  const licenseUrl = canonicalUrl(value('LicenseUrl') || '');
+  const attribution = value('Attribution') || [creator, license].filter(Boolean).join(' · ');
+  return {
+    provider: 'Wikimedia Commons',
+    downloadUrl: typeof info?.url === 'string' ? info.url : undefined,
+    license: license || undefined,
+    licenseUrl: licenseUrl || undefined,
+    creator: creator || undefined,
+    creatorUrl: canonicalUrl(creatorUrl) || undefined,
+    attribution: attribution || undefined
+  };
 }
 export async function searchMedia(query: string, kind: 'images' | 'videos', page = 1, options: MediaSearchOptions = {}) {
   page = Math.max(1, Math.min(50, Math.floor(page) || 1));
@@ -76,14 +97,14 @@ export async function searchMedia(query: string, kind: 'images' | 'videos', page
   const sites = [...new Set((options.sites || []).map(x=>x.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/$/,'' )).filter(x=>/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(x)))].slice(0,12);
   const providerQuery = sites.length ? `${q} (${sites.map(site=>'site:'+site).join(' OR ')})` : q;
   const providers: {name:string;status:string;count:number}[] = [];
-  const add = (title:string, raw:string, preview:string, source:string, duration?:string, published?:string) => {
+  const add = (title:string, raw:string, preview:string, source:string, duration?:string, published?:string, details:Partial<MediaHit> = {}) => {
     const url = canonicalUrl(raw); let thumb = canonicalUrl(preview || '');
     // SearXNG video engines commonly return a YouTube watch URL without a thumbnail.
     if (kind === 'videos' && url) {
       try { const parsed = new URL(url); const id = parsed.hostname.endsWith('youtu.be') ? parsed.pathname.slice(1).split('/')[0] : parsed.hostname.includes('youtube.com') ? (parsed.searchParams.get('v') || parsed.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,20})/)?.[1]) : null; if (id && /^[A-Za-z0-9_-]{6,20}$/.test(id)) thumb = 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'; } catch {}
     }
     if (!url || results.some(x=>x.url===url)) return;
-    results.push({title:clean(title || url),url,preview:thumb || '',source,...(duration?{duration:clean(duration)}:{}),...(published?{published:clean(published)}:{})});
+    results.push({title:clean(title || url),url,preview:thumb || '',source,...(duration?{duration:clean(duration)}:{}),...(published?{published:clean(published)}:{}),...details});
   };
   try {
     const u = new URL('/search',process.env.MYCOMIND_SEARXNG_URL || 'http://127.0.0.1:8888');
@@ -98,10 +119,14 @@ export async function searchMedia(query: string, kind: 'images' | 'videos', page
   } catch { providers.push({name:'SearXNG',status:'unavailable',count:0}); }
   if (page === 1) try {
     const u = new URL('https://commons.wikimedia.org/w/api.php');
-    for (const [k,v] of Object.entries({action:'query',generator:'search',gsrsearch:q+' filetype:'+ (kind==='images'?'bitmap':'video'),gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|mime',iiurlwidth:'400',format:'json',origin:'*'})) u.searchParams.set(k,v);
+    for (const [k,v] of Object.entries({action:'query',generator:'search',gsrsearch:q+' filetype:'+ (kind==='images'?'bitmap':'video'),gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:kind==='images'?'url|mime|extmetadata':'url|mime',iiurlwidth:'400',format:'json',origin:'*'})) u.searchParams.set(k,v);
     const data = await json(u.toString(),AbortSignal.timeout(12000)); const before=results.length;
     for (const x of Object.values(data.query?.pages ?? {}) as any[]) {
-      const info=x.imageinfo?.[0]; if (info) add(x.title,info.descriptionurl || info.url,info.thumburl || (kind==='images'?info.url:''),'Wikimedia Commons');
+      const info=x.imageinfo?.[0];
+      if (info) {
+        const details=kind==='images'?mapWikimediaImageMetadata(info):{};
+        if (kind!=='images' || details.license) add(x.title,info.descriptionurl || info.url,info.thumburl || (kind==='images'?info.url:''),'Wikimedia Commons',undefined,undefined,details);
+      }
     }
     providers.push({name:'Wikimedia Commons',status:'ok',count:results.length-before});
   } catch { providers.push({name:'Wikimedia Commons',status:'unavailable',count:0}); }

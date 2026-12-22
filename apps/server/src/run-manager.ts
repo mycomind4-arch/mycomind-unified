@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { sqlite } from './db';
-import { runCodexAdapter } from './agents/codex';
 import { runFakeAdapter, type AdapterEvent } from './agents/fake';
+import { runCodingAgentWithFailover, type CodingAgentOptions } from './agents/provider-router';
+import { getProviderCooldown, type CodingProvider } from './agents/provider-health';
 import { verifyProject } from './verification-manager';
+import { buildCapabilityLearningContext, recordVerifiedCapabilityLearning } from './capability-learning';
+import { loadAgentWorkspaceContext } from './agent-workspace';
 import { runBoundedRepairLoop } from './repair-loop';
 import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
 import { prepareAgentTeam } from './agent-team-bridge';
@@ -16,7 +19,7 @@ export type RunRow = {
   id: string; project_id: string; prompt: string; status: string; attempt: number; started_at: string | null;
   ended_at: string | null; error: string | null; usage_json: string | null; mode: RunMode;
 };
-type ProjectRow = { id: string; path: string; agent_thread_id: string | null };
+type ProjectRow = { id: string; path: string; agent_runtime?: string | null; agent_thread_id: string | null };
 type StoredEvent = { run_id: string; seq: number; ts: string; kind: string; payload_json: string };
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
@@ -76,21 +79,46 @@ export function startRun(project: ProjectRow, prompt: string, mode: RunMode, mod
 }
 async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController, model?: string): Promise<void> {
   let preRef: string | null = null;
-  let threadId = project.agent_thread_id;
+  let activeProvider: CodingProvider = ['codex', 'antigravity', 'gemini-cli'].includes(project.agent_runtime || '')
+    ? project.agent_runtime as CodingProvider
+    : 'antigravity';
   let maxConcurrentAgents = 6;
-  const saveThreadId = (nextId: string) => {
-    threadId = nextId;
-    sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(nextId, new Date().toISOString(), project.id);
+  const getSessionId = (provider: CodingProvider): string | null => {
+    const saved = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id = ? AND provider = ?').get(project.id, provider) as { session_id: string } | undefined;
+    if (saved?.session_id) return saved.session_id;
+    return provider === 'codex' ? project.agent_thread_id : null;
   };
+  const saveSessionId = (provider: CodingProvider, sessionId: string) => {
+    const now = new Date().toISOString();
+    sqlite.prepare(`
+      INSERT INTO project_agent_sessions (project_id, provider, session_id, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(project_id, provider) DO UPDATE SET session_id = excluded.session_id, updated_at = excluded.updated_at
+    `).run(project.id, provider, sessionId, now);
+    if (provider === 'codex') sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(sessionId, now, project.id);
+  };
+  const selectProvider = (provider: CodingProvider, reason?: string) => {
+    const previous = activeProvider;
+    activeProvider = provider;
+    sqlite.prepare('UPDATE projects SET agent_runtime = ?, updated_at = ? WHERE id = ?').run(provider, new Date().toISOString(), project.id);
+    record(id, 'agent.provider', { provider, previousProvider: previous, reason: reason || null });
+    record(id, 'message', { text: reason ? `Switching coding engine to ${provider}: ${reason}` : `Coding engine selected: ${provider}.` });
+    if (reason) record(id, 'agent.integration.warning', { message: `${reason} MycoMind selected ${provider} as the next available free coding agent.` });
+  };
+  const getAgentOptions = (): CodingAgentOptions => ({ maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id), researchMode: /\b(deep research|comprehensive research|research report)\b/i.test(prompt) });
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
     let coordinatedPrompt = prompt;
+    const agentWorkspaceContext = await loadAgentWorkspaceContext();
     const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
     const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
-    const continuityContext = [taskContext, memoryContext].filter(Boolean).join('\n\n');
+    const capabilityContext = buildCapabilityLearningContext(prompt);
+    const continuityContext = [agentWorkspaceContext, taskContext, memoryContext, capabilityContext].filter(Boolean).join('\n\n');
     if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT PROJECT TASK\n${prompt}`;
-    if (mode === 'codex') {
+    const activeHandoffId = taskHandoffByRun.get(id);
+    if (activeHandoffId) coordinatedPrompt = `MYCOMIND ACTIVE TASK HANDOFF ID: ${activeHandoffId}\nThe orchestrator records progress and independent verification. Do not claim tests or verification passed unless the verifier confirms them.\n\n${coordinatedPrompt}`;
+    if (mode === 'codex' && activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
         const team = await prepareAgentTeam(project.path, prompt);
         maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
@@ -109,7 +137,18 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     }
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
-      : runCodexAdapter(coordinatedPrompt, project.path, threadId, controller.signal, saveThreadId, model, project.id, { maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id) });
+      : runCodingAgentWithFailover({
+          prompt: coordinatedPrompt,
+          workingDirectory: project.path,
+          preferredProvider: activeProvider,
+          getSessionId,
+          signal: controller.signal,
+          onSessionId: saveSessionId,
+          onProviderChange: selectProvider,
+          selectedModel: model,
+          workspaceContext: project.id,
+          agentOptions: getAgentOptions()
+        });
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
@@ -126,7 +165,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       maxAttempts: 3,
       verify: async () => {
         if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
-        const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot);
+        const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot, prompt);
         record(id, 'verification.result', {
           verificationId: verification.id,
           status: verification.status,
@@ -144,7 +183,18 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           attempt, maxAttempts: 3,
           failedChecks: failure.checks.filter(check => check.status === 'failed').map(check => check.name)
         });
-        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId, model, project.id, { maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id) });
+        const repairStream = runCodingAgentWithFailover({
+          prompt: repairPrompt,
+          workingDirectory: project.path,
+          preferredProvider: activeProvider,
+          getSessionId,
+          signal: controller.signal,
+          onSessionId: saveSessionId,
+          onProviderChange: selectProvider,
+          selectedModel: model,
+          workspaceContext: project.id,
+          agentOptions: getAgentOptions()
+        });
         for await (const event of repairStream) storeAdapterEvent(id, event);
         if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
         setStatus(id, 'verifying');
@@ -154,6 +204,9 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
     if (result.stopReason === 'verified') {
+      try {
+        recordVerifiedCapabilityLearning({ projectId: project.id, runId: id, task: prompt, summary: 'Independent project verification passed after ' + result.attempts + ' repair attempt(s).', verificationStatus: 'verified', checks: [{ name: 'independent project verification', status: 'passed' }] });
+      } catch (error) { record(id, 'capability.learning.warning', { message: error instanceof Error ? error.message : 'Could not save verified capability learning.' }); }
       try { saveDurableMemory({ scopeType: 'project', scopeId: project.id, memoryType: 'checkpoint', title: `Verified project checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`, content: `Task: ${prompt.slice(0, 3000)}\nIndependent verification passed after ${result.attempts} repair attempt(s). Run ID: ${id}.`, confidence: 'verified', source: 'project_run', sourceRef: id }); } catch (error) { record(id, 'memory.write.warning', { message: error instanceof Error ? error.message : 'Could not save project memory.' }); }
       setStatus(id, 'verified');
       record(id, 'run.finished', {

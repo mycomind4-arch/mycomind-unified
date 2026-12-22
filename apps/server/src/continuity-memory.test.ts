@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, saveExplicitOwnerInstruction, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { sqlite } from './db';
 import { app } from './app';
 
@@ -57,6 +57,59 @@ describe('continuity memory archive', () => {
 
     sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
     sqlite.prepare('DELETE FROM durable_memories WHERE id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
+  });
+
+  it('persists explicit owner topic-avoidance requests as standing global preferences', () => {
+    const suffix = randomUUID().slice(0, 8);
+    const memory = saveExplicitOwnerInstruction(
+      'Please do not mention Project Nightfall unless I ask directly.',
+      'conversation:avoidance-' + suffix
+    ) as { id: string; scope_type: string; memory_type: string; confidence: string; source: string } | null;
+    expect(memory).toMatchObject({ scope_type: 'global', memory_type: 'preference', confidence: 'confirmed', source: 'explicit_owner_request' });
+    const context = buildDurableMemoryContext('What is the weather like?', { conversationId: 'later-chat-' + suffix });
+    expect(context).toContain('Please do not mention Project Nightfall unless I ask directly.');
+    expect(saveExplicitOwnerInstruction('I am discussing Project Nightfall today.', 'conversation:avoidance-' + suffix)).toBeNull();
+    sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id=?').run(memory!.id);
+    sqlite.prepare('DELETE FROM durable_memories WHERE id=?').run(memory!.id);
+  });
+
+  it('keeps confirmed owner preferences active across unrelated prompts and applies superseding updates', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const ids: string[] = [];
+    const save = async (body: Record<string, unknown>) => {
+      const response = await app.request('/api/continuity/memories', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+      });
+      expect(response.status).toBe(201);
+      const payload = await response.json() as { memory: { id: string } };
+      ids.push(payload.memory.id);
+      return payload.memory;
+    };
+    try {
+      const prior = await save({
+        scopeType: 'global', memoryType: 'preference', title: 'Prior topic boundary ' + suffix,
+        content: 'Do not mention Project Nightfall unless the owner asks directly.',
+        confidence: 'confirmed', source: 'owner_confirmed'
+      });
+      const current = await save({
+        scopeType: 'global', memoryType: 'preference', title: 'Updated topic boundary ' + suffix,
+        content: 'Do not mention Project Nightfall or Project Ember unless the owner asks directly.',
+        confidence: 'confirmed', source: 'owner_confirmed', supersedesId: prior.id
+      });
+      const context = buildDurableMemoryContext('unrelated weather question', { conversationId: 'avoidance-test-' + suffix });
+      expect(context).toContain('Do not mention Project Nightfall or Project Ember unless the owner asks directly.');
+      expect(context).not.toContain('Do not mention Project Nightfall unless the owner asks directly.');
+      expect(searchDurableMemory('Project Nightfall')).not.toContainEqual(expect.objectContaining({ id: prior.id }));
+      expect(searchDurableMemory('Project Nightfall')).toContainEqual(expect.objectContaining({ id: current.id }));
+    } finally {
+      const remove = sqlite.transaction(() => {
+        for (const id of [...ids].reverse()) {
+          sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id=?').run(id);
+          sqlite.prepare('DELETE FROM durable_memories WHERE id=?').run(id);
+        }
+      });
+      remove();
+    }
   });
 
   it('persists task handoffs, records evidence, isolates workspaces and recovers interrupted work', async () => {

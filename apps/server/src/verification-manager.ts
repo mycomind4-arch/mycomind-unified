@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -23,6 +23,54 @@ function command(cwd: string, args: string[], timeoutMs = 120000): Promise<{ cod
     const timer = setTimeout(() => { child.kill('SIGTERM'); output += '\nTimed out.'; finish(124); }, timeoutMs);
   });
 }
+const taskAction = /\b(build|create|develop|implement|design|add|make|generate|scaffold)\b/i;
+const taskStopWords = new Set(['build','create','develop','implement','design','add','make','generate','scaffold','the','a','an','and','or','for','with','from','into','that','this','these','those','new','existing','using','use','make','please','my','our','your','app','application','project','feature','page','screen','tool','system','working','functional','complete','full','end','to','of','in','on','at','by','as','it']);
+const sourceExtensions = new Set(['.tsx','.ts','.jsx','.js','.html','.css']);
+const starterMarkers = ['your new app','replace this starter with your idea','get started by editing','vite + react + ts'];
+
+async function collectTaskSource(root: string): Promise<string> {
+  const chunks: string[] = [];
+  let visited = 0;
+  async function walk(dir: string, depth: number): Promise<void> {
+    if (depth > 5 || visited >= 300) return;
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (visited >= 300) break;
+      if (entry.name.startsWith('.') || ['node_modules','dist','build','coverage','.git'].includes(entry.name)) continue;
+      const path = resolve(dir, entry.name);
+      if (entry.isDirectory()) { await walk(path, depth + 1); continue; }
+      const ext = entry.name.slice(entry.name.lastIndexOf('.')).toLowerCase();
+      if (!sourceExtensions.has(ext) || /\.(test|spec)\./i.test(entry.name)) continue;
+      visited++;
+      try {
+        const content = await readFile(path, 'utf8');
+        chunks.push(content.slice(0, 120000));
+      } catch { /* Ignore unreadable generated or binary files. */ }
+    }
+  }
+  for (const dir of ['src','app','pages','components','public']) await walk(resolve(root, dir), 0);
+  try { chunks.push((await readFile(resolve(root, 'index.html'), 'utf8')).slice(0, 30000)); } catch { /* Optional entry point. */ }
+  return chunks.join('\n').toLowerCase();
+}
+
+export async function evaluateTaskOutcome(projectPath: string, prompt: string): Promise<Check> {
+  const started = Date.now();
+  if (!taskAction.test(prompt)) return { name: 'task outcome', status: 'skipped', durationMs: Date.now() - started, summary: 'No create/build/implement intent detected; generic project-health checks remain applicable.' };
+  const source = await collectTaskSource(projectPath);
+  if (!source.trim()) return { name: 'task outcome', status: 'failed', durationMs: Date.now() - started, summary: 'No application source or entry-point content was found to demonstrate the requested outcome.' };
+  const marker = starterMarkers.find(value => source.includes(value));
+  if (marker) return { name: 'task outcome', status: 'failed', durationMs: Date.now() - started, summary: `Starter scaffold placeholder remains in application source (“${marker}”). Generic build and smoke checks cannot verify that the requested task was completed.` };
+  const terms = [...new Set((prompt.toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) || []).filter(word => !taskStopWords.has(word)))].slice(0, 6);
+  if (terms.length) {
+    const matched = terms.filter(term => source.includes(term));
+    const required = Math.min(2, Math.max(1, Math.ceil(terms.length * 0.35)));
+    if (matched.length < required) return { name: 'task outcome', status: 'failed', durationMs: Date.now() - started, summary: `Application source does not yet demonstrate the requested outcome. Found ${matched.length}/${required} required task-specific terms (${terms.join(', ')}).` };
+    return { name: 'task outcome', status: 'passed', durationMs: Date.now() - started, summary: `Application source contains task-specific evidence (${matched.join(', ')}); no starter placeholder remains.` };
+  }
+  return { name: 'task outcome', status: 'passed', durationMs: Date.now() - started, summary: 'Application source is present and no starter placeholder remains.' };
+}
+
 async function runCheck(checks: Check[], name: string, fn: () => Promise<string>) {
   const start = Date.now();
   try { const summary = await fn(); checks.push({ name, status: 'passed', durationMs: Date.now()-start, summary }); }
@@ -34,7 +82,7 @@ async function scriptCheck(checks: Check[], cwd: string, scripts: Record<string,
   checks.push({ name: script, status: result.code===0?'passed':'failed', durationMs:Date.now()-start, summary:result.code===0?'npm run '+script+' completed.':'npm run '+script+' exited with code '+result.code+'.', output:result.output });
   if(result.code!==0) throw new Error(script+' failed.');
 }
-export async function verifyProject(project: { id: string; path: string }, projectsRoot: string): Promise<Verification> {
+export async function verifyProject(project: { id: string; path: string }, projectsRoot: string, taskPrompt?: string): Promise<Verification> {
   const cwd=resolve(project.path);
   if(!inside(projectsRoot,cwd)) throw new Error('Project path is outside the local workspace.');
   const startedAt=new Date().toISOString(); const checks:Check[]=[]; const id=randomUUID();
@@ -46,6 +94,11 @@ export async function verifyProject(project: { id: string; path: string }, proje
       return 'Valid package.json for '+manifest.name+'.';
     });
     const manifest=JSON.parse(await readFile(resolve(cwd,'package.json'),'utf8')) as {name:string;scripts:Record<string,string>};
+    if (taskPrompt) {
+      const taskCheck = await evaluateTaskOutcome(cwd, taskPrompt);
+      checks.push(taskCheck);
+      if (taskCheck.status === 'failed') throw new Error(taskCheck.summary);
+    }
     await runCheck(checks,'dependencies',async()=>{
       try { await access(resolve(cwd,'node_modules')); return 'Dependencies already installed.'; }
       catch {

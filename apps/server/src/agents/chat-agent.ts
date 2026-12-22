@@ -2,10 +2,13 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { sqlite } from '../db';
-import { runCodexAdapter } from './codex';
+import { runCodingAgentWithFailover } from './provider-router';
+import { getProviderCooldown, type CodingProvider } from './provider-health';
 import { prepareAgentTeam } from '../agent-team-bridge';
-import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, updateTaskHandoff, listTaskHandoffs, saveDurableMemory } from '../continuity-memory';
+import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, updateTaskHandoff, listTaskHandoffs, saveDurableMemory, saveExplicitOwnerInstruction } from '../continuity-memory';
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from '../conversation-activity';
+import { buildCapabilityLearningContext } from '../capability-learning';
+import { loadAgentWorkspaceContext } from '../agent-workspace';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -17,7 +20,7 @@ export function cancelConversationAgent(id: string): boolean {
   return true;
 }
 
-export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false): Promise<string> {
+export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false): Promise<{ answer: string; provider: CodingProvider | 'local-greeting' }> {
   if (activeConversations.has(id)) throw new Error('This conversation already has an active request.');
   activeConversations.add(id);
   const controller = new AbortController();
@@ -28,41 +31,92 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
   try {
     const row = sqlite.prepare('SELECT agent_thread_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null } | undefined;
     if (!row) throw new Error('Conversation not found.');
+    const preference = sqlite.prepare('SELECT preferred_provider FROM conversation_agent_preferences WHERE conversation_id=?').get(id) as { preferred_provider: string } | undefined;
+    let activeProvider: CodingProvider = ['codex', 'antigravity', 'gemini-cli'].includes(preference?.preferred_provider || '')
+      ? preference!.preferred_provider as CodingProvider
+      : 'antigravity';
+
+    // Pure greetings need neither a coding agent nor a model invocation.
+    // Keep this deliberately narrow so task requests still use the agent.
+    if (!researchMode && /^(?:hi|hello|hey|hiya|howdy|good morning|good afternoon|good evening)[\s!.,?]*$/i.test(prompt.trim())) {
+      activityStatus = 'completed';
+      return { answer: 'Hello! What can I help you with today?', provider: 'local-greeting' };
+    }
 
     // Every ordinary conversation gets a persistent, isolated local workspace.
-    // It uses the same agent runtime, dynamic specialist planner and shared MCP gateway as project runs.
+    // It uses the same provider rotation, specialist planner and continuity memory as project runs.
     const root = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'workspace', 'conversations', id);
     await mkdir(root, { recursive: true });
 
     let maxConcurrentAgents = 6;
     let coordinatedPrompt = prompt;
+    const agentWorkspaceContext = await loadAgentWorkspaceContext();
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
     const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, limit: 8 });
-    const continuityContext = [taskContext, memoryContext].filter(Boolean).join('\n\n');
+    const capabilityContext = buildCapabilityLearningContext(prompt);
+    const continuityContext = [agentWorkspaceContext, taskContext, memoryContext, capabilityContext].filter(Boolean).join('\n\n');
     const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
     const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'conversation', workspaceId: id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
     const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });
     taskHandoffId = handoff.id;
-    if (/\b(remember this|remember that|save this|keep this in mind|don't forget|do not forget)\b/i.test(prompt)) {
-      saveDurableMemory({ scopeType: 'global', memoryType: 'preference', title: `Owner memory: ${prompt.replace(/\s+/g, ' ').slice(0, 150)}`, content: prompt, confidence: 'confirmed', source: 'explicit_owner_request', sourceRef: `conversation:${id}` });
-    }
+    // Explicit remember/save requests and topic-avoidance instructions become
+    // confirmed global preferences, so they remain available in later chats.
+    saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
     if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT USER TASK\n${prompt}`;
-    try {
-      const team = await prepareAgentTeam(root, prompt);
-      maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
-      coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
-    } catch (error) {
-      // Keep ordinary conversation available if the optional Python compatibility bridge is unavailable.
-      // The native Codex agent remains usable; the limitation is visible in local server logs.
-      console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the lead agent.', error instanceof Error ? error.message : 'unknown bridge error');
+
+    if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
+      try {
+        const team = await prepareAgentTeam(root, prompt);
+        maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
+        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
+      } catch (error) {
+        console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
+      }
     }
 
+    const getSessionId = (provider: CodingProvider): string | null => {
+      const saved = sqlite.prepare('SELECT session_id FROM conversation_agent_sessions WHERE conversation_id=? AND provider=?').get(id, provider) as { session_id: string } | undefined;
+      if (saved?.session_id) return saved.session_id;
+      return provider === 'codex' ? row.agent_thread_id : null;
+    };
+    const saveSessionId = (provider: CodingProvider, sessionId: string) => {
+      const now = new Date().toISOString();
+      sqlite.prepare(`
+        INSERT INTO conversation_agent_sessions (conversation_id, provider, session_id, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(conversation_id, provider) DO UPDATE SET session_id=excluded.session_id, updated_at=excluded.updated_at
+      `).run(id, provider, sessionId, now);
+      if (provider === 'codex') sqlite.prepare('UPDATE conversations SET agent_thread_id=? WHERE id=?').run(sessionId, id);
+    };
+    const selectProvider = (provider: CodingProvider, reason?: string) => {
+      activeProvider = provider;
+      const now = new Date().toISOString();
+      if (provider !== 'ollama') {
+        sqlite.prepare(`
+          INSERT INTO conversation_agent_preferences (conversation_id, preferred_provider, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(conversation_id) DO UPDATE SET preferred_provider=excluded.preferred_provider, updated_at=excluded.updated_at
+        `).run(id, provider, now);
+      }
+      publishConversationActivity(id, {
+        kind: 'message',
+        payload: { text: reason ? `Switching coding engine to ${provider}: ${reason}` : `Coding engine selected: ${provider}.` }
+      });
+    };
+
     const messages: string[] = [];
-    const signal = controller.signal;
-    const workspaceContext = `conversation:${id}`;
-    for await (const event of runCodexAdapter(coordinatedPrompt, root, row.agent_thread_id, signal, threadId => {
-      sqlite.prepare('UPDATE conversations SET agent_thread_id=? WHERE id=?').run(threadId, id);
-    }, model, workspaceContext, { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode })) {
+    for await (const event of runCodingAgentWithFailover({
+      prompt: coordinatedPrompt,
+      workingDirectory: root,
+      preferredProvider: activeProvider,
+      getSessionId,
+      signal: controller.signal,
+      onSessionId: saveSessionId,
+      onProviderChange: selectProvider,
+      selectedModel: model,
+      workspaceContext: `conversation:${id}`,
+      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: false }
+    })) {
       publishConversationActivity(id, event);
       if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
       if (event.kind === 'message') messages.push(event.payload.text);
@@ -77,8 +131,8 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       confidence: 'unverified', source: 'conversation_agent', sourceRef: id
     });
     activityStatus = 'completed';
-    if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'completed', currentState: 'Agent response delivered. Response content is retained in conversation history; factual claims have not been independently verified.', nextAction: 'Continue the conversation or ask for independent verification if the answer requires it.', completedWork: 'Agent response delivered to the conversation.' });
-    return answer;
+    if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'completed', currentState: `Response delivered by ${activeProvider}. Factual claims have not been independently verified.`, nextAction: 'Continue the conversation or ask for independent verification if the answer requires it.', completedWork: 'Agent response delivered to the conversation.' });
+    return { answer, provider: activeProvider };
   } finally {
     if (controller.signal.aborted) {
       activityStatus = 'cancelled';

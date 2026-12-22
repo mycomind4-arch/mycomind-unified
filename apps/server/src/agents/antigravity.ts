@@ -1,0 +1,197 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { AdapterEvent } from './fake';
+
+export function findAntigravityBinary(): string | null {
+  const configured = process.env.MYCOMIND_AGY_PATH?.trim();
+  if (configured && existsSync(configured)) return configured;
+  const candidates = [
+    join(homedir(), '.local', 'bin', 'agy'),
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).map(directory => join(directory, 'agy'))
+  ];
+  return candidates.find(candidate => existsSync(candidate)) || null;
+}
+
+export async function* runAntigravityAdapter(
+  prompt: string,
+  workingDirectory: string,
+  existingConversationId: string | null,
+  signal: AbortSignal,
+  onConversationId: (conversationId: string) => void,
+  agentOptions: { maxConcurrentAgents?: number; researchMode?: boolean; taskHandoffId?: string } = {},
+  workspaceContext = ''
+): AsyncGenerator<AdapterEvent> {
+  const binary = findAntigravityBinary();
+  if (!binary) throw new Error('Antigravity CLI (agy) is not installed or could not be found on PATH.');
+
+  const configuredTimeout = Number(process.env.MYCOMIND_AGENT_TIMEOUT_MS);
+  const defaultTimeoutMs = agentOptions.researchMode ? 30 * 60_000 : 15 * 60_000;
+  const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
+    ? Math.min(30 * 60_000, Math.max(60_000, Math.floor(configuredTimeout)))
+    : defaultTimeoutMs;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const runSignal = AbortSignal.any([signal, timeoutSignal]);
+  const args = [
+    '--input-format', 'stream-json',
+    '--output-format', 'stream-json',
+    '--mode', 'auto',
+    '--sandbox',
+    '--print-timeout', `${Math.ceil(timeoutMs / 60_000)}m`
+  ];
+  const model = process.env.MYCOMIND_AGY_MODEL?.trim();
+  if (model) args.push('--model', model);
+  if (existingConversationId) args.push('--conversation', existingConversationId);
+  const selfWorkspace = process.env.MYCOMIND_SELF_WORKSPACE?.trim();
+  if (selfWorkspace) {
+    const selfMcpAllowRules = [
+      'mycomind_filesystem_list_roots',
+      'mycomind_filesystem_list_directory',
+      'mycomind_filesystem_read_file',
+      'mycomind_filesystem_write_file',
+      'mycomind_filesystem_create_file',
+      'mycomind_filesystem_create_directory',
+      'mycomind_filesystem_move_file',
+      'mycomind_memory_search',
+      'mycomind_memory_save',
+      'mycomind_web_search',
+      'mycomind_workspace_run_check',
+      // Library tools are first-party, project-scoped MCP capabilities. Keep
+      // them explicitly allowlisted so Antigravity can inspect and stage
+      // reusable components instead of falling back to hand-written clones.
+      'mycomind_library_search',
+      'mycomind_library_list',
+      'mycomind_library_inspect',
+      'mycomind_library_read_file',
+      'mycomind_library_stage',
+      // Antigravity exposes connected plugin tools under their generated MCP
+      // tool IDs (not their underlying server function names).
+      'mycomind_mycomind-library_e524c6df92f814a32fe4',
+      'mycomind_mycomind-library_42e8f26a9cb7f8000432',
+      'mycomind_mycomind-library_e2f87250f225854d79c8',
+      'mycomind_mycomind-library_c8e3f47cce70460cf233',
+      'mycomind_mycomind-library_1940a738c4b5b9c196d0',
+      'mycomind_browser_navigate',
+      'mycomind_browser_inspect',
+      'mycomind_browser_click',
+      'mycomind_browser_fill',
+      'mycomind_browser_press',
+      'mycomind_browser_back',
+      'mycomind_browser_screenshot'
+    ].map(name => 'mcp(mycomind-self/' + name + ')');
+    if (workspaceContext === 'self') args.push('--add-dir', selfWorkspace);
+    // Conversation sessions may use the approved self-workspace MCP gateway, but do not receive native source-folder access.
+    args.push('--settings', JSON.stringify({ permissions: { allow: selfMcpAllowRules } }));
+  }
+
+  const activeWorkspaceEnvironment = workspaceContext.startsWith('conversation:')
+    ? { MYCOMIND_ACTIVE_CONVERSATION_ID: workspaceContext.slice('conversation:'.length) }
+    : workspaceContext !== 'self' && /^[a-zA-Z0-9-]{8,80}$/.test(workspaceContext)
+      ? { MYCOMIND_ACTIVE_PROJECT_ID: workspaceContext }
+      : {};
+  const child = spawn(binary, args, {
+    cwd: workingDirectory,
+    env: { ...process.env, ...activeWorkspaceEnvironment, PATH: `${join(homedir(), '.local', 'bin')}${delimiter}${process.env.PATH || ''}` },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    signal: runSignal
+  });
+  let stderr = '';
+  let lastStreamError = '';
+  let spawnError: Error | null = null;
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-20000); });
+  child.stdin.on('error', () => { /* Child may exit before consuming stdin; handled via close/error below. */ });
+  child.on('error', error => { spawnError = error; });
+  const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolve => {
+    child.once('close', (code, childSignal) => resolve({ code, signal: childSignal }));
+  });
+
+  let result: { conversation_id?: string; status?: string; response?: string; error?: string } | null = null;
+  const stdout = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  const concurrencyGuidance = agentOptions.maxConcurrentAgents ? `\n\nUse no more than ${agentOptions.maxConcurrentAgents} concurrent specialist agents for this task.` : '';
+  child.stdin.end(JSON.stringify({ event: 'user', message: { content: prompt + concurrencyGuidance } }) + '\n');
+
+  try {
+    for await (const line of stdout) {
+      if (!line.trim()) continue;
+      let event: Record<string, any>;
+      try { event = JSON.parse(line) as Record<string, any>; }
+      catch { continue; }
+
+      if (event.event === 'init' && typeof event.conversation_id === 'string') {
+        onConversationId(event.conversation_id);
+      }
+
+      if (event.event === 'step_update') {
+        const update = event.step_update || {};
+        if (update.step_type === 'tool') {
+          const info = update.tool_info || {};
+          const parameters = info.parameters || {};
+          const toolName = String(update.tool_name || info.name || 'tool');
+          const lowerName = toolName.toLowerCase();
+          if (/(run_command|shell|terminal)/.test(lowerName)) {
+            const command = String(parameters.CommandLine || parameters.command || toolName);
+            const failed = Boolean(info.error);
+            yield {
+              kind: 'command',
+              payload: {
+                command,
+                status: failed ? 'failed' : update.state === 'ACTIVE' ? 'started' : 'completed',
+                ...(info.output || info.error?.message ? { output: String(info.output || info.error?.message).slice(-12000) } : {}),
+                ...(Number.isInteger(info.exit_code) ? { exitCode: info.exit_code } : {})
+              }
+            };
+          }
+          const changedPath = String(parameters.Path || parameters.file_path || parameters.filePath || parameters.FilePath || parameters.TargetFile || parameters.target_file || parameters.path || '');
+          if (changedPath && /(write|edit|delete|move|rename|replace|create|patch)/.test(lowerName)) {
+            yield { kind: 'file_change', payload: { changes: [{ path: changedPath, kind: lowerName.includes('delete') ? 'delete' : lowerName.includes('create') ? 'add' : 'update' }] } };
+          }
+        }
+
+        const subagents = update.subagent_info?.subagents;
+        if (Array.isArray(subagents) && subagents.length) {
+          yield {
+            kind: 'agent_activity',
+            payload: {
+              action: 'subagent_update',
+              agents: subagents.map((agent: Record<string, unknown>, index: number) => ({
+                id: String(agent.conversation_id || `antigravity-${index}`),
+                name: String(agent.role || agent.type_name || `Antigravity specialist ${index + 1}`),
+                role: String(agent.role || agent.type_name || ''),
+                status: update.state === 'ACTIVE' ? 'working' : 'completed'
+              }))
+            }
+          };
+        }
+      }
+
+      if (event.event === 'error') {
+        lastStreamError = String(event.error?.message || event.error || event.message || '').slice(0, 4000);
+      }
+
+      if (event.event === 'result') {
+        result = event.result || null;
+        if (result?.conversation_id) onConversationId(result.conversation_id);
+      }
+    }
+
+    const exit = await closed;
+    if (signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+    if (timeoutSignal.aborted) throw new Error(`Antigravity exceeded its ${Math.round(timeoutMs / 60_000)} minute execution limit.`);
+    if (spawnError) throw spawnError;
+    if (!result) throw new Error(lastStreamError || stderr.trim() || 'Antigravity exited without a final result event.');
+    if (result.status !== 'SUCCESS') throw new Error(result.error || lastStreamError || `Antigravity finished with status ${result.status || 'unknown'}.`);
+    if (exit.code !== 0) throw new Error(stderr.trim() || `Antigravity exited with code ${exit.code ?? 'unknown'}.`);
+    const response = String(result.response || '').trim();
+    if (response) yield { kind: 'message', payload: { text: response } };
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) throw new DOMException('Run cancelled', 'AbortError');
+    if (timeoutSignal.aborted) throw new Error(`Antigravity exceeded its ${Math.round(timeoutMs / 60_000)} minute execution limit.`);
+    const message = error instanceof Error ? error.message : 'Antigravity agent failed.';
+    throw new Error(stderr.trim() && !message.includes(stderr.trim()) ? `${message}\n${stderr.trim()}` : message);
+  } finally {
+    stdout.close();
+  }
+}

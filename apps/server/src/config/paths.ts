@@ -5,7 +5,11 @@ import { join, resolve } from 'node:path';
 // Unified MycoMind owns a separate local data home. Never fall back to XX1's
 // legacy data directory: keeping the two databases isolated makes cutover safe.
 export const mycomindHome = resolve(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'));
+export const agentWorkspacePath = resolve(process.env.MYCOMIND_AGENT_WORKSPACE || join(mycomindHome, 'workspace', 'agent'));
 process.env.MYCOMIND_HOME = mycomindHome;
+// The local server runs from the MycoMind repository root. The self-MCP gateway
+// still enforces an explicit read-write approval for this exact path before access.
+process.env.MYCOMIND_SELF_WORKSPACE ||= resolve(process.cwd());
 process.env.MYCOMIND_DB_PATH ||= join(mycomindHome, 'db.sqlite');
 process.env.MYCOMIND_APPROVAL_DB ||= join(mycomindHome, 'approvals.sqlite');
 process.env.MYCOMIND_DATA_DIR ||= join(mycomindHome, 'original-tools-data');
@@ -23,5 +27,6 @@ for (const directory of [
   process.env.MYCOMIND_GHOSTDESK_DATA_DIR,
   process.env.MYCOMIND_PUBLIC_DIR,
   process.env.MYCOMIND_PROJECT_PATH,
-  process.env.MYCOMIND_PROJECTS_ROOT
+  process.env.MYCOMIND_PROJECTS_ROOT,
+  agentWorkspacePath
 ]) mkdirSync(directory!, { recursive: true });

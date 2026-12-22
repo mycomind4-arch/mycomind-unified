@@ -184,3 +184,17 @@ Acceptance: one canonical, accessible navigation shell can be reused across Myco
 
 - [x] Release shared UI components as version 0.5.0 and vendor the artifact in the separate portfolio repository.
 - [x] Document the portfolio package update/release workflow to avoid local absolute-path dependencies.
+
+
+## Agent identity and evolution foundation — 2026-12-22
+
+- [x] Create a persistent agent workspace outside the source repository so identity survives application upgrades.
+- [x] Seed personality, identity, operating instructions, owner preferences, tool notes, startup guidance, curated memory, heartbeat and skills foundations without overwriting owner edits.
+- [x] Load bounded identity context into both ordinary conversations and project coding runs.
+- [x] Add tests for initialization, owner-edit preservation, bounded context loading and chat/project routing.
+- [x] Add GitHub Actions CI for typecheck, automated tests, acceptance checks and production build.
+- [ ] Add structured, evidence-backed skill acquisition and retrieval; imported skills remain inert until reviewed.
+- [ ] Complete MycoCommander native terminal/browser control and approval-audited process execution.
+- [ ] Verify the full GitHub-hosted CI workflow after its first push.
+
+Acceptance: the agent retains a stable identity across restarts/upgrades, applies it in chat and build workflows, and can be improved without bypassing owner permissions or security controls.

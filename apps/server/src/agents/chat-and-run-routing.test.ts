@@ -1,0 +1,169 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const tempEnv = vi.hoisted(() => {
+  const base = (process.env.TMPDIR || '/tmp').replace(/\/$/, '');
+  const dir = `${base}/mycomind-routing-integration-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const projectsRoot = `${dir}/workspace/projects`;
+  const invocationsPath = `${dir}/agy-calls.jsonl`;
+  const fakeAgy = `${dir}/fake-agy`;
+
+  process.env.MYCOMIND_HOME = dir;
+  process.env.MYCOMIND_DB_PATH = `${dir}/db.sqlite`;
+  process.env.MYCOMIND_PROJECTS_ROOT = projectsRoot;
+  process.env.MYCOMIND_AGY_PATH = fakeAgy;
+  return { dir, projectsRoot, invocationsPath, fakeAgy };
+});
+
+mkdirSync(tempEnv.projectsRoot, { recursive: true });
+writeFileSync(tempEnv.fakeAgy, `#!/usr/bin/env node
+const fs = require('node:fs');
+const readline = require('node:readline');
+const argv = process.argv.slice(2);
+const convIdx = argv.indexOf('--conversation');
+const incomingConv = convIdx >= 0 ? argv[convIdx + 1] : null;
+const convId = incomingConv || 'agy-session-' + Date.now();
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let prompt = '';
+  try { prompt = JSON.parse(line).message?.content || ''; } catch {}
+  fs.appendFileSync(${JSON.stringify(tempEnv.invocationsPath)}, JSON.stringify({ incomingConv, convId, prompt }) + '\\n');
+  console.log(JSON.stringify({ event: 'init', conversation_id: convId }));
+  console.log(JSON.stringify({ event: 'result', result: { conversation_id: convId, status: 'SUCCESS', response: 'Antigravity reply\\n\\nSecond line' } }));
+});
+`, 'utf8');
+chmodSync(tempEnv.fakeAgy, 0o755);
+
+import { sqlite } from '../db';
+import { runCodexAdapter } from './codex';
+import { runConversationAgent } from './chat-agent';
+import { createConversation } from '../ai-provider';
+import { getRun, getRunEvents, startRun } from '../run-manager';
+
+vi.mock('./codex', () => ({ runCodexAdapter: vi.fn() }));
+vi.mock('../agent-team-bridge', () => ({
+  prepareAgentTeam: vi.fn(async () => { throw new Error('Bridge disabled in unit test'); })
+}));
+
+function readCalls(): Array<{ incomingConv: string | null; convId: string; prompt: string }> {
+  try {
+    return readFileSync(tempEnv.invocationsPath, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  } catch {
+    return [];
+  }
+}
+
+async function waitForRunEnd(runId: string) {
+  for (let i = 0; i < 100; i++) {
+    const run = getRun(runId);
+    if (run && ['verified', 'unverified', 'failed', 'cancelled'].includes(run.status)) return run;
+    await new Promise(resolve => setTimeout(resolve, 40));
+  }
+  throw new Error('Timed out waiting for project run to finish.');
+}
+
+beforeEach(() => {
+  sqlite.prepare("DELETE FROM coding_provider_health").run();
+  rmSync(tempEnv.invocationsPath, { force: true });
+  vi.clearAllMocks();
+});
+
+afterAll(() => {
+  delete process.env.MYCOMIND_AGY_PATH;
+  rmSync(tempEnv.dir, { recursive: true, force: true });
+});
+
+describe('Antigravity chat and project-run routing', () => {
+  it('answers a pure greeting without invoking a coding provider', async () => {
+    const conversation = createConversation('Greeting');
+    const result = await runConversationAgent(conversation.id, 'hello');
+    expect(result.provider).toBe('local-greeting');
+    expect(result.answer).toContain('Hello');
+    expect(readCalls()).toHaveLength(0);
+  });
+
+  it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {
+    vi.mocked(runCodexAdapter).mockImplementation(async function* () {
+      throw new Error('429 quota exceeded');
+    });
+
+    const conversation = createConversation('Failover chat');
+    sqlite.prepare('INSERT INTO conversation_agent_preferences (conversation_id, preferred_provider, updated_at) VALUES (?, ?, ?)').run(conversation.id, 'codex', new Date().toISOString());
+    const first = await runConversationAgent(conversation.id, 'Remember this: codename is Cedar.');
+    expect(first.provider).toBe('antigravity');
+    expect(first.answer).toBe('Antigravity reply\n\nSecond line');
+
+    const pref = sqlite.prepare('SELECT preferred_provider FROM conversation_agent_preferences WHERE conversation_id=?').get(conversation.id) as { preferred_provider: string };
+    expect(pref.preferred_provider).toBe('antigravity');
+    const session = sqlite.prepare('SELECT session_id FROM conversation_agent_sessions WHERE conversation_id=? AND provider=?').get(conversation.id, 'antigravity') as { session_id: string };
+    expect(session.session_id).toMatch(/^agy-session-/);
+
+    const memories = sqlite.prepare("SELECT content, confidence FROM durable_memories WHERE scope_type='global' AND source='explicit_owner_request'").all() as Array<{ content: string; confidence: string }>;
+    expect(memories.some(memory => memory.confidence === 'confirmed' && memory.content.includes('Cedar'))).toBe(true);
+
+    const second = await runConversationAgent(conversation.id, 'codename Cedar');
+    expect(second.provider).toBe('antigravity');
+
+    const calls = readCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[0].incomingConv).toBeNull();
+    expect(calls[1].incomingConv).toBe(session.session_id);
+    expect(calls[1].prompt).not.toContain('\\n\\n');
+    expect(calls[1].prompt).toContain('\n\nCURRENT USER TASK\n');
+    expect(calls[1].prompt).toContain('Cedar');
+    expect(runCodexAdapter).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails over a project run before mutations and resumes Antigravity session without failing over after mutations', async () => {
+    const projectPath = join(tempEnv.projectsRoot, 'demo-project');
+    mkdirSync(projectPath, { recursive: true });
+    writeFileSync(join(projectPath, 'README.md'), '# Demo\n', 'utf8');
+    execFileSync('git', ['init', '-q'], { cwd: projectPath });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: projectPath });
+    execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: projectPath });
+    execFileSync('git', ['add', 'README.md'], { cwd: projectPath });
+    execFileSync('git', ['commit', '-qm', 'init'], { cwd: projectPath });
+
+    const now = new Date().toISOString();
+    sqlite.prepare(`
+      INSERT INTO projects (id, slug, name, path, template, agent_runtime, agent_thread_id, preview_port, created_at, updated_at)
+      VALUES ('proj-1', 'demo-project', 'Demo Project', ?, 'test', 'codex', NULL, NULL, ?, ?)
+    `).run(projectPath, now, now);
+
+    vi.mocked(runCodexAdapter).mockImplementation(async function* () {
+      throw new Error('429 quota exceeded');
+    });
+
+    const run1Id = startRun({ id: 'proj-1', path: projectPath, agent_runtime: 'codex', agent_thread_id: null }, 'Inspect this project.', 'codex');
+    await waitForRunEnd(run1Id);
+
+    const events1 = getRunEvents(run1Id);
+    expect(events1.some(event => event.kind === 'agent.provider' && event.payload_json.includes('antigravity'))).toBe(true);
+    const updatedProject = sqlite.prepare('SELECT agent_runtime FROM projects WHERE id=?').get('proj-1') as { agent_runtime: string };
+    expect(updatedProject.agent_runtime).toBe('antigravity');
+    const savedSession = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id=? AND provider=?').get('proj-1', 'antigravity') as { session_id: string };
+    expect(savedSession.session_id).toMatch(/^agy-session-/);
+
+    // Second project run starts on Antigravity and passes saved session ID.
+    const run2Id = startRun({ id: 'proj-1', path: projectPath, agent_runtime: updatedProject.agent_runtime, agent_thread_id: null }, 'Continue inspection.', 'codex');
+    await waitForRunEnd(run2Id);
+    const calls = readCalls();
+    expect(calls[calls.length - 1].incomingConv).toBe(savedSession.session_id);
+
+    // Mutation-safety check: if Codex emits file_change before quota error, do NOT fail over.
+    sqlite.prepare("DELETE FROM coding_provider_health").run();
+    const callsBeforeMutation = calls.length;
+    vi.mocked(runCodexAdapter).mockImplementation(async function* () {
+      yield { kind: 'file_change', payload: { changes: [{ path: 'README.md', kind: 'update' }] } };
+      throw new Error('429 quota exceeded');
+    });
+
+    const run3Id = startRun({ id: 'proj-1', path: projectPath, agent_runtime: 'codex', agent_thread_id: null }, 'Update README.', 'codex');
+    const run3 = await waitForRunEnd(run3Id);
+    expect(run3.status).toBe('failed');
+    expect(run3.error).toMatch(/already started project operations/);
+    expect(readCalls()).toHaveLength(callsBeforeMutation);
+  });
+});

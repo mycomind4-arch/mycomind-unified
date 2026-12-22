@@ -1,14 +1,15 @@
 import { crawlMediaInput } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
-import { cancelMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit } from './media-studio';
+import { cancelMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
+import { getCodingProviderStatus } from './agents/provider-router';
 import { readConversationActivity } from './conversation-activity';
 import './config/paths';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { desc, eq } from 'drizzle-orm';
 import { cp, mkdir, access, readdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
-import { resolve, sep, basename, extname } from 'node:path';
+import { resolve, sep, basename, extname, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -25,6 +26,8 @@ import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } fr
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
 import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
+import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
+import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from './backup-manager';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -60,6 +63,37 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+
+// Native local scheduler: reminders are durable SQLite records and deliveries
+// become durable inbox notifications; no external service or agent execution.
+app.get('/api/scheduled-tasks', (c) => c.json({ tasks: listScheduledTasks(Number(c.req.query('limit') || 100)) }));
+app.post('/api/scheduled-tasks', async (c) => {
+  const body = await c.req.json<{ title?: string; note?: string; scheduledAt?: string; timezone?: string }>().catch(() => null as { title?: string; note?: string; scheduledAt?: string; timezone?: string } | null);
+  try {
+    if (!body || typeof body.title !== 'string' || typeof body.scheduledAt !== 'string' || typeof body.timezone !== 'string') return c.json({ error: 'Title, scheduledAt and timezone are required.' }, 400);
+    return c.json({ task: createScheduledTask({ title: body.title, note: body.note, scheduledAt: body.scheduledAt, timezone: body.timezone }) }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not schedule reminder.' }, 400); }
+});
+app.delete('/api/scheduled-tasks/:id', (c) => {
+  const task = cancelScheduledTask(c.req.param('id'));
+  return task ? c.json({ task }) : c.json({ error: 'This reminder cannot be cancelled.' }, 409);
+});
+app.get('/api/task-notifications', (c) => c.json({ notifications: listTaskNotifications(Number(c.req.query('limit') || 50)) }));
+app.post('/api/task-notifications/:id/read', (c) => markTaskNotificationRead(c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'Notification not found.' }, 404));
+
+app.get('/api/backups', async c => {
+  try { return c.json({ backups: await listDatabaseBackups() }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list backups.' }, 500); }
+});
+app.post('/api/backups', async c => {
+  try { return c.json({ backup: await createDatabaseBackup() }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create database backup.' }, 500); }
+});
+app.post('/api/backups/:id/restore-preview', async c => {
+  try { return c.json({ restore: await restoreDatabaseBackup(c.req.param('id')) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not restore backup preview.' }, 400); }
+});
+
 app.get('/api/media-search', async c => {
   const q=c.req.query('q') || ''; const kind=c.req.query('kind');
   if (!q.trim() || q.length>500 || (kind!=='images' && kind!=='videos')) return c.json({error:'Invalid search.'},400);
@@ -93,6 +127,11 @@ app.post('/api/media/download', async c => {
   const body=await c.req.json<{url?:string;quality?:string;start?:number;end?:number}>().catch(()=>({} as {url?:string;quality?:string;start?:number;end?:number}));
   try { return c.json({job:await startMediaDownload(String(body.url||''),String(body.quality||'best'),body.start,body.end)},202); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start media download.'},400); }
+});
+app.post('/api/media/download-image', async c => {
+  const body=await c.req.json<{downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}>().catch(()=>({} as {downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}));
+  try { return c.json({job:await startStockImageDownload({downloadUrl:String(body.downloadUrl||''),sourceUrl:String(body.sourceUrl||''),title:body.title,provider:body.provider,license:body.license,licenseUrl:body.licenseUrl,creator:body.creator,creatorUrl:body.creatorUrl,attribution:body.attribution})},202); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start stock image download.'},400); }
 });
 app.post('/api/media/edit', async c => {
   const body=await c.req.json<{assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}>().catch(()=>({} as {assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}));
@@ -327,7 +366,10 @@ app.post('/api/marketing/strategy', async (c) => {
 });
 
 
-app.get('/api/ai/providers', (c) => c.json({ providers: providerStatus() }));
+app.get('/api/ai/providers', async (c) => {
+  const codingProviders = await getCodingProviderStatus();
+  return c.json({ providers: { ...providerStatus(), ...codingProviders } });
+});
 app.post('/api/ai/providers/openrouter/connect', async (c) => {
   try { const body = await c.req.json<{ apiKey?: string }>(); return c.json({ providers: await connectOpenRouter(body.apiKey || '') }); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'OpenRouter connection failed.' }, 400); }
@@ -445,10 +487,10 @@ app.post('/api/conversations/:id/messages', async (c) => {
   if (!['gpt-6-luna', 'gpt-5.6-luna'].includes(agentModel)) return c.json({ error: 'Choose a supported agent model.' }, 400);
   try {
     const existing = listConversationMessages(conversation.id);
-    const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, 'codex');
+    const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, null);
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    const answer = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research');
-    const assistantMessage = saveConversationMessage(conversation.id, 'assistant', answer, agentModel, 'codex');
+    const result = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research');
+    const assistantMessage = saveConversationMessage(conversation.id, 'assistant', result.answer, result.provider === 'local-greeting' ? null : agentModel, result.provider);
     return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: existing.length + 1 });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Agent request failed.' }, 502); }
 });
@@ -572,7 +614,7 @@ app.post('/api/projects/:id/runs', async (c) => {
   if (!project) return c.json({ error: 'Project not found.' }, 404);
   const projectPath = resolve(project.path);
   if (!projectPath.startsWith(projectsRoot + sep) || !await exists(projectPath)) return c.json({ error: 'Project path is outside the local workspace.' }, 400);
-  const runId = startRun({ id: project.id, path: projectPath, agent_thread_id: project.agentThreadId }, prompt, mode, model || undefined);
+  const runId = startRun({ id: project.id, path: projectPath, agent_runtime: project.agentRuntime, agent_thread_id: project.agentThreadId }, prompt, mode, model || undefined);
   return c.json({ run: getRun(runId) }, 202);
 });
 
@@ -619,7 +661,15 @@ app.post('/api/projects', async (c) => {
   if (!target.startsWith(projectsRoot + sep) || await exists(target)) return c.json({ error: 'A project with that name already exists.' }, 409);
   if (!await exists(templateRoot)) return c.json({ error: 'The local project template is missing.' }, 500);
   try {
-    await cp(templateRoot, target, { recursive: true });
+    await cp(templateRoot, target, {
+      recursive: true,
+      filter: (source) => {
+        const rel = relative(templateRoot, source);
+        const parts = rel.split(sep).filter(Boolean);
+        return !parts.some(part => ['node_modules', 'dist', '.git', '.cache', 'coverage'].includes(part))
+          && !/\.tsbuildinfo$/.test(source);
+      }
+    });
     const git = simpleGit(target);
     await git.init();
     await git.addConfig('user.name', 'MycoMind');
@@ -627,7 +677,7 @@ app.post('/api/projects', async (c) => {
     await git.add('.');
     await git.commit('mycomind: initial project');
     const now = new Date().toISOString();
-    const project = { id: randomUUID(), slug, name, path: target, template: 'react-vite-tailwind', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    const project = { id: randomUUID(), slug, name, path: target, template: 'react-vite-tailwind', agentRuntime: 'antigravity', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
     await db.insert(schema.projects).values(project);
     return c.json({ project }, 201);
   } catch (error) {
@@ -669,7 +719,7 @@ app.post('/api/projects/import', async (c) => {
       if (!(await git.getConfig('user.email')).value) await git.addConfig('user.email', 'mycomind@localhost');
     }
     const now = new Date().toISOString();
-    const project = { id: randomUUID(), slug, name, path: target, template: 'imported', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    const project = { id: randomUUID(), slug, name, path: target, template: 'imported', agentRuntime: 'antigravity', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
     await db.insert(schema.projects).values(project);
     return c.json({ project, imported: true, gitHistoryPreserved: await git.checkIsRepo() }, 201);
   } catch (error) {
@@ -753,7 +803,7 @@ app.post('/api/projects/import-github', async (c) => {
     const now = new Date().toISOString();
     const project = {
       id: randomUUID(), slug, name, path: clonedRoot, template: 'imported',
-      agentRuntime: 'codex', agentThreadId: null, previewPort: null,
+      agentRuntime: 'antigravity', agentThreadId: null, previewPort: null,
       createdAt: now, updatedAt: now
     };
     await db.insert(schema.projects).values(project);

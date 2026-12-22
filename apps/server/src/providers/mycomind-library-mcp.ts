@@ -172,7 +172,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
       const entries = await readdir(from,{withFileTypes:true});
       await mkdir(to,{recursive:true});
       for (const entry of entries) {
-        if (entry.isSymbolicLink() || skip.has(entry.name) || entry.name === '.DS_Store' || /^\.env(?:\.|$)/i.test(entry.name) || /(?:secret|credential|token)/i.test(entry.name)) continue;
+        if (entry.isSymbolicLink() || skip.has(entry.name) || entry.name === '.DS_Store' || /^\.env(?:\.|$)/i.test(entry.name) || /(?:^|[._-])(?:secrets?|credentials?|api[-_.]?keys?|private[-_.]?keys?|id_rsa|id_ed25519)(?:[._-]|$)/i.test(entry.name) || /^(?:auth[-_.]?)?tokens?\.(?:json|txt|env)$/i.test(entry.name)) continue;
         const source = join(from,entry.name), target = join(to,entry.name);
         if (entry.isDirectory()) await copyTree(source,target);
         else if (entry.isFile()) {

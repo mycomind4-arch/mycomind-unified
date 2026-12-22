@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { getMediaBinary, validatePublicMediaUrl } from './media-studio';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchPublicThumbnail, getMediaBinary, validatePublicMediaUrl } from './media-studio';
 
 describe('MycoMind media source safety', () => {
   it('rejects non-HTTP protocols', async () => {
@@ -19,5 +19,41 @@ describe('MycoMind media source safety', () => {
 
   it('refuses to stream files outside the Media Library root', async () => {
     await expect(getMediaBinary('/etc/passwd')).rejects.toThrow(/outside the library/);
+  });
+
+  it('revalidates redirect destinations before fetching thumbnail URLs', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1/internal' }
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(fetchPublicThumbnail('https://8.8.8.8/thumbnail.jpg')).rejects.toThrow(/public internet/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('follows validated public thumbnail redirects manually', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, {
+        status: 302,
+        headers: { location: 'https://1.1.1.1/image.jpg' }
+      }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([255, 216]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' }
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const response = await fetchPublicThumbnail('https://8.8.8.8/start.jpg');
+      expect(response.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+      expect(fetchMock.mock.calls[1][0].toString()).toBe('https://1.1.1.1/image.jpg');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -50,6 +50,20 @@ describe('MycoMind native approved-root filesystem', () => {
     await expect(readApprovedFile(rootId, 'escape/secret.txt')).rejects.toThrow();
   });
 
+  it('rejects binary files and enforces text read/write size limits without truncating existing files', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-binary-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;
+    await writeFile(join(rootPath, 'image.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x00, 0x81]));
+    await expect(readApprovedFile(rootId, 'image.png')).rejects.toThrow(/binary|UTF-8/i);
+
+    await writeFile(join(rootPath, 'large.txt'), Buffer.alloc(2 * 1024 * 1024 + 1, 0x41));
+    await expect(readApprovedFile(rootId, 'large.txt')).rejects.toThrow('2 MB text-read limit');
+
+    await writeFile(join(rootPath, 'notes.txt'), 'keep this text');
+    await expect(writeApprovedFile(rootId, 'notes.txt', 'x'.repeat(1024 * 1024 + 1))).rejects.toThrow('1 MB');
+    expect(await readFile(join(rootPath, 'notes.txt'), 'utf8')).toBe('keep this text');
+  });
+
   it('does not overwrite a file during create or move', async () => {
     rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-root-'));
     rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;

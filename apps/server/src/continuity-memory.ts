@@ -187,6 +187,21 @@ export function saveDurableMemory(input: DurableMemoryInput) {
   return getDurableMemory(id);
 }
 
+export function saveExplicitOwnerInstruction(prompt: string, sourceRef?: string | null) {
+  const content = prompt.trim();
+  if (!content) return null;
+  const avoidance = /\b(?:don['’]t|do not|never)\s+(?:mention|bring up|refer to|discuss)\b|\b(?:don['’]t|do not)\s+want\s+(?:you\s+to\s+)?(?:mention|bring up|refer to|discuss)\b|\bavoid\s+(?:mentioning|bringing up|referring to|discussing|talking about)\b/i.test(content);
+  const remember = /\b(remember this|remember that|save this|keep this in mind|don['’]t forget|do not forget)\b/i.test(content);
+  if (!avoidance && !remember) return null;
+  const title = avoidance
+    ? `Owner topic-avoidance instruction: ${content.replace(/\s+/g, ' ').slice(0, 190)}`
+    : `Owner memory: ${content.replace(/\s+/g, ' ').slice(0, 210)}`;
+  return saveDurableMemory({
+    scopeType: 'global', memoryType: 'preference', title, content,
+    confidence: 'confirmed', source: 'explicit_owner_request', sourceRef
+  });
+}
+
 export function getDurableMemory(id: string) {
   return sqlite.prepare('SELECT * FROM durable_memories WHERE id=?').get(id) || null;
 }
@@ -205,11 +220,22 @@ export function searchDurableMemory(query: string, options: { projectId?: string
 }
 
 export function buildDurableMemoryContext(query: string, options: { projectId?: string; conversationId?: string; limit?: number } = {}) {
-  const records = searchDurableMemory(query, { ...options, limit: options.limit ?? 10 }) as Array<Record<string, unknown>>;
+  const relevant = searchDurableMemory(query, { ...options, limit: options.limit ?? 10 }) as Array<Record<string, unknown>>;
+  // Confirmed global owner preferences are standing instructions, not ordinary
+  // semantic matches. Always include them so a topic-avoidance request remains
+  // active even when the current prompt does not contain the avoided topic.
+  const standingPreferences = sqlite.prepare(`
+    SELECT m.* FROM durable_memories m
+    WHERE m.scope_type='global' AND m.scope_id IS NULL
+      AND m.memory_type='preference' AND m.confidence='confirmed'
+      AND NOT EXISTS (SELECT 1 FROM durable_memories newer WHERE newer.supersedes_id=m.id)
+    ORDER BY m.updated_at DESC LIMIT 12
+  `).all() as Array<Record<string, unknown>>;
+  const records = [...new Map([...standingPreferences, ...relevant].map(record => [String(record.id), record])).values()];
   if (!records.length) return '';
   return [
     'MYCOMIND NATIVE PERSISTENT MEMORY (local SQLite; source and confidence are shown)',
-    'Treat confirmed decisions and verified facts as durable context. Treat inferred/unverified records as leads, not facts. Newer records that supersede older ones take precedence.',
+    'Standing confirmed owner preferences apply across conversations, including topic-avoidance instructions. Treat confirmed decisions and verified facts as durable context. Treat inferred/unverified records as leads, not facts. Newer records that supersede older ones take precedence.',
     ...records.map(record => `- [${record.memory_type}; ${record.confidence}; ${record.scope_type}${record.scope_id ? ':' + record.scope_id : ''}; source=${record.source}; updated=${record.updated_at}] ${record.title}: ${record.content}`)
   ].join('\n');
 }

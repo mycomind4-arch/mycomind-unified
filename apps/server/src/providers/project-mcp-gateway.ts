@@ -1,6 +1,12 @@
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { realpath } from 'node:fs/promises';
+import { lookup } from 'node:dns/promises';
+import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
+import { chromium, type Browser, type Page } from 'playwright';
 import { homedir } from 'node:os';
 import { resolve, sep } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,20 +15,25 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { sqlite } from '../db';
-import { getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
+import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
 import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile } from './local-filesystem';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
+import { searchWeb } from '../web-search';
 
 type GatewayTool = { serverId: string; toolName: string };
 type Upstream = { client: Client; transport: StdioClientTransport };
 
 // A gateway is scoped to exactly one managed project or one private conversation.
-const workspaceContext = String(process.argv[2] || '').trim();
+let workspaceContext = String(process.argv[2] || '').trim();
 const taskHandoffId = String(process.argv[3] || '').trim();
 const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(homedir(), '.mycomind/workspace/projects'));
+const execFileAsync = promisify(execFile);
 const conversationsRoot = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'workspace', 'conversations');
 const upstreams = new Map<string, Upstream>();
 const aliases = new Map<string, GatewayTool>();
+let browser: Browser | null = null;
+let browserPage: Page | null = null;
+let allowedLocalOrigin: string | null = null;
 
 
 const filesystemTools = [
@@ -41,6 +52,193 @@ const memoryTools = [
   { name: 'mycomind_memory_search', description: 'Search MycoMind persistent memory. Results include source and confidence; older superseded records are excluded. Searches global memory plus only this project or conversation.', inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['query'], additionalProperties: false } },
   { name: 'mycomind_memory_save', description: 'Save a tentative project/conversation finding, fact, checkpoint or handoff to MycoMind local persistent memory. Agent-created entries are always marked unverified and cannot replace owner-confirmed global decisions.', inputSchema: { type: 'object', properties: { title: { type: 'string', minLength: 1, maxLength: 240 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, memoryType: { type: 'string', enum: ['project_fact','finding','checkpoint','handoff','observation'] } }, required: ['title','content','memoryType'], additionalProperties: false } }
 ];
+
+const webTools = [
+  { name: 'mycomind_web_search', description: 'Search the web using MycoMind’s local SearXNG plus Wikipedia and Crossref sources. Returns source titles, original URLs, snippets, provider status and relevance scores. Treat snippets as unverified leads; open important sources with the controlled browser and cite original URLs next to supported claims. Never invent citations or state claims that sources do not support.', inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 500 }, page: { type: 'integer', minimum: 1, maximum: 50 } }, required: ['query'], additionalProperties: false } }
+];
+
+const browserTools = [
+  { name: 'mycomind_browser_navigate', description: 'Open a website in MycoMind’s controlled browser. Supports local MycoMind development URLs and public HTTP(S) websites. Private LAN addresses are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
+  { name: 'mycomind_browser_inspect', description: 'Read the current browser page title, URL, visible text and interactive elements.', inputSchema: { type: 'object', properties: { maxText: { type: 'integer', minimum: 100, maximum: 20000 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_click', description: 'Click an element in the current browser page using a CSS selector or Playwright text selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
+  { name: 'mycomind_browser_fill', description: 'Fill a form field in the current browser page using a CSS selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 }, value: { type: 'string', maxLength: 10000 } }, required: ['selector','value'], additionalProperties: false } },
+  { name: 'mycomind_browser_press', description: 'Press a keyboard key while an element or the page is focused.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
+  { name: 'mycomind_browser_back', description: 'Navigate back one page in the controlled browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_screenshot', description: 'Capture a screenshot of the current browser viewport.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
+];
+
+function isPrivateIpv4(address: string): boolean {
+  const octets = address.split('.').map(Number);
+  if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return true;
+  const [a,b,c] = octets;
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && (b === 168 || (b === 0 && c === 0)))
+    || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+}
+
+function isPublicIpv6(address: string): boolean {
+  const value = address.toLowerCase();
+  return value.startsWith('2') || value.startsWith('3');
+}
+
+async function assertSafeBrowserUrl(raw: string, allowLocal = false): Promise<URL> {
+  const url = new URL(raw);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Browser navigation accepts only credential-free HTTP(S) URLs.');
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (local) {
+    if (!allowLocal || !allowedLocalOrigin || url.origin !== allowedLocalOrigin) throw new Error('Local browser access is limited to the exact MycoMind development origin explicitly opened for this session.');
+    return url;
+  }
+  if (host.endsWith('.local') || host.endsWith('.localhost') || host.endsWith('.internal')) throw new Error('Private network hostnames are blocked.');
+  if (isIP(host)) {
+    const version = isIP(host);
+    if ((version === 4 && isPrivateIpv4(host)) || (version === 6 && !isPublicIpv6(host))) throw new Error('Private or reserved IP addresses are blocked.');
+    return url;
+  }
+  const addresses = await lookup(host, { all: true, verbatim: true });
+  if (!addresses.length || addresses.some(item => item.family === 4 ? isPrivateIpv4(item.address) : !isPublicIpv6(item.address))) {
+    throw new Error('This hostname resolves to a private or reserved network address and is blocked.');
+  }
+  return url;
+}
+
+async function ensureBrowserPage(): Promise<Page> {
+  if (browserPage && !browserPage.isClosed()) return browserPage;
+  const configured = process.env.MYCOMIND_BROWSER_EXECUTABLE;
+  const candidates = [
+    configured,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Google Chrome 2.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium'
+  ].filter((value): value is string => Boolean(value));
+  const executablePath = candidates.find(existsSync);
+  browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ['--no-sandbox'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  browserPage = await context.newPage();
+  await browserPage.route('**/*', async route => {
+    try {
+      await assertSafeBrowserUrl(route.request().url(), Boolean(allowedLocalOrigin && new URL(route.request().url()).origin === allowedLocalOrigin));
+      await route.continue();
+    } catch {
+      await route.abort('blockedbyclient');
+    }
+  });
+  return browserPage;
+}
+
+async function callBrowserTool(name: string, args: Record<string, unknown>) {
+  if (name === 'mycomind_browser_navigate') {
+    const rawUrl = String(args.url || '');
+    const parsed = new URL(rawUrl);
+    const local = ['localhost','127.0.0.1','::1'].includes(parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase());
+    allowedLocalOrigin = local ? parsed.origin : null;
+    const target = await assertSafeBrowserUrl(rawUrl, local);
+    const page = await ensureBrowserPage();
+    await page.goto(target.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    return { url: page.url(), title: await page.title() };
+  }
+  const page = await ensureBrowserPage();
+  if (name === 'mycomind_browser_inspect') {
+    const maxText = Math.max(100, Math.min(20000, Number(args.maxText || 12000)));
+    const text = (await page.locator('body').innerText({ timeout: 10000 }).catch(() => '')).slice(0, maxText);
+    const elements = await page.locator('a,button,input,textarea,select,[role=button]').evaluateAll(nodes => nodes.slice(0, 100).map((node: any) => ({
+      tag: node.tagName.toLowerCase(), role: node.getAttribute('role'), text: (node.innerText || node.getAttribute('aria-label') || node.getAttribute('placeholder') || '').trim().slice(0, 160),
+      type: node.getAttribute('type'), href: node.getAttribute('href'), disabled: Boolean(node.disabled)
+    })));
+    return { url: page.url(), title: await page.title(), text, elements };
+  }
+  if (name === 'mycomind_browser_click') {
+    await page.locator(String(args.selector || '')).first().click({ timeout: 10000 });
+    return { clicked: String(args.selector), url: page.url(), title: await page.title() };
+  }
+  if (name === 'mycomind_browser_fill') {
+    await page.locator(String(args.selector || '')).first().fill(String(args.value ?? ''), { timeout: 10000 });
+    return { filled: String(args.selector) };
+  }
+  if (name === 'mycomind_browser_press') {
+    const selector = String(args.selector || '');
+    if (selector) await page.locator(selector).first().press(String(args.key), { timeout: 10000 });
+    else await page.keyboard.press(String(args.key));
+    return { pressed: String(args.key), url: page.url() };
+  }
+  if (name === 'mycomind_browser_back') {
+    await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
+    return { url: page.url(), title: await page.title() };
+  }
+  if (name === 'mycomind_browser_screenshot') {
+    const image = await page.screenshot({ type: 'png', fullPage: false });
+    return { content: [{ type: 'image', data: image.toString('base64'), mimeType: 'image/png' }, { type: 'text', text: JSON.stringify({ url: page.url(), title: await page.title() }) }] };
+  }
+  throw new Error('Unknown browser operation.');
+}
+
+const workspaceCheckTools = [
+  {
+    name: 'mycomind_workspace_run_check',
+    description: 'Run one of MycoMind’s fixed, non-shell verification checks in the exact owner-approved self-workspace. Supported checks: typecheck, agent-tests. No arbitrary commands or paths are accepted.',
+    inputSchema: {
+      type: 'object',
+      properties: { check: { type: 'string', enum: ['typecheck', 'agent-tests'] } },
+      required: ['check'],
+      additionalProperties: false
+    }
+  }
+];
+
+async function callWorkspaceCheck(args: Record<string, unknown>) {
+  if (workspaceContext !== 'self') throw new Error('Workspace checks are available only in the explicitly approved MycoMind self-workspace.');
+  const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
+  if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
+  const selfRoot = await realpath(configuredRoot);
+  const approved = listApprovedFilesystemRoots().some(root => root.path === selfRoot && root.access === 'read-write');
+  if (!approved) throw new Error('Workspace checks require explicit read-write approval for the exact MycoMind source repository.');
+
+  const check = String(args.check || '');
+  const plans: Record<string, { command: string; args: string[] }> = {
+    typecheck: {
+      command: resolve(selfRoot, 'node_modules/.bin/tsc'),
+      args: ['--noEmit']
+    },
+    'agent-tests': {
+      command: resolve(selfRoot, 'node_modules/.bin/vitest'),
+      args: ['run', '--reporter=dot',
+        'apps/server/src/agents/antigravity.test.ts',
+        'apps/server/src/agents/provider-router.test.ts',
+        'apps/server/src/agents/chat-and-run-routing.test.ts',
+        'apps/server/src/plugin-manager.test.ts'
+      ]
+    }
+  };
+  const plan = plans[check];
+  if (!plan) throw new Error('Choose one of the supported fixed checks: typecheck or agent-tests.');
+
+  const started = Date.now();
+  try {
+    const result = await execFileAsync(plan.command, plan.args, {
+      cwd: selfRoot,
+      env: process.env,
+      timeout: 180000,
+      maxBuffer: 4 * 1024 * 1024,
+      encoding: 'utf8'
+    });
+    return {
+      check,
+      status: 'passed',
+      exitCode: 0,
+      output: (String(result.stdout || '') + String(result.stderr || '')).slice(-16000)
+    };
+  } catch (error) {
+    const failure = error as Error & { code?: number | string; stdout?: string; stderr?: string };
+    return {
+      check,
+      status: 'failed',
+      exitCode: typeof failure.code === 'number' ? failure.code : null,
+      output: (String(failure.stdout || '') + String(failure.stderr || '') + '\n' + failure.message).slice(-16000)
+    };
+  }
+}
 
 const taskHandoffTools = [
   { name: 'mycomind_task_handoff_get', description: 'Read the durable handoff for the current task, including status, completed work, blockers, evidence and next action. This tool is scoped to the active run and cannot access another task.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -143,6 +341,16 @@ function audit(serverId: string, toolName: string, status: 'succeeded' | 'failed
 }
 
 async function assertWorkspaceContext(): Promise<void> {
+  if (workspaceContext === 'self') {
+    const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
+    if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
+    const selfRoot = await realpath(configuredRoot);
+    const approved = listApprovedFilesystemRoots().some(root => root.path === selfRoot && root.access === 'read-write');
+    if (!approved) throw new Error('MycoMind self-editing requires an explicit read-write approval for its exact source repository.');
+    process.env.MYCOMIND_PROJECT_PATH = selfRoot;
+    process.env.MYCOMIND_PROJECTS_ROOT = await realpath(projectsRoot);
+    return;
+  }
   if (workspaceContext.startsWith('conversation:')) {
     const conversationId = workspaceContext.slice('conversation:'.length);
     if (!/^[a-f0-9-]{36}$/i.test(conversationId)) throw new Error('The local MCP gateway requires a valid conversation ID.');
@@ -185,7 +393,29 @@ async function upstream(serverId: string): Promise<Client> {
 }
 
 async function main() {
+  // Antigravity's user-level MCP registration is anchored to the self gateway.
+  // During a managed project/conversation run, accept only the scoped ID passed
+  // by MycoMind's trusted adapter, then resolve and validate it against SQLite.
+  if (workspaceContext === 'self' && process.env.MYCOMIND_ACTIVE_PROJECT_ID) {
+    const projectId = process.env.MYCOMIND_ACTIVE_PROJECT_ID.trim();
+    if (!/^[a-zA-Z0-9-]{8,80}$/.test(projectId)) throw new Error('The active project context is invalid.');
+    const row = sqlite.prepare('SELECT path FROM projects WHERE id=?').get(projectId) as { path: string } | undefined;
+    if (!row) throw new Error('The active project context no longer exists.');
+    const root = await realpath(projectsRoot);
+    const projectPath = await realpath(row.path);
+    if (projectPath === root || !projectPath.startsWith(root + sep)) throw new Error('The active project is outside the managed workspace.');
+    workspaceContext = projectId;
+  } else if (workspaceContext === 'self' && process.env.MYCOMIND_ACTIVE_CONVERSATION_ID) {
+    const conversationId = process.env.MYCOMIND_ACTIVE_CONVERSATION_ID.trim();
+    if (!/^[a-f0-9-]{36}$/i.test(conversationId)) throw new Error('The active conversation context is invalid.');
+    const row = sqlite.prepare('SELECT id FROM conversations WHERE id=?').get(conversationId) as { id: string } | undefined;
+    if (!row) throw new Error('The active conversation context no longer exists.');
+    workspaceContext = 'conversation:' + conversationId;
+  }
   await assertWorkspaceContext();
+  // Resolve GitHub CLI credentials from the user's OS keyring in this gateway process.
+  // Never persist the token in Antigravity's MCP configuration.
+  ensureGitHubToken();
   const server = new Server(
     { name: 'mycomind-local-plugin-gateway', version: '1.0.0' },
     { capabilities: { tools: { listChanged: true } } }
@@ -193,7 +423,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...browserTools, ...workspaceCheckTools, ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -239,6 +469,41 @@ async function main() {
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Task handoff operation failed.' }], isError: true };
       }
     }
+    if (request.params.name === 'mycomind_workspace_run_check') {
+      const started = Date.now();
+      try {
+        const result = await callWorkspaceCheck((request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-workspace-check', String((request.params.arguments || {}).check || ''), result.status === 'passed' ? 'succeeded' : 'failed', Date.now() - started, result.status === 'passed' ? null : 'CHECK_FAILED');
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError: result.status !== 'passed' };
+      } catch (error) {
+        audit('mycomind-workspace-check', String((request.params.arguments || {}).check || ''), 'failed', Date.now() - started, 'CHECK_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Workspace check failed.' }], isError: true };
+      }
+    }
+    if (request.params.name === 'mycomind_web_search') {
+      const started = Date.now();
+      try {
+        const args = (request.params.arguments || {}) as Record<string, unknown>;
+        const result = await searchWeb(String(args.query || ''), Number(args.page || 1));
+        audit('mycomind-web-search', 'mycomind_web_search', 'succeeded', Date.now() - started);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        audit('mycomind-web-search', 'mycomind_web_search', 'failed', Date.now() - started, 'WEB_SEARCH_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Web search failed.' }], isError: true };
+      }
+    }
+    if (request.params.name.startsWith('mycomind_browser_')) {
+      const started = Date.now();
+      try {
+        const result = await callBrowserTool(request.params.name, (request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-browser', request.params.name, 'succeeded', Date.now() - started);
+        if (result && typeof result === 'object' && 'content' in result) return result;
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        audit('mycomind-browser', request.params.name, 'failed', Date.now() - started, 'BROWSER_OPERATION_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Browser operation failed.' }], isError: true };
+      }
+    }
     if (request.params.name.startsWith('mycomind_filesystem_')) {
       const started = Date.now();
       try {
@@ -278,6 +543,9 @@ void main().catch(error => {
 });
 
 async function shutdown() {
+  await browser?.close().catch(() => {});
+  browser = null;
+  browserPage = null;
   await Promise.all([...upstreams.values()].map(async connection => {
     await connection.client.close().catch(() => {});
     await connection.transport.close().catch(() => {});

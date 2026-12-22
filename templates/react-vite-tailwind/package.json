@@ -10,14 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@mycomind/ui-components": "file:../../../packages/mycomind-ui-components",
-    "@mycomind/legal-evidence-components": "file:../../../packages/legal-evidence-components",
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^6.4.6",
     "typescript": "~5.7.2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "@mycomind/newsletter-components": "file:../../../packages/newsletter-components"
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "vitest": "^5.1.2",

@@ -2,7 +2,7 @@ import './config/paths';
 import { sqlite } from './db';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createReadStream, existsSync } from 'node:fs';
-import { copyFile, lstat, realpath } from 'node:fs/promises';
+import { copyFile, lstat, realpath, rename, unlink } from 'node:fs/promises';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
@@ -19,6 +19,7 @@ const editedRoot = join(mediaRoot, 'edited');
 const thumbnailRoot = join(mediaRoot, 'thumbnails');
 const cacheRoot = join(mediaRoot, 'cache', 'thumbnails');
 const maxDownloadBytes = 5 * 1024 * 1024 * 1024;
+const maxImageDownloadBytes = 50 * 1024 * 1024;
 const children = new Map<string, ChildProcess>();
 const downloadAborts = new Map<string, AbortController>();
 let activeEdits = 0;
@@ -26,7 +27,8 @@ const maxDownloads = 2;
 const maxEdits = 1;
 const downloadQueue = new DownloadQueue(maxDownloads, async id => {
   const row = job(id);
-  if (row?.status === 'queued') await runDownload(id, JSON.parse(row.input_json));
+  if (row?.status === 'queued' && row.kind === 'image-download') await runImageDownload(id, JSON.parse(row.input_json));
+  else if (row?.status === 'queued') await runDownload(id, JSON.parse(row.input_json));
 });
 
 for (const dir of [mediaRoot, originalRoot, editedRoot, thumbnailRoot, cacheRoot]) await mkdir(dir, { recursive: true });
@@ -39,15 +41,17 @@ CREATE TABLE IF NOT EXISTS media_jobs (
 CREATE TABLE IF NOT EXISTS media_assets (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, media_type TEXT NOT NULL,
   mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, source_url TEXT, parent_id TEXT,
-  thumbnail_path TEXT, duration_seconds REAL, created_at TEXT NOT NULL
+  thumbnail_path TEXT, duration_seconds REAL, metadata_json TEXT, created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_media_jobs_created ON media_jobs(created_at DESC);
 `);
+const mediaAssetColumns = sqlite.pragma('table_info(media_assets)') as Array<{ name: string }>;
+if (!mediaAssetColumns.some(column => column.name === 'metadata_json')) sqlite.exec('ALTER TABLE media_assets ADD COLUMN metadata_json TEXT');
 sqlite.prepare("UPDATE media_jobs SET status='interrupted', message='MycoMind restarted before this job completed.', updated_at=? WHERE status IN ('queued','downloading','processing')").run(new Date().toISOString());
 
 type JobRow = { id:string; kind:string; status:string; progress:number; message:string; input_json:string; output_path:string|null; error:string|null; created_at:string; updated_at:string };
-type AssetRow = { id:string; name:string; path:string; media_type:string; mime_type:string; size_bytes:number; source_url:string|null; parent_id:string|null; thumbnail_path:string|null; duration_seconds:number|null; created_at:string };
+type AssetRow = { id:string; name:string; path:string; media_type:string; mime_type:string; size_bytes:number; source_url:string|null; parent_id:string|null; thumbnail_path:string|null; duration_seconds:number|null; metadata_json:string|null; created_at:string };
 const now = () => new Date().toISOString();
 const bin = (name:string) => {
   const env = process.env['MYCOMIND_' + name.toUpperCase().replace(/[^A-Z]/g,'_')];
@@ -72,7 +76,9 @@ function publicJob(row:JobRow) {
   return { id:row.id, kind:row.kind, status:row.status, progress:row.progress, message:row.message, outputPath:row.output_path, error:row.error, createdAt:row.created_at, updatedAt:row.updated_at };
 }
 function publicAsset(row:AssetRow) {
-  return { id:row.id, name:row.name, mediaType:row.media_type, mimeType:row.mime_type, sizeBytes:row.size_bytes, sourceUrl:row.source_url, parentId:row.parent_id, durationSeconds:row.duration_seconds, createdAt:row.created_at, fileUrl:'/api/media/assets/'+row.id+'/file', thumbnailUrl:row.thumbnail_path ? '/api/media/assets/'+row.id+'/thumbnail' : null };
+  let provenance: Record<string,string>|null = null;
+  try { provenance = row.metadata_json ? JSON.parse(row.metadata_json) as Record<string,string> : null; } catch { provenance = null; }
+  return { id:row.id, name:row.name, mediaType:row.media_type, mimeType:row.mime_type, sizeBytes:row.size_bytes, sourceUrl:row.source_url, parentId:row.parent_id, durationSeconds:row.duration_seconds, provenance, createdAt:row.created_at, fileUrl:'/api/media/assets/'+row.id+'/file', thumbnailUrl:row.thumbnail_path ? '/api/media/assets/'+row.id+'/thumbnail' : null };
 }
 function isPrivateAddress(address:string) {
   if (isIP(address) === 4) {
@@ -92,7 +98,7 @@ export async function validatePublicMediaUrl(raw:string) {
   if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) throw new Error('The media URL does not resolve exclusively to public internet addresses.');
   return url;
 }
-function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, thumbnailPath:string|null, duration:number|null, assetId?:string) {
+function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, thumbnailPath:string|null, duration:number|null, assetId?:string, provenance?:Record<string,string>) {
   const info = stat(filePath, { bigint:false });
   return info.then(file => {
     const id = assetId || randomUUID();
@@ -100,19 +106,33 @@ function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, 
     const video = ['.mp4','.m4v','.mov','.webm','.mkv','.avi','.ogv'].includes(ext);
     const audio = ['.mp3','.m4a','.aac','.wav','.flac','.ogg','.opus'].includes(ext);
     const image = ['.jpg','.jpeg','.png','.webp','.gif','.avif'].includes(ext);
-    const mime = ({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.avi':'video/x-msvideo','.ogv':'video/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp'} as Record<string,string>)[ext] || 'application/octet-stream';
-    sqlite.prepare('INSERT INTO media_assets (id,name,path,media_type,mime_type,size_bytes,source_url,parent_id,thumbnail_path,duration_seconds,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,basename(filePath),filePath,video?'video':audio?'audio':image?'image':'file',mime,file.size,sourceUrl,parentId,thumbnailPath,duration,now());
+    const mime = ({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.avi':'video/x-msvideo','.ogv':'video/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.avif':'image/avif'} as Record<string,string>)[ext] || 'application/octet-stream';
+    sqlite.prepare('INSERT INTO media_assets (id,name,path,media_type,mime_type,size_bytes,source_url,parent_id,thumbnail_path,duration_seconds,metadata_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,basename(filePath),filePath,video?'video':audio?'audio':image?'image':'file',mime,file.size,sourceUrl,parentId,thumbnailPath,duration,provenance?JSON.stringify(provenance):null,now());
     return sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow;
   });
 }
 async function probeDuration(path:string):Promise<number|null> {
+  // Prefer ffprobe when installed. Some standalone FFmpeg builds omit it, so
+  // fall back to FFmpeg's input inspection instead of silently losing duration.
   try {
     const result = await new Promise<string>((resolveText,reject) => {
       const child = spawn(ffprobe(),['-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',path],{stdio:['ignore','pipe','ignore']});
       let out=''; child.stdout.on('data',chunk=>out+=chunk); child.on('error',reject); child.on('close',code=>code===0?resolveText(out.trim()):reject(new Error('ffprobe failed')));
     });
-    const n = Number(result); return Number.isFinite(n) ? n : null;
+    const n = Number(result); if(Number.isFinite(n) && n>=0) return n;
+  } catch { /* Continue with the FFmpeg fallback below. */ }
+  try {
+    const details = await new Promise<string>((resolveText,reject) => {
+      const child = spawn(ffmpeg(),['-hide_banner','-i',path,'-f','null','-'],{stdio:['ignore','ignore','pipe']});
+      let err=''; child.stderr.on('data',chunk=>err+=chunk); child.on('error',reject);
+      // FFmpeg exits non-zero because this probe intentionally supplies no output.
+      child.on('close',()=>resolveText(err));
+    });
+    const match=details.match(/Duration:\s*(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/);
+    if(!match) return null;
+    const duration=Number(match[1])*3600+Number(match[2])*60+Number(match[3]);
+    return Number.isFinite(duration)?duration:null;
   } catch { return null; }
 }
 async function makeThumbnail(path:string,id:string) {
@@ -203,6 +223,59 @@ async function runDownload(id:string,input:{url:string;quality:string;start?:num
     if(job(id)?.status!=='cancelled') updateJob(id,{status:'failed',message:'Download failed.',error:[error instanceof Error?error.message:String(error),directFallbackReason?'Direct HTTP: '+directFallbackReason:''].filter(Boolean).join(' | ')});
   }
 }
+
+type StockImageDownloadInput = {
+  downloadUrl: string; sourceUrl: string; title?: string; provider?: string;
+  license?: string; licenseUrl?: string; creator?: string; creatorUrl?: string; attribution?: string;
+};
+
+async function runImageDownload(id:string,input:StockImageDownloadInput) {
+  updateJob(id,{status:'downloading',message:'Downloading stock image and preserving its license details.',progress:0});
+  const controller=new AbortController();
+  downloadAborts.set(id,controller);
+  try {
+    const direct=await downloadDirectHttpFile({
+      url:input.downloadUrl, directory:originalRoot, partialDirectory:join(mediaRoot,'partials'),
+      signal:controller.signal, maxBytes:maxImageDownloadBytes, validateUrl:validatePublicMediaUrl,
+      onProgress:(downloaded,total)=>updateJob(id,{progress:total?Math.max(0,Math.min(99,downloaded/total*100)):0,message:total?'Image download · '+Math.round(downloaded/total*100)+'%':'Image download · '+(downloaded/1024/1024).toFixed(1)+' MB'})
+    });
+    if(job(id)?.status==='cancelled' || controller.signal.aborted) { await unlink(direct.path).catch(()=>{}); return; }
+    const contentType=direct.contentType.split(';',1)[0].trim().toLowerCase();
+    const extension:Record<string,string>={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','image/gif':'.gif','image/avif':'.avif'};
+    const ext=extension[contentType];
+    if(!ext) { await unlink(direct.path).catch(()=>{}); throw new Error('The selected source did not return a supported raster image.'); }
+    let output=direct.path;
+    if(extname(output).toLowerCase()!==ext) {
+      const target=join(originalRoot,basename(output,extname(output))+ext);
+      await rename(output,target); output=target;
+    }
+    const provenance:Record<string,string>={};
+    for(const key of ['title','provider','license','licenseUrl','creator','creatorUrl','attribution'] as const) {
+      const value=input[key]?.trim().slice(0,2000);
+      if(value) provenance[key]=value;
+    }
+    provenance.sourceUrl=input.sourceUrl;
+    provenance.downloadUrl=input.downloadUrl;
+    provenance.assetType='stock-image';
+    const asset=await addAsset(output,input.sourceUrl,null,null,null,undefined,provenance);
+    updateJob(id,{status:'completed',progress:100,message:'Stock image saved to Media Library with source and license provenance.',output_path:asset.id});
+  } catch(error) {
+    updateJob(id,{status:controller.signal.aborted?'cancelled':'failed',message:'Stock image download failed.',error:error instanceof Error?error.message:'Unknown image download error.'});
+  } finally {
+    downloadAborts.delete(id);
+  }
+}
+
+export async function startStockImageDownload(input:StockImageDownloadInput) {
+  if(!input.downloadUrl?.trim() || !input.sourceUrl?.trim()) throw new Error('The stock image source and download URL are required.');
+  const url=await validatePublicMediaUrl(input.downloadUrl);
+  const source=new URL(input.sourceUrl);
+  if(!['http:','https:'].includes(source.protocol) || source.username || source.password) throw new Error('The stock image source page must be a public HTTP or HTTPS URL.');
+  const created=createJob('image-download',{...input,downloadUrl:url.toString(),sourceUrl:source.toString()});
+  downloadQueue.enqueue(created.id);
+  return created;
+}
+
 export async function startMediaDownload(rawUrl:string,quality='best',start?:number,end?:number) {
   const url=await validatePublicMediaUrl(rawUrl);
   if(!['best','1080','720','480','360','audio'].includes(quality)) throw new Error('Choose a supported download quality.');
@@ -240,6 +313,7 @@ export function cancelMediaJob(id:string) {
   if(row.status==='queued') downloadQueue.remove(id);
   updateJob(id,{status:'cancelled',message:'Cancelled by user.'});
   children.get(id)?.kill('SIGTERM');
+  downloadAborts.get(id)?.abort(new Error('Download cancelled.'));
   return getMediaJob(id);
 }
 export function listMediaAssets() {
@@ -308,6 +382,20 @@ export async function getMediaBinary(path:string, rangeHeader?:string|null) {
   }
   return { stream:createReadStream(safe,{start,end}), info, start, end, partial };
 }
+export async function fetchPublicThumbnail(rawUrl:string) {
+  let current=await validatePublicMediaUrl(rawUrl);
+  const headers={'User-Agent':'Mozilla/5.0 MycoMind Media Preview','Accept':'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'};
+  for(let redirects=0;redirects<=6;redirects++) {
+    const response=await fetch(current,{redirect:'manual',signal:AbortSignal.timeout(8000),headers});
+    if(![301,302,303,307,308].includes(response.status)) return response;
+    const location=response.headers.get('location');
+    await response.body?.cancel().catch(()=>{});
+    if(!location) throw new Error('Thumbnail host returned a redirect without a destination.');
+    if(redirects===6) throw new Error('Too many redirects while resolving the thumbnail.');
+    current=await validatePublicMediaUrl(new URL(location,current).toString());
+  }
+  throw new Error('Could not resolve the thumbnail URL.');
+}
 export async function getCachedThumbnail(rawUrl:string) {
   const url=await validatePublicMediaUrl(rawUrl);
   const key=createHash('sha256').update(url.toString()).digest('hex');
@@ -319,7 +407,7 @@ export async function getCachedThumbnail(rawUrl:string) {
     const type=ext.startsWith('ffd8')?'image/jpeg':ext.startsWith('89504e47')?'image/png':ext.startsWith('52494646')?'image/webp':ext.startsWith('47494638')?'image/gif':bytes.subarray(4,12).toString().includes('ftypavif')?'image/avif':'image/jpeg';
     return {bytes,type};
   }
-  const response=await fetch(url,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 MycoMind Media Preview','Accept':'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'}});
+  const response=await fetchPublicThumbnail(url.toString());
   if(!response.ok) throw new Error('Thumbnail host returned HTTP '+response.status);
   const type=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
   if(!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(type)) throw new Error('Thumbnail URL did not return a supported raster image.');
@@ -335,7 +423,7 @@ export async function getCachedThumbnail(rawUrl:string) {
 export function getMediaCapabilityStatus() {
   const tools={ytDlp:ytDlp(),ffmpeg:ffmpeg(),ffprobe:ffprobe()};
   const check=(path:string)=>existsSync(path);
-  return {libraryPath:mediaRoot,download:{available:check(tools.ytDlp),engine:'MycoMind Download Engine + yt-dlp + direct HTTP',queueConcurrency:maxDownloads},edit:{available:check(tools.ffmpeg),engine:'FFmpeg'},tools:{ytDlp:check(tools.ytDlp),ffmpeg:check(tools.ffmpeg),ffprobe:check(tools.ffprobe)}};
+  return {libraryPath:mediaRoot,download:{available:check(tools.ytDlp),engine:'MycoMind Download Engine + yt-dlp + direct HTTP',queueConcurrency:maxDownloads},edit:{available:check(tools.ffmpeg),engine:'FFmpeg'},tools:{ytDlp:check(tools.ytDlp),ffmpeg:check(tools.ffmpeg),ffprobe:check(tools.ffprobe),durationProbe:check(tools.ffprobe)||check(tools.ffmpeg)}};
 }
 
 // Inspect a URL with the embedded media worker, without starting a download.

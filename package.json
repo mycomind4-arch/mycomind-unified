@@ -21,7 +21,9 @@
     "test:studio-control-plane": "npm run test --workspace=@mycomind/studio-control-plane",
     "test:platform-foundations": "npm run test --workspace=packages/backend-foundation && npm run test --workspace=packages/forms-engine && npm run test --workspace=packages/search-knowledge-engine && npm run test --workspace=packages/notification-engine && npm run test --workspace=packages/observability-engine",
     "test:civicsignal-contracts": "npm run typecheck --workspace=packages/civicsignal-contracts && npm run test --workspace=packages/civicsignal-contracts",
-    "test:engineering-calculators": "npm run test --workspace=packages/engineeringbible-calculators"
+    "test:engineering-calculators": "npm run test --workspace=packages/engineeringbible-calculators",
+    "test:acceptance:tools": "node scripts/original-tools-acceptance.mjs",
+    "test:acceptance:components": "node scripts/component-composition-acceptance.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
