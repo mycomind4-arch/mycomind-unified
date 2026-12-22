@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Sparkles,
   FileSearch,
+  BookOpenCheck,
 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import EditorPane from './components/Editor';
@@ -18,9 +19,10 @@ import LibraryModal from './components/LibraryModal';
 import { useBookStore } from './store/bookStore';
 import WritingAssistant from './components/WritingAssistant';
 import ManuscriptReviewModal from './components/ManuscriptReviewModal';
+import BookRebuildPanel from './components/BookRebuildPanel';
 import './styles/editor.css';
 
-function TopBar({ onToggleAI, aiOpen, onOpenReview }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void }) {
+function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void; onOpenRebuild: () => void }) {
   const {
     book,
     showNotesPanel,
@@ -88,6 +90,14 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview }: { onToggleAI: () => void; 
         </button>
 
         <button
+          onClick={onOpenRebuild}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-violet-700 hover:bg-violet-50 rounded-lg transition-colors"
+          title="Run the full-book editorial and production pipeline"
+        >
+          <BookOpenCheck size={14} />
+          Rebuild book
+        </button>
+        <button
           onClick={onOpenReview}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100 rounded-lg transition-colors"
           title="Review manuscript"
@@ -140,6 +150,7 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview }: { onToggleAI: () => void; 
 export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [rebuildOpen, setRebuildOpen] = useState(false);
   const {
     book,
     activeSectionId,
@@ -160,7 +171,7 @@ export default function App() {
 
   return (
     <div className="perchreedsy-app-shell h-screen flex flex-col bg-white overflow-hidden">
-      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} />
+      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} onOpenRebuild={() => setRebuildOpen(true)} />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
         <EditorPane />
@@ -172,6 +183,7 @@ export default function App() {
       {showTemplateModal && <TemplateModal />}
       {showLibrary && <LibraryModal />}
       {reviewOpen && <ManuscriptReviewModal onClose={() => setReviewOpen(false)} />}
+      {rebuildOpen && <BookRebuildPanel onClose={() => setRebuildOpen(false)} />}
     </div>
   );
 }

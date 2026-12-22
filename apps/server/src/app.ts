@@ -1,4 +1,7 @@
-import { runConversationAgent } from './agents/chat-agent';
+import { crawlMediaInput } from './media-studio';
+import { searchWeb, searchMedia } from './web-search';
+import { cancelMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit } from './media-studio';
+import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
 import { readConversationActivity } from './conversation-activity';
 import './config/paths';
 import { Hono, type Context } from 'hono';
@@ -9,11 +12,12 @@ import { resolve, sep, basename, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { Readable } from 'node:stream';
 import { homedir } from 'node:os';
 import { simpleGit } from 'simple-git';
 import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
-import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
+import { cancelRun, getRun, getRunEvents, recoverInterruptedRuns, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
 import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listTaskHandoffs, getTaskHandoff, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, getProjectMcpAccess, callProjectMcpTool } from './plugin-manager';
@@ -56,8 +60,73 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+app.get('/api/media-search', async c => {
+  const q=c.req.query('q') || ''; const kind=c.req.query('kind');
+  if (!q.trim() || q.length>500 || (kind!=='images' && kind!=='videos')) return c.json({error:'Invalid search.'},400);
+  const timeRange=c.req.query('timeRange') || ''; const duration=c.req.query('duration') || ''; const sort=c.req.query('sort') || 'relevance';
+  if (!['','day','week','month','year'].includes(timeRange) || !['','short','medium','long'].includes(duration) || !['relevance','date'].includes(sort)) return c.json({error:'Invalid advanced search filters.'},400);
+  const sites=(c.req.query('sites') || '').split(',').filter(Boolean).slice(0,12);
+  try { return c.json(await searchMedia(q,kind,Number(c.req.query('page') || 1),{sites,timeRange:timeRange as any,duration:duration as any,sort:sort as any})); } catch { return c.json({error:'Search unavailable.'},503); }
+});
+app.get('/api/media/status', c => c.json(getMediaCapabilityStatus()));
+app.get('/api/media/assets', c => c.json({ assets:listMediaAssets() }));
+app.get('/api/media/jobs', c => c.json({ jobs:getMediaJobs() }));
+app.get('/api/media/jobs/:id', c => { const job=getMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'Media job not found.'},404); });
+app.post('/api/media/import-local', async c => {
+  if(process.platform!=='darwin') return c.json({error:'The native media file picker is currently available on macOS only.'},501);
+  try {
+    const {stdout}=await execFileAsync('osascript',['-e','POSIX path of (choose file with prompt "Choose a media file to import into MycoMind")'],{timeout:120000,maxBuffer:1024*1024});
+    const path=stdout.trim(); if(!path) return c.json({cancelled:true});
+    return c.json({asset:await importLocalMediaFile(path)},201);
+  } catch(error) {
+    const message=error instanceof Error?error.message:String(error);
+    if(/(-128|User canceled|user cancelled|canceled)/i.test(message)) return c.json({cancelled:true});
+    return c.json({error:message||'Could not import the selected media file.'},400);
+  }
+});
+app.post('/api/media/inspect', async c => {
+  const body=await c.req.json<{url?:string}>().catch(()=>({} as {url?:string}));
+  try { return c.json(await crawlMediaInput(String(body.url||''))); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Media link crawl failed.'},400); }
+});
+app.post('/api/media/download', async c => {
+  const body=await c.req.json<{url?:string;quality?:string;start?:number;end?:number}>().catch(()=>({} as {url?:string;quality?:string;start?:number;end?:number}));
+  try { return c.json({job:await startMediaDownload(String(body.url||''),String(body.quality||'best'),body.start,body.end)},202); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start media download.'},400); }
+});
+app.post('/api/media/edit', async c => {
+  const body=await c.req.json<{assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}>().catch(()=>({} as {assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}));
+  try { return c.json({job:await startMediaEdit({assetId:String(body.assetId||''),operation:String(body.operation||''),start:body.start,duration:body.duration,width:body.width,height:body.height,timestamp:body.timestamp})},202); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start media edit.'},400); }
+});
+app.delete('/api/media/jobs/:id', c => { const job=cancelMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'This media job cannot be cancelled.'},409); });
+app.get('/api/media/thumbnail', async c => {
+  const url=c.req.query('url')||''; if(!url||url.length>4096) return c.json({error:'A thumbnail URL is required.'},400);
+  try { const result=await getCachedThumbnail(url); return c.body(result.bytes,200,{'content-type':result.type,'cache-control':'public, max-age=86400','x-content-type-options':'nosniff'}); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Thumbnail unavailable.'},400); }
+});
+app.get('/api/media/assets/:id/file', async c => {
+  const asset=getMediaAsset(c.req.param('id')); if(!asset) return c.json({error:'Media asset not found.'},404);
+  try {
+    const result=await getMediaBinary(asset.path,c.req.header('range'));
+    const headers:Record<string,string>={'content-type':asset.mimeType,'accept-ranges':'bytes','content-length':String(result.end-result.start+1),'content-disposition':`inline; filename="${asset.name.replace(/["\\\r\n]/g,'_')}"`,'x-content-type-options':'nosniff'};
+    if(result.partial) headers['content-range']=`bytes ${result.start}-${result.end}/${result.info.size}`;
+    return c.body(Readable.toWeb(result.stream) as ReadableStream, result.partial?206:200,headers);
+  } catch(error) { return c.json({error:error instanceof Error?error.message:'Media file unavailable.'},416); }
+});
+app.get('/api/media/assets/:id/thumbnail', async c => {
+  const asset=getMediaAsset(c.req.param('id')); if(!asset?.thumbnailPath) return c.json({error:'Thumbnail not found.'},404);
+  try { const result=await getMediaBinary(asset.thumbnailPath); return c.body(Readable.toWeb(result.stream) as ReadableStream,200,{'content-type':'image/jpeg','content-length':String(result.info.size),'cache-control':'private, max-age=3600'}); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Thumbnail unavailable.'},404); }
+});
+app.get('/api/web-search', async c => {
+  const q = c.req.query('q') || '';
+  if (!q.trim() || q.length > 500) return c.json({error:'Enter a query of up to 500 characters.'},400);
+  try { return c.json(await searchWeb(q,Number(c.req.query('page') || 1))); } catch { return c.json({error:'Search is unavailable.'},503); }
+});
 // Any task left active by the previous backend process becomes a durable paused handoff.
 recoverInterruptedTaskHandoffs();
+recoverInterruptedRuns();
 // The API is loopback-only, but browsers can still attempt cross-origin requests
 // against localhost. Accept browser-originated traffic only from the configured UI.
 const trustedWebOrigin = new URL(process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174').origin;
@@ -71,6 +140,24 @@ app.use('*', async (c, next) => {
 });
 const execFileAsync = promisify(execFile);
 const soundscapeOutputRoot = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'soundscapes');
+
+// Open the native macOS folder chooser for a user-initiated local project import.
+app.post('/api/dialogs/choose-project-folder', async (c) => {
+  if (process.platform !== 'darwin') return c.json({ error: 'The native folder picker is currently available on macOS only.' }, 501);
+  try {
+    const { stdout } = await execFileAsync('osascript', ['-e', 'POSIX path of (choose folder with prompt \"Choose a project folder to import into MycoMind\")'], { timeout: 120000, maxBuffer: 1024 * 1024 });
+    const path = stdout.trim();
+    if (!path) return c.json({ cancelled: true });
+    const selected = await realpath(path);
+    const info = await lstat(selected);
+    if (!info.isDirectory()) return c.json({ error: 'Please choose a project folder.' }, 400);
+    return c.json({ path: selected });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/(-128|User canceled|user cancelled|canceled)/i.test(message)) return c.json({ cancelled: true });
+    return c.json({ error: 'The macOS folder picker could not be opened: ' + message }, 500);
+  }
+});
 
 const defaultAppSettings = {
   appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
@@ -322,6 +409,12 @@ app.get('/api/continuity/threads/:id', (c) => {
 app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
 app.post('/api/conversations', async (c) => { const body = await c.req.json<{ title?: string }>().catch(() => ({} as { title?: string })); return c.json({ conversation: createConversation(body.title || 'New conversation') }, 201); });
 app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
+app.post('/api/conversations/:id/cancel', (c) => {
+  const id = c.req.param('id');
+  if (!getConversation(id)) return c.json({ error: 'Conversation not found.' }, 404);
+  if (!cancelConversationAgent(id)) return c.json({ error: 'This conversation has no active request.' }, 409);
+  return c.json({ ok: true, status: 'cancelling' }, 202);
+});
 app.get('/api/conversations/:id/events', (c) => {
   const id = c.req.param('id');
   if (!getConversation(id)) return c.json({ error: 'Conversation not found.' }, 404);
@@ -345,7 +438,7 @@ app.get('/api/conversations/:id/events', (c) => {
 });
 app.post('/api/conversations/:id/messages', async (c) => {
   const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404);
-  const body = await c.req.json<{ content?: string; model?: string }>().catch(() => ({} as { content?: string; model?: string }));
+  const body = await c.req.json<{ content?: string; model?: string; mode?: 'standard'|'deep-research' }>().catch(() => ({} as { content?: string; model?: string; mode?: 'standard'|'deep-research' }));
   const content = String(body.content || '').trim().slice(0, 30000); const model = String(body.model || '').trim();
   if (!content) return c.json({ error: 'Enter a message.' }, 400);
   const agentModel = String(body.model || 'gpt-6-luna').trim();
@@ -354,7 +447,7 @@ app.post('/api/conversations/:id/messages', async (c) => {
     const existing = listConversationMessages(conversation.id);
     const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, 'codex');
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    const answer = await runConversationAgent(conversation.id, content, agentModel);
+    const answer = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research');
     const assistantMessage = saveConversationMessage(conversation.id, 'assistant', answer, agentModel, 'codex');
     return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: existing.length + 1 });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Agent request failed.' }, 502); }

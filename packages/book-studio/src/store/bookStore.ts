@@ -141,6 +141,7 @@ interface BookStore {
 
   // Library / book management
   openBook: (id: string) => void;
+  duplicateBook: (id: string) => string | null;
   createBook: () => void;
   deleteBook: (id: string) => void;
   importBook: (book: Book) => BookImportSummary;
@@ -409,6 +410,15 @@ export const useBookStore = create<BookStore>()(
             activeSectionId: found.sections[0]?.id ?? null,
             showLibrary: false,
           });
+        },
+
+        duplicateBook: (id) => {
+          const source = get().allBooks.find((item) => item.id === id);
+          if (!source) return null;
+          const now = new Date().toISOString();
+          const copy: Book = { ...source, id: generateId(), title: `Original backup — ${source.title}`, sections: source.sections.map((section) => ({ ...section, notes: section.notes.map((note) => ({ ...note })) })), createdAt: now, updatedAt: now };
+          set((state) => ({ allBooks: [...state.allBooks, copy] }));
+          return copy.id;
         },
 
         createBook: () => {

@@ -48,7 +48,7 @@ export function publishConversationActivity(id: string, event: AdapterEvent): vo
   append(id, event.kind === 'error' ? 'agent.error' : event.kind, event.payload);
 }
 
-export function finishConversationActivity(id: string, payload: { status: 'completed' | 'failed' }): void {
+export function finishConversationActivity(id: string, payload: { status: 'completed' | 'failed' | 'cancelled' }): void {
   const state = stateFor(id);
   append(id, 'conversation.finished', payload);
   state.finished = true;

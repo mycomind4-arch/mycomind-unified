@@ -94,7 +94,8 @@ describe('continuity memory archive', () => {
     expect(resumed.resumed_from).toBe(interrupted.id);
     const resumedContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: conversation });
     expect(resumedContext).toContain('Resume interrupted conversation task');
-    expect(resumedContext).not.toContain('TASK ' + interrupted.id + ' [paused]');
+    expect(resumedContext).toContain('TASK ' + interrupted.id + ' [paused]');
+    expect(resumedContext).toContain('Persist and resume this task after a backend restart.');
 
     recordTaskHandoffEvent(task.id, 'run.finished', { status: 'verified', note: 'Independent verification passed.' });
     expect(getTaskHandoff(task.id)?.status).toBe('completed');

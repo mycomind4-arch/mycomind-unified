@@ -1,19 +1,33 @@
 {
   "name": "@mycomind/ui-components",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "description": "Accessible, composable React interface systems for MyComind applications.",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./styles.css": "./src/styles.css"
   },
-  "files": ["dist", "src/styles.css", "src/styles", "README.md", "LICENSE"],
-  "peerDependencies": { "react": ">=18.2.0", "react-dom": ">=18.2.0" },
+  "files": [
+    "dist",
+    "src/styles.css",
+    "src/styles",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "react": ">=18.2.0",
+    "react-dom": ">=18.2.0"
+  },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

@@ -165,6 +165,9 @@ export function registerMycoMindLibraryPlugin() {
     'MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_PROJECT_PATH','MYCOMIND_PROJECTS_ROOT'
   ]);
 }
+export function registerMycoMindMediaPlugin() {
+  return builtInPlugin('mycomind-media', 'MycoMind Media Studio', 'apps/server/src/providers/mycomind-media-mcp.ts', ['MYCOMIND_HOME']);
+}
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
 export function codexMcpServers(workspaceContext: string, taskHandoffId?: string): Record<string, unknown> {
   if (!workspaceContext) return {};
@@ -183,14 +186,15 @@ export function codexMcpServers(workspaceContext: string, taskHandoffId?: string
 export async function initializePlugins() {
   registerOriginalToolsPlugin();
   registerMycoMindLibraryPlugin();
+  registerMycoMindMediaPlugin();
   // Built-in MycoMind capabilities are core workspace infrastructure, not optional
   // per-project integrations. Restore them on every server start, even if an older
   // database row was left disabled by a previous version.
-  for (const row of rows().filter(item => item.enabled && item.id !== 'original-tools' && item.id !== 'mycomind-library')) {
+  for (const row of rows().filter(item => item.enabled && item.id !== 'original-tools' && item.id !== 'mycomind-library' && item.id !== 'mycomind-media')) {
     try { await connectPlugin(row.id); }
     catch (error) { console.warn(`[plugins] Could not restore ${row.id}:`, error instanceof Error ? error.message : error); }
   }
-  for (const id of ['original-tools', 'mycomind-library']) {
+  for (const id of ['original-tools', 'mycomind-library', 'mycomind-media']) {
     try { await connectPlugin(id); }
     catch (error) { console.warn(`[plugins] Built-in ${id} unavailable:`, error instanceof Error ? error.message : error); }
   }

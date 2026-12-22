@@ -155,3 +155,32 @@ Acceptance: core MycoMind memory, local file work and agent coordination still f
 - [x] The handoff retrieval tool includes recent source-run events or recent conversation messages so the agent can recover from actual evidence.
 - [x] Focused tests cover status transitions, progress/evidence capture, workspace isolation, restart recovery, API retrieval and task-scoped gateway access.
 - [ ] Verify a real process restart with an interrupted live run and complete a browser-driven resume journey. This has not yet been simulated against a live agent run.
+
+
+## Shared MycoMind UI system — 2026-12-20
+
+- [x] Record the shared visual direction and adoption rules in `docs/MYCOMIND-UI-DESIGN-SYSTEM.md`.
+- [x] Add a reusable collapsible `WorkspaceShell` to `@mycomind/ui-components`.
+- [x] Support grouped app-owned navigation, icons, badges, route-active state, controlled/uncontrolled collapse, and optional header/footer slots.
+- [x] Add scoped black-glass workspace styling without changing legacy surfaces.
+- [x] Add focused component tests; all 32 UI package tests and its TypeScript build pass.
+- [ ] Run full MycoMind Unified typecheck/build and browser smoke after the current unrelated working-tree changes are reconciled.
+- [ ] Adopt the shell in MycoMind Unified's existing UI without disturbing the conversation-first composer or contextual Adaptive Workspace.
+- [ ] Migrate the portfolio in a separate pass, preserving Project Atlas content, routes and OS-system navigation.
+- [ ] Build Signal on the shared shell; keep provider toggles in a dedicated contextual Sources panel, with per-query overrides separate from global integration configuration.
+
+Acceptance: one canonical, accessible navigation shell can be reused across MycoMind applications without copying code or forcing product-specific routes into the component.
+
+
+## MycoMind shell adoption — 2026-12-20
+- [x] Adopt canonical `WorkspaceShell` in the main MycoMind app.
+- [x] Preserve app-owned navigation and callbacks for chat, Library, Book Studio, Marketing, Soundscape Studio, Plugins, Approvals, projects and recent conversations.
+- [x] Preserve auto-expand-on-hover sidebar preference.
+- [x] Keep chat composer, Adaptive Workspace, local project tools, previews and modal flows inside the existing main workspace.
+- [x] Import shared workspace styles and add scoped app layout overrides.
+- [x] Pass component tests, monorepo typecheck and full production build.
+- [x] Perform headless Chrome visual and navigation smoke tests; no page errors observed.
+- [x] Migrate the portfolio after auditing its routes and Project Atlas/OS navigation; retain contextual OS sidebar for individual prompt-pack systems.
+
+- [x] Release shared UI components as version 0.5.0 and vendor the artifact in the separate portfolio repository.
+- [x] Document the portfolio package update/release workflow to avoid local absolute-path dependencies.

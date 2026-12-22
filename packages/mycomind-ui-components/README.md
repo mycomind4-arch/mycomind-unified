@@ -84,3 +84,30 @@ npm pack --dry-run
 ## Current release
 
 0.4.0 adds lightweight data visualization and reusable search/filter controls. This remains a local package; no GitHub publication or deployment has been performed.
+
+
+## MycoMind workspace shell
+
+The package now includes `WorkspaceShell`, a black-glass application frame with a collapsible icon rail, grouped navigation, active-route treatment, optional badges, and header/footer slots.
+
+```tsx
+import "@mycomind/ui-components/styles.css";
+import { WorkspaceShell } from "@mycomind/ui-components";
+
+<WorkspaceShell
+  brand="MYCOMIND"
+  sections={[
+    { id: "workspace", label: "Workspace", items: [
+      { id: "chat", label: "New chat", href: "/", active: true, icon: "✧" },
+      { id: "projects", label: "Projects", href: "/projects", icon: "▦" },
+    ] },
+    { id: "manage", label: "Manage", items: [
+      { id: "integrations", label: "Integrations", href: "/integrations", icon: "⌘" },
+    ] },
+  ]}
+>
+  <div>Your application workspace</div>
+</WorkspaceShell>
+```
+
+The shell does not own routes, settings persistence, provider connections or application data. The host application may control `collapsed` and `onCollapsedChange`, or use `defaultCollapsed` for local component state. See `docs/MYCOMIND-UI-DESIGN-SYSTEM.md` in the Unified repository for the shared visual and adoption rules.

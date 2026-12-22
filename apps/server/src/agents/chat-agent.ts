@@ -8,12 +8,22 @@ import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, 
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from '../conversation-activity';
 
 const activeConversations = new Set<string>();
+const activeConversationControllers = new Map<string, AbortController>();
 
-export async function runConversationAgent(id: string, prompt: string, model?: string): Promise<string> {
+export function cancelConversationAgent(id: string): boolean {
+  const controller = activeConversationControllers.get(id);
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
+
+export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false): Promise<string> {
   if (activeConversations.has(id)) throw new Error('This conversation already has an active request.');
   activeConversations.add(id);
+  const controller = new AbortController();
+  activeConversationControllers.set(id, controller);
   beginConversationActivity(id);
-  let activityStatus: 'completed' | 'failed' = 'failed';
+  let activityStatus: 'completed' | 'failed' | 'cancelled' = 'failed';
   let taskHandoffId: string | null = null;
   try {
     const row = sqlite.prepare('SELECT agent_thread_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null } | undefined;
@@ -48,11 +58,11 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     }
 
     const messages: string[] = [];
-    const signal = new AbortController().signal;
+    const signal = controller.signal;
     const workspaceContext = `conversation:${id}`;
     for await (const event of runCodexAdapter(coordinatedPrompt, root, row.agent_thread_id, signal, threadId => {
       sqlite.prepare('UPDATE conversations SET agent_thread_id=? WHERE id=?').run(threadId, id);
-    }, model, workspaceContext, { maxConcurrentAgents, taskHandoffId: handoff.id })) {
+    }, model, workspaceContext, { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode })) {
       publishConversationActivity(id, event);
       if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
       if (event.kind === 'message') messages.push(event.payload.text);
@@ -70,8 +80,14 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'completed', currentState: 'Agent response delivered. Response content is retained in conversation history; factual claims have not been independently verified.', nextAction: 'Continue the conversation or ask for independent verification if the answer requires it.', completedWork: 'Agent response delivered to the conversation.' });
     return answer;
   } finally {
-    if (taskHandoffId && activityStatus === 'failed') updateTaskHandoff(taskHandoffId, { status: 'failed', currentState: 'Conversation agent turn ended before a response was delivered.', nextAction: 'Review the last activity and retry after resolving the recorded error.' });
+    if (controller.signal.aborted) {
+      activityStatus = 'cancelled';
+      if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'paused', currentState: 'Conversation request cancelled by the owner. Durable progress and evidence are retained.', nextAction: 'Resume from the last recorded checkpoint when ready.' });
+    } else if (taskHandoffId && activityStatus === 'failed') {
+      updateTaskHandoff(taskHandoffId, { status: 'failed', currentState: 'Conversation agent turn ended before a response was delivered.', nextAction: 'Review the last activity and retry after resolving the recorded error.' });
+    }
     finishConversationActivity(id, { status: activityStatus });
+    activeConversationControllers.delete(id);
     activeConversations.delete(id);
   }
 }

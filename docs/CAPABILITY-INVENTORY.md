@@ -129,3 +129,40 @@ The six owner-approved architectural requirements (independent core, native memo
 | Contextual workspace | `AdaptiveWorkspace.tsx` receives real activity signals | Opens only when work activity requires it; switches to a relevant studio/development mode |
 
 Conversation activity replay is process-local and bounded; durable conversation checkpoints remain in the SQLite memory system. Live SSE reconnect after a server restart is not promised. A backend restart and real browser smoke test remain outstanding.
+
+
+## Shared UI design system — 2026-12-20
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Shared MycoMind workspace shell | `packages/mycomind-ui-components/src/components/workspace-shell.tsx` | Implemented in the canonical UI package; grouped nav, collapsible rail, active route semantics, header/footer slots |
+| Black-glass workspace styling | `packages/mycomind-ui-components/src/styles/workspace.css` | Implemented and scoped to `.ui-workspace`; does not change existing consumers by default |
+| Shared UI design specification | `docs/MYCOMIND-UI-DESIGN-SYSTEM.md` | Initial specification recorded; portfolio and product adoption remain pending |
+| Component verification | `packages/mycomind-ui-components/tests/workspace-shell.test.tsx` | 3 focused tests pass; complete UI package suite: 32 tests pass; package TypeScript build passes |
+| Portfolio migration | Existing portfolio currently has its own Atlas navigation and OS detail sidebar | Not migrated; preserve current content/routes and perform a separate route/visual audit before adoption |
+| Signal navigation | Product not yet implemented | Design direction documented; application implementation remains future work |
+
+The UI package test/build run was performed on 2026-12-20. It does not certify the full Unified application or the portfolio.
+
+
+### Main MycoMind UI adoption — 2026-12-20
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Main app uses shared navigation shell | `apps/web/src/ui/App.tsx` imports `WorkspaceShell` from `@mycomind/ui-components` | Implemented; app-owned routes/actions remain in App.tsx |
+| Grouped app navigation | Workspace, Build, Connect, Govern, Projects and Recent conversations sections | Implemented; includes Library, Book Studio, Marketing, Soundscape Studio, Plugins, Approvals, Settings |
+| Existing sidebar auto-hover preference | `onSidebarMouseEnter` / `onSidebarMouseLeave` callbacks and settings state | Preserved |
+| Main application workflows | Main content remains inside the shell's workspace content slot | Composer, project editor, verification, rollback, preview, adaptive sidecar and modals retained |
+| Visual browser review | Local Playwright launch attempted | Not completed: Chromium binary is not installed; no browser installation attempted |
+
+
+### Portfolio shared-shell adoption — 2026-12-20
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Portfolio uses canonical shared shell | Portfolio `src/routes/__root.tsx` imports `WorkspaceShell` from versioned local package | Implemented through vendored `@mycomind/ui-components@0.5.0` |
+| Portfolio global navigation | Workspace, Discover, Workbench groups | Implemented; former floating nav rail removed; command palette retained |
+| OS prompt-pack destinations | Global OS Systems entry plus existing `.os-detail-sidebar` list | Implemented; each OS detail route remains independently navigable |
+| Portfolio build and prerender | Vite client/SSR build and `scripts/prerender.mjs` | Passed; 94 canonical URLs, 47 project references in generated llms.txt |
+| Portfolio browser review | Headless Chrome at desktop and 390px mobile widths | Passed; no horizontal overflow at 390px; no page errors on tested routes |
+| Portfolio end-to-end suite | `npm run test:e2e` | Full suite passed: 17/17. Two stale expected project counts were corrected from 46 to current 47. |

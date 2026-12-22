@@ -30,6 +30,18 @@ export function getRun(id: string): RunRow | undefined {
 export function getRunEvents(id: string, after = 0): StoredEvent[] {
   return sqlite.prepare('SELECT * FROM events WHERE run_id = ? AND seq > ? ORDER BY seq').all(id, after) as StoredEvent[];
 }
+
+/** Mark persisted runs from a previous backend process as interrupted so event streams terminate. */
+export function recoverInterruptedRuns(): number {
+  const rows = sqlite.prepare("SELECT id FROM runs WHERE status NOT IN ('unverified','verified','failed','cancelled')").all() as Array<{ id: string }>;
+  for (const row of rows) {
+    const error = 'Backend restarted before this run reached a terminal state. Inspect its durable events and task handoff before retrying.';
+    sqlite.prepare("UPDATE runs SET status='failed', ended_at=?, error=? WHERE id=?").run(new Date().toISOString(), error, row.id);
+    record(row.id, 'run.status', { status: 'failed', error, recoveredAfterRestart: true });
+    record(row.id, 'run.finished', { status: 'failed', note: error });
+  }
+  return rows.length;
+}
 function record(id: string, kind: string, payload: unknown): void {
   const seq = Number((sqlite.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE run_id = ?').get(id) as { next: number }).next);
   const event: StoredEvent = { run_id: id, seq, ts: new Date().toISOString(), kind, payload_json: JSON.stringify(payload) };

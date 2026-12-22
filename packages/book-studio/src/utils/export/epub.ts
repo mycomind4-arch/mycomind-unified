@@ -398,6 +398,10 @@ async function inlineRemoteImages(book: Book): Promise<Book> {
       resolved.set(src, await fetchAsDataUrl(src));
     }),
   );
+  const unresolved = [...resolved.entries()].filter(([source, replacement]) => replacement === source && /^https?:\/\//i.test(source));
+  if (unresolved.length) {
+    throw new Error(`${unresolved.length} interior image(s) could not be embedded in the EPUB. Reconnect the image source or replace the image before exporting; the EPUB was not created with broken external image links.`);
+  }
 
   const rewrite = (node: unknown): void => {
     if (!node || typeof node !== 'object') return;

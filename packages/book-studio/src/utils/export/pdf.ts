@@ -114,10 +114,16 @@ function sectionToHTML(
   return `<section class="chapter"${tocAttrs}>${numHtml}${jsonToHTML(sec.content, sec.title)}</section>`;
 }
 
-export function exportPDF(book: Book): void {
+export interface PrintExportOptions {
+  trimSize?: '5x8' | '5.5x8.5' | '6x9' | '8.5x11';
+  marginPreset?: 'standard' | 'wide';
+}
+
+export function exportPDF(book: Book, options: PrintExportOptions = {}): void {
   const printDocumentTitle = buildExportBaseName(book.title);
-  const { width, height } = templatePageSize(book.template);
-  const margins = templateMargins(book.template);
+  const sizeMap = { '5x8': { width: '5in', height: '8in' }, '5.5x8.5': { width: '5.5in', height: '8.5in' }, '6x9': { width: '6in', height: '9in' }, '8.5x11': { width: '8.5in', height: '11in' } } as const;
+  const { width, height } = options.trimSize ? sizeMap[options.trimSize] : templatePageSize(book.template);
+  const margins = options.marginPreset === 'wide' ? '0.8in 0.7in' : options.trimSize ? '0.625in 0.5in' : templateMargins(book.template);
   const css = buildBookCSS(book.template, book.paragraphIndent ?? true);
 
   const marginsPx = parseMarginsPx(margins);

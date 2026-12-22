@@ -2,6 +2,7 @@ export * from "./components/primitives.js";
 export * from "./components/fields.js";
 export * from "./components/overlay.js";
 export * from "./components/navigation.js";
+export * from "./components/workspace-shell.js";
 export * from "./components/data-table.js";
 export * from "./components/feedback.js";
 export * from "./components/workflow.js";

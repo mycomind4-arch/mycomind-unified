@@ -1,549 +1,200 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Book Studio — native MycoMind workspace skin. The writing surface stays paper. */
 #perch-book-studio {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  color: #292524;
-  background: #fff;
-  color-scheme: light;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-#perch-book-studio .perchreedsy-app-shell {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-#perch-book-studio button { cursor: pointer; }
-#perch-book-studio input,
-#perch-book-studio textarea,
-#perch-book-studio select { font-family: inherit; }
-
-
-/* MycoMind native workspace theme — monochrome, quiet, and consistent with
-   the surrounding app. Keep the manuscript itself paper-white for reading. */
-#perch-book-studio {
-  --studio-bg: #000;
-  --studio-panel: #080808;
-  --studio-panel-raised: #111;
-  --studio-line: #1c1c1c;
-  --studio-text: #ececec;
-  --studio-muted: #858585;
-  color: var(--studio-text);
+  --bs-canvas: #08090e;
+  --bs-sidebar: #0b0c13;
+  --bs-surface: #10111a;
+  --bs-raised: #151622;
+  --bs-line: rgba(190,174,255,.13);
+  --bs-text: #f0eef8;
+  --bs-muted: #918da2;
+  --bs-violet: #a78bfa;
+  --bs-blue: #6d9cff;
+  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+  color: var(--bs-text); background: var(--bs-canvas);
   color-scheme: dark;
-  background: #000;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
-#perch-book-studio .perchreedsy-app-shell { background: #000; }
+#perch-book-studio * { box-sizing: border-box; }
+#perch-book-studio button { cursor: pointer; }
+#perch-book-studio input, #perch-book-studio textarea, #perch-book-studio select { font: inherit; }
+#perch-book-studio .perchreedsy-app-shell { width:100%; height:100%; min-height:0; background:var(--bs-canvas); }
 #perch-book-studio .perchreedsy-app-shell > header {
-  min-height: 53px;
-  padding: 0 25px;
-  color: #ececec;
-  background: #000;
-  border-bottom: 1px solid #171717;
-  box-shadow: none;
-  backdrop-filter: none;
+  z-index:20; min-height:56px; flex:0 0 56px; padding:0 22px;
+  color:var(--bs-text); background:rgba(8,9,14,.96); border:0; border-bottom:1px solid var(--bs-line);
+  box-shadow:0 8px 28px rgba(0,0,0,.18); backdrop-filter:blur(18px);
 }
-#perch-book-studio .perchreedsy-app-shell > header img { display: none; }
-#perch-book-studio .perchreedsy-app-shell > header .font-bold {
-  display: inline-flex;
-  align-items: center;
-  color: #e8e8e8;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -.25px;
-  text-transform: none;
+#perch-book-studio .perchreedsy-app-shell > header img { display:none; }
+#perch-book-studio .perchreedsy-app-shell > header .font-bold { color:#f0eef8; font-size:13px; font-weight:620; letter-spacing:-.25px; }
+#perch-book-studio .perchreedsy-app-shell > header .font-bold::before {
+  content:""; width:7px; height:7px; margin-right:10px; border-radius:2px;
+  background:linear-gradient(140deg,var(--bs-violet),var(--bs-blue)); box-shadow:0 0 14px rgba(139,92,246,.45);
 }
-#perch-book-studio .perchreedsy-app-shell > header .font-bold::before { content: none; }
-#perch-book-studio .perchreedsy-app-shell > header .border-stone-200,
-#perch-book-studio .perchreedsy-app-shell > header .bg-stone-200 { border-color: #252525; background-color: #252525; }
+#perch-book-studio .perchreedsy-app-shell > header .h-5.w-px { background:var(--bs-line); }
 #perch-book-studio .perchreedsy-app-shell > header .text-stone-500,
-#perch-book-studio .perchreedsy-app-shell > header .text-stone-600 { color: #858585; }
+#perch-book-studio .perchreedsy-app-shell > header .text-stone-600 { color:var(--bs-muted); }
 #perch-book-studio .perchreedsy-app-shell > header button {
-  border: 0;
-  border-radius: 6px;
-  color: #aaa;
-  background: transparent;
-  box-shadow: none;
+  min-height:31px; padding:0 10px; border:1px solid transparent; border-radius:6px;
+  color:#aaa6b8; background:transparent; font-size:11px; box-shadow:none; transition:all .16s ease;
 }
-#perch-book-studio .perchreedsy-app-shell > header button:hover {
-  color: #f2f2f2;
-  border-color: transparent;
-  background: #171717;
-}
+#perch-book-studio .perchreedsy-app-shell > header button:hover { color:#f3efff; background:rgba(167,139,250,.09); border-color:rgba(167,139,250,.15); }
+#perch-book-studio .perchreedsy-app-shell > header button.bg-violet-100,
 #perch-book-studio .perchreedsy-app-shell > header button.bg-dj-prussian {
-  color: #111;
-  background: #e8e8e8;
-  box-shadow: none;
+  color:#e7dcff; background:rgba(139,92,246,.15); border-color:rgba(167,139,250,.25); box-shadow:none;
 }
+#perch-book-studio .perchreedsy-app-shell > header button.bg-dj-prussian { color:#fff; background:linear-gradient(110deg,#6947b5,#3d63b7); border-color:rgba(167,139,250,.4); }
+#perch-book-studio .perchreedsy-app-shell > header button .text-violet-700,
+#perch-book-studio .perchreedsy-app-shell > header button .text-violet-800 { color:#c7b4ff; }
+
+/* Manuscript navigation */
 #perch-book-studio aside.w-64 {
-  width: 252px;
-  background: #050505;
-  border-right: 1px solid #1c1c1c;
+  width:252px; flex:0 0 252px; height:auto; min-height:0;
+  color:var(--bs-text); background:var(--bs-sidebar); border:0; border-right:1px solid var(--bs-line);
 }
-#perch-book-studio aside.w-64 > div:first-child {
-  padding: 16px 14px;
-  background: #050505;
-  border-bottom: 1px solid #1c1c1c;
-}
-#perch-book-studio aside.w-64 .text-dj-mint { color: #ddd; }
-#perch-book-studio aside.w-64 .text-stone-300 { color: #b4b4b4; }
-#perch-book-studio aside.w-64 .text-stone-400,
-#perch-book-studio aside.w-64 .text-stone-500 { color: #858585; }
-#perch-book-studio aside.w-64 .text-stone-600 { color: #666; }
-#perch-book-studio aside.w-64 .border-white\/10 { border-color: #1c1c1c; }
+#perch-book-studio aside.w-64 > div:first-child { padding:18px 16px 15px; background:transparent; border-color:var(--bs-line); }
+#perch-book-studio aside.w-64 .text-dj-mint { color:var(--bs-violet); }
+#perch-book-studio aside.w-64 .text-stone-300 { color:#c5c1d0; }
+#perch-book-studio aside.w-64 .text-stone-400 { color:var(--bs-muted); }
+#perch-book-studio aside.w-64 .text-stone-500,
+#perch-book-studio aside.w-64 .text-stone-600 { color:#777386; }
+#perch-book-studio aside.w-64 .border-white\/10,
 #perch-book-studio aside.w-64 .border-t,
-#perch-book-studio aside.w-64 .border-b { border-color: #1c1c1c; }
-#perch-book-studio aside.w-64 button { border-radius: 6px; }
-#perch-book-studio aside.w-64 button:hover { color: #eee; background: #171717; }
-#perch-book-studio aside.w-64 .bg-dj-prussian {
-  color: #f2f2f2;
-  background: #202020;
-  box-shadow: none;
+#perch-book-studio aside.w-64 .border-b { border-color:var(--bs-line); }
+#perch-book-studio aside.w-64 input { color:#eeeaf8; background:#090a11; border-color:rgba(190,174,255,.16); border-radius:6px; }
+#perch-book-studio aside.w-64 input::placeholder { color:#666276; }
+#perch-book-studio aside.w-64 button { border-radius:6px; transition:background .16s ease,color .16s ease; }
+#perch-book-studio aside.w-64 button:hover { color:#f1edff; background:rgba(167,139,250,.09); }
+#perch-book-studio aside.w-64 [draggable="true"] { margin:2px 8px; padding:7px 9px; border:1px solid transparent; border-radius:6px; background:transparent; }
+#perch-book-studio aside.w-64 [draggable="true"].bg-dj-prussian {
+  color:#f1edff; background:linear-gradient(100deg,rgba(139,92,246,.19),rgba(79,141,255,.08));
+  border-color:rgba(167,139,250,.14); box-shadow:inset 2px 0 #a78bfa;
 }
-#perch-book-studio aside.w-64 .bg-dj-maroon { background: #1a1a1a; }
-#perch-book-studio aside.w-64 input {
-  color: #eee;
-  background: #090909;
-  border-color: #292929;
+#perch-book-studio aside.w-64 [draggable="true"]:hover { background:rgba(167,139,250,.08); }
+#perch-book-studio aside.w-64 .bg-dj-prussian:not([draggable="true"]) { color:#fff; background:linear-gradient(110deg,#6947b5,#3d63b7); }
+#perch-book-studio aside.w-64 .bg-dj-maroon { background:transparent; }
+
+/* Main editing stage */
+#perch-book-studio .perchreedsy-app-shell > .flex.flex-1 { min-height:0; background:var(--bs-canvas); }
+#perch-book-studio .perchreedsy-app-shell .flex-1.min-w-0.bg-stone-100,
+#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto.bg-stone-100 { background:#0b0c13; }
+#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto { scrollbar-color:#343044 transparent; }
+#perch-book-studio .perchreedsy-app-shell .max-w-2xl { max-width:790px; margin-top:34px; margin-bottom:44px; }
+#perch-book-studio .perchreedsy-app-shell .editor-section-header { color:#e9e5f3; }
+#perch-book-studio .perchreedsy-app-shell .editor-section-header .text-stone-400 { color:#888398; }
+#perch-book-studio .perchreedsy-app-shell .editor-paper,
+#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper {
+  min-height:680px; padding:64px 76px; color:#292524 !important; background:#fff !important;
+  border:1px solid rgba(255,255,255,.12) !important; border-radius:3px !important;
+  box-shadow:0 24px 70px rgba(0,0,0,.48),0 2px 8px rgba(0,0,0,.2) !important;
 }
-#perch-book-studio aside.w-64 input::placeholder { color: #666; }
-#perch-book-studio .perchreedsy-app-shell > .flex.flex-1 { min-height: 0; background: #000; }
-#perch-book-studio .perchreedsy-app-shell .bg-stone-100 { background: #080808; }
-#perch-book-studio .perchreedsy-app-shell .bg-white:not(.editor-paper) { background: #090909; }
-#perch-book-studio .perchreedsy-app-shell .border-stone-200,
-#perch-book-studio .perchreedsy-app-shell .border-stone-100 { border-color: #202020; }
-#perch-book-studio .perchreedsy-app-shell .text-stone-400,
-#perch-book-studio .perchreedsy-app-shell .text-stone-500 { color: #858585; }
-#perch-book-studio .perchreedsy-app-shell .text-stone-600 { color: #aaa; }
-#perch-book-studio .perchreedsy-app-shell .text-stone-800 { color: #e8e8e8; }
-#perch-book-studio .perchreedsy-app-shell .hover\:bg-stone-100:hover,
-#perch-book-studio .perchreedsy-app-shell .hover\:bg-stone-200:hover { background: #1a1a1a; }
-#perch-book-studio .perchreedsy-app-shell .bg-dj-prussian { color: #111; background: #e6e6e6; }
-#perch-book-studio .perchreedsy-app-shell .text-dj-prussian { color: #ddd; }
-#perch-book-studio .perchreedsy-app-shell .border-dj-prussian { border-color: #777; }
-#perch-book-studio .perchreedsy-app-shell .hover\:bg-dj-teal:hover { background: #ccc; }
-#perch-book-studio .editor-paper {
-  background: #fff !important;
-  color: #1c1917 !important;
-  border: 1px solid #333;
-  border-radius: 3px;
-  box-shadow: 0 18px 55px rgba(0,0,0,.45);
-}
-#perch-book-studio .editor-paper .text-stone-300 { color: #d6d3d1; }
-#perch-book-studio .editor-paper .text-stone-400 { color: #a8a29e; }
-#perch-book-studio .prose-editor { color: #1c1917; }
-#perch-book-studio .prose-editor p.is-editor-empty:first-child::before { color: #a8a29e; }
+#perch-book-studio .perchreedsy-app-shell .editor-paper *,
+#perch-book-studio .perchreedsy-app-shell .editor-paper .prose-editor { color:#292524; }
+#perch-book-studio .perchreedsy-app-shell .editor-paper p.is-editor-empty:first-child::before { color:#a8a29e; }
+#perch-book-studio .perchreedsy-app-shell .editor-paper :focus { outline-color:transparent; }
+
+/* Editor toolbar and footer */
 #perch-book-studio .perchreedsy-app-shell .flex.items-center.justify-between.px-6.py-2 {
-  min-height: 38px;
-  color: #777;
-  background: #050505;
-  border-top: 1px solid #1c1c1c;
+  min-height:38px; padding:7px 20px; color:#858196; background:#090a11; border:0; border-top:1px solid var(--bs-line);
 }
-#perch-book-studio .perchreedsy-app-shell .flex.items-center.justify-between.px-6.py-2 button { color: #999; }
-#perch-book-studio .perchreedsy-app-shell .flex.items-center.justify-between.px-6.py-2 button:hover { background: #1a1a1a; color: #eee; }
-#perch-book-studio .perchreedsy-app-shell .bg-stone-200.rounded-full { background: #292929; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] {
-  color: #ececec;
-  background: #090909;
-  border-color: #202020;
-}
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-b,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-t { border-color: #202020; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] input,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] textarea,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] select {
-  color: #eee;
-  background: #050505;
-  border-color: #303030;
-}
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] textarea::placeholder { color: #666; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-700,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-600 { color: #bbb; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-500,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-400 { color: #858585; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .bg-violet-100 { color: #eee; background: #222; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .bg-violet-700 { color: #111; background: #e6e6e6; }
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-violet-700,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-violet-800 { color: #ddd; }
-#perch-book-studio .perchreedsy-app-shell .rounded-xl.border-2,
-#perch-book-studio .perchreedsy-app-shell .rounded-lg.border { border-color: #292929; }
-#perch-book-studio .perchreedsy-app-shell .shadow-md { box-shadow: 0 18px 55px rgba(0,0,0,.45); }
-#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper { background: #fff; }
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg {
-  color: #eee;
-  background: #101010;
-  border: 1px solid #242424;
-}
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl input,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg input,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl textarea,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg textarea {
-  color: #eee;
-  background: #050505;
-  border-color: #292929;
-}
+#perch-book-studio .perchreedsy-app-shell .flex.items-center.justify-between.px-6.py-2 button { color:#aaa5b8; }
+#perch-book-studio .perchreedsy-app-shell .flex.items-center.justify-between.px-6.py-2 button:hover { color:#eeeaff; background:rgba(167,139,250,.1); }
+#perch-book-studio .perchreedsy-app-shell button { transition:color .16s ease,background-color .16s ease,border-color .16s ease; }
 #perch-book-studio .perchreedsy-app-shell button:focus-visible,
 #perch-book-studio .perchreedsy-app-shell input:focus-visible,
 #perch-book-studio .perchreedsy-app-shell textarea:focus-visible,
-#perch-book-studio .perchreedsy-app-shell select:focus-visible { outline: 2px solid #777; outline-offset: 2px; }
-@media (max-width: 760px) {
-  #perch-book-studio aside.w-64 { width: 190px; }
-  #perch-book-studio .perchreedsy-app-shell > header { padding: 0 14px; }
-}
-
-
-/* Unified refinement: true black canvas, no card-grid chrome. */
-#perch-book-studio,
-#perch-book-studio .perchreedsy-app-shell,
-#perch-book-studio .perchreedsy-app-shell > .flex,
-#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto,
-#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto > *,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-50,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-100,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-200,
-#perch-book-studio .perchreedsy-app-shell .bg-white:not(.editor-paper),
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-50.rounded-xl,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-50.rounded-2xl {
-  background-color: #000 !important;
-}
-
-#perch-book-studio .perchreedsy-app-shell [class*="border-stone-"],
-#perch-book-studio .perchreedsy-app-shell [class*="border-white/"],
-#perch-book-studio .perchreedsy-app-shell .rounded-xl.border,
-#perch-book-studio .perchreedsy-app-shell .rounded-lg.border,
-#perch-book-studio .perchreedsy-app-shell .rounded-xl.border-2,
-#perch-book-studio .perchreedsy-app-shell .rounded-lg.border-2 {
-  border-color: transparent !important;
-  box-shadow: none !important;
-}
-
-#perch-book-studio .perchreedsy-app-shell .shadow,
-#perch-book-studio .perchreedsy-app-shell .shadow-sm,
-#perch-book-studio .perchreedsy-app-shell .shadow-md,
-#perch-book-studio .perchreedsy-app-shell .shadow-lg,
-#perch-book-studio .perchreedsy-app-shell .shadow-xl,
-#perch-book-studio .perchreedsy-app-shell .shadow-2xl {
-  box-shadow: none !important;
-}
-
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-900"],
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-800"],
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-700"] {
-  color: #ededed !important;
-}
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-600"] { color: #b7b7b7 !important; }
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-500"],
-#perch-book-studio .perchreedsy-app-shell [class*="text-stone-400"] { color: #858585 !important; }
-
-#perch-book-studio .perchreedsy-app-shell button {
-  border-color: transparent !important;
-  box-shadow: none !important;
-  transition: color .18s ease, background-color .18s ease, opacity .18s ease;
-}
-#perch-book-studio .perchreedsy-app-shell button:hover {
-  background-color: #171717 !important;
-}
+#perch-book-studio .perchreedsy-app-shell select:focus-visible { outline:2px solid var(--bs-violet); outline-offset:2px; }
 #perch-book-studio .perchreedsy-app-shell input,
 #perch-book-studio .perchreedsy-app-shell textarea,
-#perch-book-studio .perchreedsy-app-shell select {
-  color: #ededed !important;
-  background: #080808 !important;
-  border: 0 !important;
-  border-bottom: 1px solid #242424 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
+#perch-book-studio .perchreedsy-app-shell select { color:#eeeaf8; background:#0b0c13; border-color:rgba(190,174,255,.17); border-radius:6px; }
+#perch-book-studio .perchreedsy-app-shell input::placeholder,
+#perch-book-studio .perchreedsy-app-shell textarea::placeholder { color:#6f6b7d; }
 #perch-book-studio .perchreedsy-app-shell input:focus,
 #perch-book-studio .perchreedsy-app-shell textarea:focus,
-#perch-book-studio .perchreedsy-app-shell select:focus {
-  border-bottom-color: #777 !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-#perch-book-studio .perchreedsy-app-shell button:focus-visible,
-#perch-book-studio .perchreedsy-app-shell input:focus-visible,
-#perch-book-studio .perchreedsy-app-shell textarea:focus-visible,
-#perch-book-studio .perchreedsy-app-shell select:focus-visible {
-  outline: none !important;
-}
+#perch-book-studio .perchreedsy-app-shell select:focus { border-color:rgba(167,139,250,.65); box-shadow:0 0 0 2px rgba(139,92,246,.12); }
 
-#perch-book-studio .editor-paper,
-#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper {
-  background: #fff !important;
-  color: #1c1917 !important;
-  border: 0 !important;
-  border-radius: 2px !important;
-  box-shadow: 0 12px 36px rgba(0,0,0,.28) !important;
-}
-#perch-book-studio .editor-paper * { color: inherit; }
-#perch-book-studio .editor-paper .prose-editor { color: #1c1917 !important; }
-
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
-  background: #050505 !important;
-  color: #ededed !important;
-  border: 0 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 24px 80px rgba(0,0,0,.65) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="border-"] {
-  border-color: #171717 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="bg-white"],
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div [class*="bg-stone-"] {
-  background-color: #050505 !important;
-}
-
-#perch-book-studio .perchreedsy-app-shell .bg-dj-prussian {
-  color: #080808 !important;
-  background: #e8e8e8 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-50:hover,
-#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-100:hover,
-#perch-book-studio .perchreedsy-app-shell .hover\\:bg-stone-200:hover {
-  background: #171717 !important;
-}
-
-
-/* Final surface polish: remove residual grey chrome and soften navigation. */
-#perch-book-studio,
-#perch-book-studio .perchreedsy-app-shell,
-#perch-book-studio .perchreedsy-app-shell > .flex.flex-1,
-#perch-book-studio .perchreedsy-app-shell .flex-1.overflow-y-auto,
-#perch-book-studio .perchreedsy-app-shell .flex-1.relative.overflow-hidden {
-  background: #000 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .editor-section-header {
-  color: #ddd;
-  background: transparent;
-  border: 0;
-}
-#perch-book-studio .perchreedsy-app-shell .editor-paper {
-  border: 0 !important;
-  outline: 0 !important;
-  border-radius: 2px !important;
-}
-#perch-book-studio .perchreedsy-app-shell .editor-paper :focus {
-  outline-color: transparent;
-}
-#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl {
-  background: #050505 !important;
-  border: 0 !important;
-  border-radius: 8px !important;
-  overflow: hidden;
-  transition: background-color .2s ease, transform .2s ease;
-}
-#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl:hover {
-  background: #0c0c0c !important;
-  transform: translateY(-2px);
-}
-#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 {
-  background: #080808 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 span,
-#perch-book-studio .perchreedsy-app-shell .group.relative.bg-white.rounded-xl .bg-stone-100 svg {
-  color: #777 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 {
-  background: rgba(0,0,0,.82) !important;
-  backdrop-filter: blur(8px);
-}
-#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
-  border: 0 !important;
-  outline: 0 !important;
-  background: #050505 !important;
-}
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar { width: 7px; height: 7px; }
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-track { background: #000; }
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb {
-  background: #292929;
-  border-radius: 8px;
-}
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb:hover { background: #444; }
-
-
-/* Original MycoMind accent palette: obsidian surfaces with violet/blue energy.
-   The manuscript canvas intentionally remains warm white for comfortable reading. */
-#perch-book-studio {
-  --mm-accent-violet: #8b5cf6;
-  --mm-accent-violet-bright: #a78bfa;
-  --mm-accent-blue: #4f8dff;
-  --mm-accent-cyan: #63b3ff;
-  --mm-accent-wash: rgba(139, 92, 246, .13);
-  --mm-accent-line: rgba(139, 92, 246, .38);
-  --mm-accent-glow: 0 0 18px rgba(99, 102, 241, .16);
-  --studio-panel: #080812;
-  --studio-panel-raised: #10101d;
-  --studio-line: #24243a;
-  --studio-text: #eeeefa;
-  --studio-muted: #9695ad;
-  color: var(--studio-text);
-  background:
-    radial-gradient(ellipse at 78% 0%, rgba(65, 86, 190, .075), transparent 34%),
-    radial-gradient(ellipse at 12% 18%, rgba(116, 66, 190, .07), transparent 30%),
-    #000 !important;
-}
-#perch-book-studio .perchreedsy-app-shell,
-#perch-book-studio .perchreedsy-app-shell > .flex.flex-1 {
-  background: transparent !important;
-}
-#perch-book-studio .perchreedsy-app-shell > header {
-  border-bottom-color: #222039 !important;
-  background: rgba(5, 5, 13, .94) !important;
-}
-#perch-book-studio .perchreedsy-app-shell > header .font-bold {
-  color: #f0edff !important;
-}
-#perch-book-studio .perchreedsy-app-shell > header .font-bold::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  margin-left: 8px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--mm-accent-violet), var(--mm-accent-blue));
-  box-shadow: 0 0 10px rgba(139, 92, 246, .65);
-}
-#perch-book-studio aside.w-64 {
-  background: rgba(6, 6, 15, .96) !important;
-  border-right: 1px solid #24223b !important;
-}
-#perch-book-studio aside.w-64 > div:first-child {
-  background: transparent !important;
-  border-bottom-color: #24223b !important;
-}
+/* Right-hand contextual tools */
 #perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] {
-  background: rgba(8, 8, 19, .97) !important;
-  border-left: 1px solid #24223b !important;
+  width:340px; color:var(--bs-text); background:#0b0c13; border:0; border-left:1px solid var(--bs-line);
 }
 #perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-b,
-#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-t {
-  border-color: #24223b !important;
-}
-#perch-book-studio .perchreedsy-app-shell .bg-stone-100,
-#perch-book-studio .perchreedsy-app-shell .bg-stone-50,
-#perch-book-studio .perchreedsy-app-shell .bg-white:not(.editor-paper),
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-xl,
-#perch-book-studio .perchreedsy-app-shell .bg-white.rounded-lg {
-  background-color: #0b0b16 !important;
-}
-#perch-book-studio .perchreedsy-app-shell [class*="border-stone-"],
-#perch-book-studio .perchreedsy-app-shell .rounded-xl.border,
-#perch-book-studio .perchreedsy-app-shell .rounded-lg.border {
-  border-color: #24243c !important;
-}
-#perch-book-studio .perchreedsy-app-shell button {
-  transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease !important;
-}
-#perch-book-studio .perchreedsy-app-shell button:hover {
-  background-color: rgba(139, 92, 246, .12) !important;
-  color: #eeeaff !important;
-}
-#perch-book-studio aside.w-64 button.bg-dj-prussian,
-#perch-book-studio .perchreedsy-app-shell button.bg-dj-prussian,
-#perch-book-studio .perchreedsy-app-shell .bg-dj-prussian:not(.editor-paper) {
-  color: #fff !important;
-  background: linear-gradient(115deg, #7046d8 0%, #536fe4 100%) !important;
-  border: 1px solid rgba(167, 139, 250, .48) !important;
-  box-shadow: 0 4px 18px rgba(91, 73, 196, .2), inset 0 1px rgba(255,255,255,.12) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .text-dj-prussian,
-#perch-book-studio .perchreedsy-app-shell .text-violet-700,
-#perch-book-studio .perchreedsy-app-shell .text-violet-800 {
-  color: var(--mm-accent-violet-bright) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .border-dj-prussian,
-#perch-book-studio .perchreedsy-app-shell [class*="border-violet-"] {
-  border-color: var(--mm-accent-line) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .bg-violet-100,
-#perch-book-studio .perchreedsy-app-shell .bg-violet-50 {
-  color: #d9ceff !important;
-  background: rgba(139, 92, 246, .15) !important;
-  border-color: rgba(139, 92, 246, .24) !important;
-}
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .border-t { border-color:var(--bs-line); }
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-700,
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-600 { color:#c6c1d2; }
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-500,
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .text-stone-400 { color:var(--bs-muted); }
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .bg-violet-100,
+#perch-book-studio .perchreedsy-app-shell .bg-violet-50 { color:#d9ceff; background:rgba(139,92,246,.14); border-color:rgba(167,139,250,.2); }
+#perch-book-studio .perchreedsy-app-shell aside.w-\[360px\] .bg-violet-700,
 #perch-book-studio .perchreedsy-app-shell .bg-violet-700,
-#perch-book-studio .perchreedsy-app-shell .bg-violet-600 {
-  color: #fff !important;
-  background: linear-gradient(115deg, #7046d8, #536fe4) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .bg-blue-50,
-#perch-book-studio .perchreedsy-app-shell .bg-blue-100 {
-  color: #c9e1ff !important;
-  background: rgba(79, 141, 255, .13) !important;
-}
-#perch-book-studio .perchreedsy-app-shell .text-blue-600,
-#perch-book-studio .perchreedsy-app-shell .text-blue-700,
-#perch-book-studio .perchreedsy-app-shell .text-sky-500 {
-  color: var(--mm-accent-cyan) !important;
-}
-#perch-book-studio .perchreedsy-app-shell input:focus,
-#perch-book-studio .perchreedsy-app-shell textarea:focus,
-#perch-book-studio .perchreedsy-app-shell select:focus {
-  border-color: rgba(139, 92, 246, .7) !important;
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, .13) !important;
-}
-#perch-book-studio .perchreedsy-app-shell button:focus-visible,
-#perch-book-studio .perchreedsy-app-shell input:focus-visible,
-#perch-book-studio .perchreedsy-app-shell textarea:focus-visible,
-#perch-book-studio .perchreedsy-app-shell select:focus-visible {
-  outline: 2px solid var(--mm-accent-violet) !important;
-  outline-offset: 2px !important;
-}
+#perch-book-studio .perchreedsy-app-shell .bg-violet-600 { color:white; background:linear-gradient(110deg,#6947b5,#3d63b7); }
+#perch-book-studio .perchreedsy-app-shell .text-violet-700,
+#perch-book-studio .perchreedsy-app-shell .text-violet-800,
+#perch-book-studio .perchreedsy-app-shell .text-dj-prussian { color:#bba7ff; }
+#perch-book-studio .perchreedsy-app-shell [class*="border-stone-"],
+#perch-book-studio .perchreedsy-app-shell [class*="border-white/"] { border-color:var(--bs-line); }
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 { background:rgba(0,0,0,.76); backdrop-filter:blur(10px); }
 #perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div {
-  background: #090914 !important;
-  border: 1px solid #302a50 !important;
-  box-shadow: 0 22px 80px rgba(0,0,0,.72), 0 0 36px rgba(79, 70, 180, .1) !important;
+  color:var(--bs-text); background:#10111a; border:1px solid var(--bs-line); border-radius:12px;
+  box-shadow:0 28px 90px rgba(0,0,0,.65);
 }
-#perch-book-studio .perchreedsy-app-shell .editor-paper,
-#perch-book-studio .perchreedsy-app-shell .bg-white.editor-paper {
-  background: #fff !important;
-  color: #1c1917 !important;
-  border: 0 !important;
-  box-shadow: 0 18px 55px rgba(0,0,0,.5) !important;
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .text-stone-800,
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .text-stone-700 { color:#eeeaf8; }
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .text-stone-500,
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .text-stone-600 { color:var(--bs-muted); }
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .bg-white { background:#10111a; }
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .border-stone-200,
+#perch-book-studio .perchreedsy-app-shell .fixed.inset-0 > div .border-stone-300 { border-color:var(--bs-line); }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar { width:7px; height:7px; }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-track { background:transparent; }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb { background:#343044; border-radius:8px; }
+#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb:hover { background:#57477d; }
+
+@media (max-width:900px) {
+  #perch-book-studio aside.w-64 { width:218px; flex-basis:218px; }
+  #perch-book-studio .perchreedsy-app-shell > header { padding:0 12px; }
+  #perch-book-studio .perchreedsy-app-shell > header button { padding:0 7px; }
+  #perch-book-studio .perchreedsy-app-shell .editor-paper { padding:42px 38px; }
 }
-#perch-book-studio .perchreedsy-app-shell .editor-paper,
-#perch-book-studio .perchreedsy-app-shell .editor-paper * {
-  color: #1c1917;
+@media (max-width:640px) {
+  #perch-book-studio .perchreedsy-app-shell > header { min-height:50px; flex-basis:50px; }
+  #perch-book-studio aside.w-64 { width:174px; flex-basis:174px; }
+  #perch-book-studio .perchreedsy-app-shell .max-w-2xl { margin:18px 12px 28px; padding:0; }
+  #perch-book-studio .perchreedsy-app-shell .editor-paper { min-height:560px; padding:28px 22px; }
 }
-#perch-book-studio .perchreedsy-app-shell .editor-paper .prose-editor {
-  color: #1c1917 !important;
-}
-#perch-book-studio .perchreedsy-app-shell .editor-paper .prose-editor p.is-editor-empty:first-child::before {
-  color: #a8a29e !important;
-}
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb {
-  background: #34304f !important;
-}
-#perch-book-studio .perchreedsy-app-shell ::-webkit-scrollbar-thumb:hover {
-  background: #5b4c91 !important;
+@media (prefers-reduced-motion:reduce) {
+  #perch-book-studio *, #perch-book-studio *::before, #perch-book-studio *::after { transition:none !important; animation:none !important; }
 }
 
-
-/* Chapter navigator: remove the boxed/grey row treatment. Keep a quiet list,
-   with a restrained violet-blue marker only on the currently selected item. */
-#perch-book-studio aside.w-64 [draggable="true"] {
+/* Override host-wide native button chrome inside manuscript navigation. */
+#perch-book-studio .perchreedsy-app-shell aside.w-64 button {
   background: transparent !important;
   border: 0 !important;
-  border-radius: 6px !important;
   box-shadow: none !important;
-  outline: 0 !important;
+  color: #a9a5ba;
 }
-#perch-book-studio aside.w-64 [draggable="true"]:hover {
-  background: rgba(139, 92, 246, .10) !important;
+#perch-book-studio .perchreedsy-app-shell aside.w-64 button:hover {
+  background: rgba(167,139,250,.09) !important;
+  color: #eee9ff;
 }
-#perch-book-studio aside.w-64 [draggable="true"].bg-dj-prussian {
-  background: linear-gradient(90deg, rgba(119, 78, 220, .22), rgba(69, 105, 220, .10)) !important;
-  box-shadow: inset 2px 0 0 #9670f5 !important;
-  color: #f3efff !important;
+#perch-book-studio .perchreedsy-app-shell aside.w-64 > div:first-child > button {
+  color: #f0eef8;
+  padding: 5px 0;
+  font-weight: 600;
 }
-#perch-book-studio aside.w-64 [draggable="true"].bg-dj-prussian:hover {
-  background: linear-gradient(90deg, rgba(119, 78, 220, .28), rgba(69, 105, 220, .14)) !important;
+#perch-book-studio .perchreedsy-app-shell aside.w-64 input:not([type="file"]) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #b8b3c8;
+}
+#perch-book-studio .perchreedsy-app-shell aside.w-64 input:focus-visible {
+  outline: 1px solid #a78bfa;
+}
+#perch-book-studio .perchreedsy-app-shell aside.w-64 .absolute button {
+  color: #d6d1e5;
+}
+#perch-book-studio .perchreedsy-app-shell aside.w-64 .absolute {
+  background: #151622;
 }
