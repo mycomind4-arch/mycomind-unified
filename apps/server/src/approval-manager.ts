@@ -1,5 +1,6 @@
 import { callPluginTool } from './plugin-manager';
-import { expireToolApproval, failApprovedToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
+import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
+import { executeApprovedWorkspaceCheck } from './workspace-checks';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','expired'].includes(status)) throw new Error('Invalid approval status.');
@@ -20,6 +21,18 @@ export async function approveAndExecute(id: string) {
   if (row.status !== 'pending') throw new Error('This approval is no longer pending.');
   if (row.expires_at <= new Date().toISOString()) { expireToolApproval(id); throw new Error('This approval request expired. Ask the agent to submit it again.'); }
   if (!transitionToolApproval(id, 'pending', 'approved', true)) throw new Error('This approval expired or was already decided.');
+  if (row.tool_name === 'mycomind_workspace_run_check') {
+    try {
+      const args = JSON.parse(row.args_json) as Record<string, unknown>;
+      const result = await executeApprovedWorkspaceCheck(String(args.check || ''));
+      finishToolApproval(id, result.status === 'passed' ? 'executed' : 'failed', result, result.status === 'failed' ? result.output : undefined);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved workspace check failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
   try {
     const result = await callPluginTool('original-tools', 'mycomind_execute_approved_tool', { approvalId: id }) as { isError?: boolean; content?: { type: string; text?: string }[] };
     if (result?.isError) throw new Error(result.content?.map(item => item.text || '').join('\n') || 'Approved tool execution failed.');
