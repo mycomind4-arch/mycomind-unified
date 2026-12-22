@@ -177,6 +177,6 @@ The UI package test/build run was performed on 2026-12-20. It does not certify t
 | Conversation and project-run identity | `chat-agent.ts` and `run-manager.ts` load the same bounded foundation context before invoking coding/chat providers | Integrated in code; focused routing tests pass |
 | Safe context loading | Foundation files have per-file and aggregate size limits; injected instructions remain subordinate to system/runtime permissions and approval gates | Implemented and covered by focused tests |
 | First-run persistence | Runtime initializer creates the foundation folders/files without replacing existing files | Seeded successfully in the local runtime; owner-edit preservation test passes |
-| GitHub CI | `.github/workflows/mycomind-ci.yml` runs typecheck, automated tests, acceptance checks and production build on main pushes and pull requests | Workflow added; GitHub-hosted run pending first push |
+| GitHub CI | `.github/workflows/mycomind-ci.yml` runs typecheck, automated tests, acceptance checks and production build on main pushes and pull requests | Workflow added; first GitHub run exposed a stale root npm lockfile; lockfile has now been regenerated and a clean rerun is pending |
 
 Verification performed 2026-12-22: repository TypeScript check passed; focused agent-workspace and chat/project routing tests passed (6 tests); `git diff --check` passed. This does not certify live provider execution or the entire application end-to-end.
