@@ -16,6 +16,12 @@ describe('production preflight', () => {
     expect(report.items.find((item) => item.id === 'epub')?.severity).toBe('warning');
     expect(report.disclaimer).toMatch(/not a professional certification/);
   });
+  it('blocks images with missing sources while treating external images as warnings', () => {
+    const sections = [{ ...book.sections[0], content: JSON.stringify({ type: 'doc', content: [{ type: 'image', attrs: { src: '', alt: 'Illustration' } }] }) }];
+    const report = buildProductionPreflight({ ...book, sections });
+    expect(report.items.find((item) => item.id === 'images')?.severity).toBe('blocker');
+    expect(report.items.find((item) => item.id === 'images')?.detail).toMatch(/1 missing sources/);
+  });
   it('blocks missing identity and empty manuscript content', () => {
     const report = buildProductionPreflight({ ...book, title: 'Untitled Book', author: '', sections: [] });
     expect(report.blockers).toBeGreaterThanOrEqual(2);
