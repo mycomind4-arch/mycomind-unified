@@ -1,12 +1,14 @@
 import { callPluginTool } from './plugin-manager';
 import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
-import { executeApprovedWorkspaceCheck } from './workspace-checks';
+import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','expired'].includes(status)) throw new Error('Invalid approval status.');
   const rows = listToolApprovals(status);
   for (const row of rows) if (row.status === 'pending' && row.expires_at <= new Date().toISOString()) expireToolApproval(row.id);
-  return listToolApprovals(status);
+  return listToolApprovals(status).map(row => row.tool_name === 'mycomind_workspace_run_check'
+    ? { ...row, process: getWorkspaceCheckProcess(row.id) }
+    : row);
 }
 export function rejectApproval(id: string) {
   const row = getToolApproval(id);
@@ -14,6 +16,14 @@ export function rejectApproval(id: string) {
   if (row.status !== 'pending') throw new Error('This approval is no longer pending.');
   if (!transitionToolApproval(id, 'pending', 'rejected', true)) throw new Error('This approval expired or was already decided.');
   return getToolApproval(id);
+}
+export function cancelApprovedWorkspaceCheck(id: string) {
+  const row = getToolApproval(id);
+  if (!row || row.tool_name !== 'mycomind_workspace_run_check') throw new Error('Workspace check approval not found.');
+  if (row.status !== 'executing') throw new Error('This workspace check is not running.');
+  const process = cancelWorkspaceCheckProcess(id);
+  if (!process || process.status !== 'running') throw new Error('Workspace check is no longer active.');
+  return process;
 }
 export async function approveAndExecute(id: string) {
   const row = getToolApproval(id);
@@ -25,9 +35,10 @@ export async function approveAndExecute(id: string) {
     if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This workspace check approval could not be consumed.');
     try {
       const args = JSON.parse(row.args_json) as Record<string, unknown>;
-      const result = await executeApprovedWorkspaceCheck(String(args.check || ''));
-      finishToolApproval(id, result.status === 'passed' ? 'executed' : 'failed', result, result.status === 'failed' ? result.output : undefined);
-      return { approval: getToolApproval(id), result };
+      const process = await startApprovedWorkspaceCheck(String(args.check || ''), id, result => {
+        finishToolApproval(id, result.status === 'passed' ? 'executed' : 'failed', result, result.status === 'failed' || result.status === 'cancelled' ? result.output : undefined);
+      });
+      return { approval: getToolApproval(id), process };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved workspace check failed.';
       finishToolApproval(id, 'failed', null, message);
