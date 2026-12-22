@@ -53,15 +53,16 @@ function finishProcess(active: ActiveProcess, exitCode: number|null, errorText =
   if (errorText) appendOutput(active, '\n' + errorText);
   active.snapshot.exitCode = exitCode; active.snapshot.durationMs = Date.now() - active.startedMs;
   active.snapshot.status = active.cancelRequested ? 'cancelled' : active.timedOut || exitCode !== 0 ? 'failed' : 'passed';
+  active.onComplete?.({ check: active.snapshot.check, status: active.snapshot.status, exitCode, durationMs: active.snapshot.durationMs, output: active.snapshot.output });
 }
-export async function startApprovedWorkspaceCheck(check: string, approvalId: string): Promise<WorkspaceCheckProcess> {
+export async function startApprovedWorkspaceCheck(check: string, approvalId: string, onComplete?: (result: WorkspaceCheckResult) => void): Promise<WorkspaceCheckProcess> {
   if (processes.get(approvalId)?.snapshot.status === 'running') throw new Error('A workspace check is already running for this approval.');
   const { selfRoot, plan, env, args } = await prepareCheck(check);
   const child = spawn(plan.command, args, { cwd: selfRoot, env, detached: process.platform !== 'win32', stdio: ['ignore','pipe','pipe'], windowsHide: true });
   const startedMs = Date.now();
   const active: ActiveProcess = {
     snapshot: { approvalId, check: plan.check, status: 'running', startedAt: new Date(startedMs).toISOString(), durationMs: 0, exitCode: null, output: '' },
-    child, startedMs, cancelRequested: false, timedOut: false, finalized: false,
+    child, startedMs, cancelRequested: false, timedOut: false, finalized: false, onComplete,
     timeout: setTimeout(() => { active.timedOut = true; appendOutput(active, '\nVerification timed out; stopping its process tree.'); signalProcess(child, 'SIGTERM'); active.forceKill = setTimeout(() => signalProcess(child, 'SIGKILL'), 3000); }, plan.timeoutMs)
   };
   processes.set(approvalId, active);
