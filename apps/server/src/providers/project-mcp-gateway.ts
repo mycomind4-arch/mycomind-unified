@@ -178,11 +178,11 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
 const workspaceCheckTools = [
   {
     name: 'mycomind_workspace_request_check',
-    description: 'Request one-time owner approval to run one fixed verification check in the exact owner-approved MycoMind self-workspace. Supported checks: typecheck, agent-tests. Nothing executes until the owner approves it in MycoMind Approvals.',
+    description: 'Request one-time owner approval to run one fixed verification task in the exact owner-approved MycoMind self-workspace. Supported checks: typecheck, agent-tests, full-tests, production-build, tool-acceptance, component-acceptance. Full tests/builds can take several minutes. Nothing executes until the owner approves it in MycoMind Approvals.',
     inputSchema: {
       type: 'object',
       properties: {
-        check: { type: 'string', enum: ['typecheck', 'agent-tests'] },
+        check: { type: 'string', enum: ['typecheck', 'agent-tests', 'full-tests', 'production-build', 'tool-acceptance', 'component-acceptance'] },
         reason: { type: 'string', minLength: 12, maxLength: 1000, description: 'Explain why this check is needed.' }
       },
       required: ['check', 'reason'],
@@ -204,7 +204,7 @@ async function requestWorkspaceCheck(args: Record<string, unknown>) {
   const reason = String(args.reason || '').trim();
   if (reason.length < 12) throw new Error('Explain why this verification check is needed in at least 12 characters.');
 
-  const command = [plan.command, plan.scriptPath, ...plan.args].join(' ');
+  const command = plan.runner === 'node'\n    ? [plan.command, plan.scriptPath, ...plan.args].join(' ')\n    : [plan.command, ...plan.args].join(' ');
   const approval = createToolApproval({
     toolName: 'mycomind_workspace_run_check',
     risk: 'medium',
