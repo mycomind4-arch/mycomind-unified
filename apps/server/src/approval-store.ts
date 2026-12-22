@@ -14,8 +14,17 @@ export type ToolApproval = {
 const dbPath = resolve(process.env.MYCOMIND_APPROVAL_DB || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'approvals.sqlite'));
 mkdirSync(dirname(dbPath), { recursive: true });
 export const approvalDb = new Database(dbPath);
-approvalDb.pragma('journal_mode = WAL');
-approvalDb.pragma('busy_timeout = 5000');
+// Install the busy handler before changing journal mode: several MycoMind
+// workers may initialize the same local approval database simultaneously.
+approvalDb.pragma('busy_timeout = 10000');
+try {
+  approvalDb.pragma('journal_mode = WAL');
+} catch (error) {
+  const code = (error as { code?: string }).code;
+  // A concurrent process may already be changing/using the journal. SQLite's
+  // rollback journal remains safe; only transient lock errors are tolerated.
+  if (code !== 'SQLITE_BUSY' && code !== 'SQLITE_LOCKED') throw error;
+}
 approvalDb.exec(`
 CREATE TABLE IF NOT EXISTS tool_approvals (
   id TEXT PRIMARY KEY, tool_name TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('medium','high')),
