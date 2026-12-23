@@ -1,6 +1,6 @@
 import { crawlMediaInput } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
-import { cancelMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
+import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
 import { getCodingProviderStatus } from './agents/provider-router';
 import { beginAntigravityLogin, cancelAntigravityLogin, createAntigravityAccount, getAntigravityLoginState, listAntigravityAccounts, removeAntigravityAccount, renameAntigravityAccount, selectAntigravityAccount, submitAntigravityAuthorizationCode } from './agents/antigravity-accounts';
@@ -27,6 +27,8 @@ import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } fr
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
 import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
+import { polishChapterLocally } from './book-polish';
+import { isLocalOllamaReady } from './agents/ollama-local';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
 import { listAgentHeartbeatNotifications, markAgentHeartbeatNotificationRead, runAgentHeartbeat } from './agent-heartbeat';
 import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from './backup-manager';
@@ -113,15 +115,15 @@ app.get('/api/media-search', async c => {
   try { return c.json(await searchMedia(q,kind,Number(c.req.query('page') || 1),{sites,timeRange:timeRange as any,duration:duration as any,sort:sort as any})); } catch { return c.json({error:'Search unavailable.'},503); }
 });
 app.get('/api/media/status', c => c.json(getMediaCapabilityStatus()));
-app.get('/api/media/assets', c => c.json({ assets:listMediaAssets() }));
-app.get('/api/media/jobs', c => c.json({ jobs:getMediaJobs() }));
+app.get('/api/media/assets', c => c.json({ assets:listMediaAssets(c.req.query('projectId')||null) }));
+app.get('/api/media/jobs', c => c.json({ jobs:getMediaJobs(c.req.query('projectId')||null) }));
 app.get('/api/media/jobs/:id', c => { const job=getMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'Media job not found.'},404); });
 app.post('/api/media/import-local', async c => {
   if(process.platform!=='darwin') return c.json({error:'The native media file picker is currently available on macOS only.'},501);
   try {
     const {stdout}=await execFileAsync('osascript',['-e','POSIX path of (choose file with prompt "Choose a media file to import into MycoMind")'],{timeout:120000,maxBuffer:1024*1024});
     const path=stdout.trim(); if(!path) return c.json({cancelled:true});
-    return c.json({asset:await importLocalMediaFile(path)},201);
+    return c.json({asset:await importLocalMediaFile(path,c.req.query('projectId')||null)},201);
   } catch(error) {
     const message=error instanceof Error?error.message:String(error);
     if(/(-128|User canceled|user cancelled|canceled)/i.test(message)) return c.json({cancelled:true});
@@ -135,12 +137,12 @@ app.post('/api/media/inspect', async c => {
 });
 app.post('/api/media/download', async c => {
   const body=await c.req.json<{url?:string;quality?:string;start?:number;end?:number}>().catch(()=>({} as {url?:string;quality?:string;start?:number;end?:number}));
-  try { return c.json({job:await startMediaDownload(String(body.url||''),String(body.quality||'best'),body.start,body.end)},202); }
+  try { return c.json({job:await startMediaDownload(String(body.url||''),String(body.quality||'best'),body.start,body.end,c.req.query('projectId')||null)},202); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start media download.'},400); }
 });
 app.post('/api/media/download-image', async c => {
   const body=await c.req.json<{downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}>().catch(()=>({} as {downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}));
-  try { return c.json({job:await startStockImageDownload({downloadUrl:String(body.downloadUrl||''),sourceUrl:String(body.sourceUrl||''),title:body.title,provider:body.provider,license:body.license,licenseUrl:body.licenseUrl,creator:body.creator,creatorUrl:body.creatorUrl,attribution:body.attribution})},202); }
+  try { return c.json({job:await startStockImageDownload({downloadUrl:String(body.downloadUrl||''),sourceUrl:String(body.sourceUrl||''),title:body.title,provider:body.provider,license:body.license,licenseUrl:body.licenseUrl,creator:body.creator,creatorUrl:body.creatorUrl,attribution:body.attribution},c.req.query('projectId')||null)},202); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start stock image download.'},400); }
 });
 app.post('/api/media/edit', async c => {
@@ -148,6 +150,7 @@ app.post('/api/media/edit', async c => {
   try { return c.json({job:await startMediaEdit({assetId:String(body.assetId||''),operation:String(body.operation||''),start:body.start,duration:body.duration,width:body.width,height:body.height,timestamp:body.timestamp})},202); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start media edit.'},400); }
 });
+app.post('/api/media/jobs/:id/resume', c => { const job=resumeMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'This download cannot be resumed.'},409); });
 app.delete('/api/media/jobs/:id', c => { const job=cancelMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'This media job cannot be cancelled.'},409); });
 app.get('/api/media/thumbnail', async c => {
   const url=c.req.query('url')||''; if(!url||url.length>4096) return c.json({error:'A thumbnail URL is required.'},400);
@@ -597,7 +600,7 @@ app.get('/api/conversations/:id/events', (c) => {
 });
 app.post('/api/conversations/:id/messages', async (c) => {
   const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404);
-  const body = await c.req.json<{ content?: string; model?: string; mode?: 'standard'|'deep-research' }>().catch(() => ({} as { content?: string; model?: string; mode?: 'standard'|'deep-research' }));
+  const body = await c.req.json<{ content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama' }>().catch(() => ({} as { content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama' }));
   const content = String(body.content || '').trim().slice(0, 30000); const model = String(body.model || '').trim();
   if (!content) return c.json({ error: 'Enter a message.' }, 400);
   const agentModel = String(body.model || 'gpt-6-luna').trim();
@@ -606,10 +609,25 @@ app.post('/api/conversations/:id/messages', async (c) => {
     const existing = listConversationMessages(conversation.id);
     const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, null);
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    const result = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research');
+    if (body.provider && !['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama'].includes(body.provider)) return c.json({ error: 'Choose a supported agent provider.' }, 400);
+    const result = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research', body.provider && body.provider !== 'auto' ? body.provider : undefined);
     const assistantMessage = saveConversationMessage(conversation.id, 'assistant', result.answer, result.provider === 'local-greeting' ? null : agentModel, result.provider);
     return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: existing.length + 1 });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Agent request failed.' }, 502); }
+});
+
+// Chapter polishing uses the installed local Ollama model; it never calls a paid provider.
+app.post('/api/ai/book-polish', async (c) => {
+  const body = await c.req.json<{ text?: string; sectionTitle?: string; bookTitle?: string }>().catch(() => ({} as { text?: string; sectionTitle?: string; bookTitle?: string }));
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!text || text.length > 60_000) return c.json({ error: 'Send a chapter passage of 1–60,000 characters.' }, 400);
+  if (!await isLocalOllamaReady()) return c.json({ error: 'The local Qwen model is not available. Start Ollama and confirm qwen2.5-coder:1.5b is installed.' }, 503);
+  try {
+    const result = await polishChapterLocally(text, String(body.sectionTitle || 'Untitled section').slice(0, 160), String(body.bookTitle || 'Untitled book').slice(0, 160));
+    return c.json(result);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Local chapter polishing failed.' }, 502);
+  }
 });
 
 // Text generation uses the existing explicitly connected OpenRouter provider.

@@ -445,12 +445,34 @@ export default function EditorPane() {
         onResult?.(false);
       }
     };
+    const handleFlushSection = (event: Event) => {
+      const custom = event as CustomEvent<{ sectionId: string }>;
+      if (custom.detail?.sectionId && activeSectionRef.current?.id === custom.detail.sectionId) {
+        flushPendingSaveRef.current();
+      }
+    };
+    const handleReplaceSectionContent = (event: Event) => {
+      const custom = event as CustomEvent<{ sectionId: string; content: string }>;
+      const { sectionId, content } = custom.detail ?? {};
+      if (!sectionId || !content || activeSectionRef.current?.id !== sectionId || editor.isDestroyed) return;
+      flushPendingSaveRef.current();
+      try { editor.commands.setContent(JSON.parse(content), { emitUpdate: false }); }
+      catch { editor.commands.setContent(content, { emitUpdate: false }); }
+      const saved = JSON.stringify(editor.getJSON());
+      updateSectionContentRef.current(sectionId, saved);
+      updateDailyProgressRef.current(computeTotalWords(bookSectionsRef.current, sectionId, saved));
+      pendingSaveRef.current = null;
+    };
     window.addEventListener('perchreedsy:insert-text', handleGeneratedText);
     window.addEventListener('perchreedsy:insert-image', handleGeneratedImage);
+    window.addEventListener('perchreedsy:flush-section', handleFlushSection);
+    window.addEventListener('perchreedsy:replace-section-content', handleReplaceSectionContent);
     window.addEventListener('perchreedsy:insert-image-at-anchor', handleGeneratedImageAtAnchor);
     return () => {
       window.removeEventListener('perchreedsy:insert-text', handleGeneratedText);
       window.removeEventListener('perchreedsy:insert-image', handleGeneratedImage);
+      window.removeEventListener('perchreedsy:flush-section', handleFlushSection);
+      window.removeEventListener('perchreedsy:replace-section-content', handleReplaceSectionContent);
       window.removeEventListener('perchreedsy:insert-image-at-anchor', handleGeneratedImageAtAnchor);
     };
   }, [editor]);

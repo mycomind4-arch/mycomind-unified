@@ -26,7 +26,7 @@ export function cancelConversationAgent(id: string): boolean {
   return true;
 }
 
-export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false): Promise<{ answer: string; provider: CodingProvider | 'local-greeting' }> {
+export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false, providerOverride?: CodingProvider): Promise<{ answer: string; provider: CodingProvider | 'local-greeting' }> {
   if (activeConversations.has(id)) throw new Error('This conversation already has an active request.');
   activeConversations.add(id);
   const controller = new AbortController();
@@ -38,9 +38,9 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const row = sqlite.prepare('SELECT agent_thread_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null } | undefined;
     if (!row) throw new Error('Conversation not found.');
     const preference = sqlite.prepare('SELECT preferred_provider FROM conversation_agent_preferences WHERE conversation_id=?').get(id) as { preferred_provider: string } | undefined;
-    let activeProvider: CodingProvider = ['codex', 'antigravity', 'gemini-cli'].includes(preference?.preferred_provider || '')
+    let activeProvider: CodingProvider = providerOverride || (['codex', 'antigravity', 'gemini-cli'].includes(preference?.preferred_provider || '')
       ? preference!.preferred_provider as CodingProvider
-      : 'antigravity';
+      : 'antigravity');
 
     // Pure greetings need neither a coding agent nor a model invocation.
     // Keep this deliberately narrow so task requests still use the agent.
@@ -132,7 +132,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       onProviderChange: selectProvider,
       selectedModel: model,
       workspaceContext: `conversation:${id}`,
-      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: false },
+      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: activeProvider === 'ollama' },
       antigravityAccountEnvironment
     })) {
       publishConversationActivity(id, event);

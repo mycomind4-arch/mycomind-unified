@@ -27,7 +27,7 @@ function contentSignature(book: Book): string {
     dailyGoal: book.dailyGoal,
     wordCountGoal: book.wordCountGoal,
     goalHistory: book.goalHistory ?? [],
-    bookBible: book.bookBible ? { ...book.bookBible, sectionSummaries: book.bookBible.sectionSummaries.map(({ sectionTitle, summary }) => ({ sectionTitle, summary })) } : undefined,
+    bookBible: book.bookBible ? { ...book.bookBible, sectionSummaries: (book.bookBible.sectionSummaries ?? []).map(({ sectionTitle, summary }) => ({ sectionTitle, summary })) } : undefined,
     sourceDocument: book.sourceDocument ? { ...book.sourceDocument, importedAt: undefined } : undefined,
   });
 }

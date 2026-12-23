@@ -119,7 +119,9 @@ export async function* runCodingAgentWithFailover(args: {
   agentOptions?: CodingAgentOptions;
   antigravityAccountEnvironment?: NodeJS.ProcessEnv;
 }): AsyncGenerator<AdapterEvent> {
-  const providers = orderedProviders(args.preferredProvider).filter(provider => provider !== 'ollama' || args.agentOptions?.allowLocalFallback === true);
+  const providers: CodingProvider[] = args.preferredProvider === 'ollama'
+    ? ['ollama'] // Explicit local-model test selection must never silently switch to a cloud provider.
+    : orderedProviders(args.preferredProvider).filter(provider => provider !== 'ollama' || args.agentOptions?.allowLocalFallback === true);
   const failures: string[] = [];
   let previousFailure = '';
 

@@ -16,15 +16,18 @@ import GoalPanel from './components/GoalPanel';
 import ExportModal from './components/ExportModal';
 import TemplateModal from './components/TemplateModal';
 import LibraryModal from './components/LibraryModal';
+import BookImportButton from './components/BookImportButton';
 import { useBookStore } from './store/bookStore';
 import WritingAssistant from './components/WritingAssistant';
 import ManuscriptReviewModal from './components/ManuscriptReviewModal';
 import BookRebuildPanel from './components/BookRebuildPanel';
+import ChapterPolishModal from './components/ChapterPolishModal';
 import './styles/editor.css';
 
-function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void; onOpenRebuild: () => void }) {
+function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild, onOpenPolish }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void; onOpenRebuild: () => void; onOpenPolish: () => void }) {
   const {
     book,
+    activeSectionId,
     showNotesPanel,
     showGoalPanel,
     toggleNotesPanel,
@@ -80,6 +83,11 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild }: { onToggleA
           <Sparkles size={14} />
           AI writing
         </button>
+        {book.sections.some(section => section.id === activeSectionId && section.type === 'chapter') && (
+          <button onClick={onOpenPolish} className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg text-violet-700 hover:bg-violet-50 transition-colors" title="Review and polish the active chapter with the local model">
+            <Sparkles size={14} /> Polish chapter
+          </button>
+        )}
         <button
           onClick={openLibrary}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-stone-600 hover:bg-stone-100 rounded-lg transition-colors"
@@ -88,6 +96,7 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild }: { onToggleA
           <LayoutGrid size={14} />
           Library
         </button>
+        <BookImportButton />
 
         <button
           onClick={onOpenRebuild}
@@ -151,6 +160,7 @@ export default function App() {
   const [aiOpen, setAiOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [rebuildOpen, setRebuildOpen] = useState(false);
+  const [polishOpen, setPolishOpen] = useState(false);
   const {
     book,
     activeSectionId,
@@ -171,7 +181,7 @@ export default function App() {
 
   return (
     <div className="perchreedsy-app-shell h-screen flex flex-col bg-white overflow-hidden">
-      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} onOpenRebuild={() => setRebuildOpen(true)} />
+      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} onOpenRebuild={() => setRebuildOpen(true)} onOpenPolish={() => setPolishOpen(true)} />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
         <EditorPane />
@@ -184,6 +194,18 @@ export default function App() {
       {showLibrary && <LibraryModal />}
       {reviewOpen && <ManuscriptReviewModal onClose={() => setReviewOpen(false)} />}
       {rebuildOpen && <BookRebuildPanel onClose={() => setRebuildOpen(false)} />}
+      {polishOpen && book.sections.find(section => section.id === activeSectionId && section.type === 'chapter') && (
+        <ChapterPolishModal
+          bookTitle={book.title}
+          section={book.sections.find(section => section.id === activeSectionId)!}
+          onClose={() => setPolishOpen(false)}
+          onApply={async content => {
+            const section = useBookStore.getState().book.sections.find(item => item.id === activeSectionId);
+            if (!section) throw new Error('The active chapter changed. Reopen the polishing window and try again.');
+            window.dispatchEvent(new CustomEvent('perchreedsy:replace-section-content', { detail: { sectionId: section.id, content } }));
+          }}
+        />
+      )}
     </div>
   );
 }

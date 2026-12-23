@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { X, Plus, Trash2, BookOpen, Clock, Hash, Upload } from 'lucide-react';
 import { useBookStore, countWords, extractTextFromJSON } from '../store/bookStore';
-import { importFromFile } from '../utils/export/json';
+import { importBookFiles } from '../lib/book-import';
 import type { OcrLanguage, PdfImportProgress } from '../lib/pdf-import';
 import type { Book } from '../types';
 
@@ -121,19 +121,10 @@ export default function LibraryModal() {
     setIsImporting(true);
     setImportProgress({ stage: 'loading', detail: 'Starting import' });
     try {
-      const imported: Book[] = [];
-      for (const file of files) {
-        const extension = file.name.split('.').pop()?.toLowerCase();
-        const result = extension === 'pdf'
-          ? await (await import('../lib/pdf-import')).importPdfFile(file, { language: ocrLanguage, onProgress: setImportProgress })
-          : extension === 'docx'
-            ? await (await import('../lib/docx-import')).importDocxFile(file)
-            : ['txt', 'md', 'markdown'].includes(extension ?? '')
-            ? await (await import('../lib/manuscript-import')).importManuscriptFile(file)
-            : await importFromFile(file);
-        if (Array.isArray(result)) imported.push(...result);
-        else imported.push(result);
-      }
+      const imported = await importBookFiles(files, {
+        ocrLanguage,
+        onProgress: setImportProgress,
+      });
       const importSummary = imported.length === 1
         ? importBook(imported[0])
         : imported.length > 1
@@ -148,7 +139,7 @@ export default function LibraryModal() {
       const conflictSummary = importSummary.conflicts ? ' Preserved ' + importSummary.conflicts + ' conflicting ID' + (importSummary.conflicts === 1 ? '' : 's') + ' as separate book copies; nothing was overwritten.' : '';
       setImportSuccess('Added ' + importSummary.added + ' new book' + (importSummary.added === 1 ? '' : 's') + '.' + duplicateSummary + conflictSummary + pdfSummary);
     } catch (cause) {
-      setImportError(cause instanceof Error ? cause.message : 'Could not read one or more files. Use .djbook/.djlib backups or .pdf/.docx/.txt/.md manuscripts.');
+      setImportError(cause instanceof Error ? cause.message : 'Could not read one or more files. Use EPUB, PDF, DOCX, TXT, Markdown, .djbook or .djlib files.');
     } finally {
       setIsImporting(false);
       setImportProgress(null);
@@ -191,10 +182,10 @@ export default function LibraryModal() {
               onClick={() => fileRef.current?.click()}
               disabled={isImporting}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-dj-prussian border border-dj-prussian/30 bg-dj-prussian/5 rounded-lg hover:bg-dj-prussian/10 transition-colors disabled:opacity-50 disabled:cursor-wait"
-              title="Import .djbook exports from Reedsy Bridge, .djlib library backups, or PDF, DOCX, text and Markdown manuscripts"
+              title="Import .djbook exports from Reedsy Bridge, .djlib library backups, or EPUB, PDF, DOCX, text and Markdown manuscripts"
             >
               <Upload size={13} />
-              {isImporting ? 'Importing…' : 'Import books'}
+              {isImporting ? 'Importing…' : 'Import Book'}
             </button>
             <button
               onClick={createBook}
@@ -276,7 +267,7 @@ export default function LibraryModal() {
         <input
           ref={fileRef}
           type="file"
-          accept=".djbook,.djlib,.json,.pdf,.docx,.txt,.md,.markdown"
+          accept=".epub,.djbook,.djlib,.json,.pdf,.docx,.txt,.md,.markdown"
           multiple
           onChange={handleImport}
           disabled={isImporting}

@@ -7,6 +7,7 @@ const apiTarget = 'http://127.0.0.1:' + apiPort;
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: { include: ['pdfjs-dist', 'jszip'] },
   root: resolve(process.cwd(), 'apps/web'),
   server: {
     host: '127.0.0.1',

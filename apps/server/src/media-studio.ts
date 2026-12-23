@@ -48,10 +48,15 @@ CREATE INDEX IF NOT EXISTS idx_media_jobs_created ON media_jobs(created_at DESC)
 `);
 const mediaAssetColumns = sqlite.pragma('table_info(media_assets)') as Array<{ name: string }>;
 if (!mediaAssetColumns.some(column => column.name === 'metadata_json')) sqlite.exec('ALTER TABLE media_assets ADD COLUMN metadata_json TEXT');
+for (const table of ['media_assets','media_jobs']) {
+  const columns=sqlite.pragma('table_info('+table+')') as Array<{name:string}>;
+  if(!columns.some(c=>c.name==='project_id')) sqlite.exec('ALTER TABLE '+table+' ADD COLUMN project_id TEXT');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS idx_'+table+'_project ON '+table+'(project_id)');
+}
 sqlite.prepare("UPDATE media_jobs SET status='interrupted', message='MycoMind restarted before this job completed.', updated_at=? WHERE status IN ('queued','downloading','processing')").run(new Date().toISOString());
 
-type JobRow = { id:string; kind:string; status:string; progress:number; message:string; input_json:string; output_path:string|null; error:string|null; created_at:string; updated_at:string };
-type AssetRow = { id:string; name:string; path:string; media_type:string; mime_type:string; size_bytes:number; source_url:string|null; parent_id:string|null; thumbnail_path:string|null; duration_seconds:number|null; metadata_json:string|null; created_at:string };
+type JobRow = { project_id:string|null; id:string; kind:string; status:string; progress:number; message:string; input_json:string; output_path:string|null; error:string|null; created_at:string; updated_at:string };
+type AssetRow = { project_id:string|null; id:string; name:string; path:string; media_type:string; mime_type:string; size_bytes:number; source_url:string|null; parent_id:string|null; thumbnail_path:string|null; duration_seconds:number|null; metadata_json:string|null; created_at:string };
 const now = () => new Date().toISOString();
 const bin = (name:string) => {
   const env = process.env['MYCOMIND_' + name.toUpperCase().replace(/[^A-Z]/g,'_')];
@@ -73,12 +78,12 @@ const updateJob = (id:string, patch:Partial<Pick<JobRow,'status'|'progress'|'mes
     .run(...fields.map(field => patch[field] ?? null), now(), id);
 };
 function publicJob(row:JobRow) {
-  return { id:row.id, kind:row.kind, status:row.status, progress:row.progress, message:row.message, outputPath:row.output_path, error:row.error, createdAt:row.created_at, updatedAt:row.updated_at };
+  return { projectId:row.project_id, id:row.id, kind:row.kind, status:row.status, progress:row.progress, message:row.message, outputPath:row.output_path, error:row.error, createdAt:row.created_at, updatedAt:row.updated_at };
 }
 function publicAsset(row:AssetRow) {
   let provenance: Record<string,string>|null = null;
   try { provenance = row.metadata_json ? JSON.parse(row.metadata_json) as Record<string,string> : null; } catch { provenance = null; }
-  return { id:row.id, name:row.name, mediaType:row.media_type, mimeType:row.mime_type, sizeBytes:row.size_bytes, sourceUrl:row.source_url, parentId:row.parent_id, durationSeconds:row.duration_seconds, provenance, createdAt:row.created_at, fileUrl:'/api/media/assets/'+row.id+'/file', thumbnailUrl:row.thumbnail_path ? '/api/media/assets/'+row.id+'/thumbnail' : null };
+  return { projectId:row.project_id, id:row.id, name:row.name, mediaType:row.media_type, mimeType:row.mime_type, sizeBytes:row.size_bytes, sourceUrl:row.source_url, parentId:row.parent_id, durationSeconds:row.duration_seconds, provenance, createdAt:row.created_at, fileUrl:'/api/media/assets/'+row.id+'/file', thumbnailUrl:row.thumbnail_path ? '/api/media/assets/'+row.id+'/thumbnail' : null };
 }
 function isPrivateAddress(address:string) {
   if (isIP(address) === 4) {
@@ -98,7 +103,7 @@ export async function validatePublicMediaUrl(raw:string) {
   if (!addresses.length || addresses.some(item => isPrivateAddress(item.address))) throw new Error('The media URL does not resolve exclusively to public internet addresses.');
   return url;
 }
-function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, thumbnailPath:string|null, duration:number|null, assetId?:string, provenance?:Record<string,string>) {
+function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, thumbnailPath:string|null, duration:number|null, assetId?:string, provenance?:Record<string,string>, projectId:string|null=null) {
   const info = stat(filePath, { bigint:false });
   return info.then(file => {
     const id = assetId || randomUUID();
@@ -107,8 +112,8 @@ function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, 
     const audio = ['.mp3','.m4a','.aac','.wav','.flac','.ogg','.opus'].includes(ext);
     const image = ['.jpg','.jpeg','.png','.webp','.gif','.avif'].includes(ext);
     const mime = ({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.avi':'video/x-msvideo','.ogv':'video/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.avif':'image/avif'} as Record<string,string>)[ext] || 'application/octet-stream';
-    sqlite.prepare('INSERT INTO media_assets (id,name,path,media_type,mime_type,size_bytes,source_url,parent_id,thumbnail_path,duration_seconds,metadata_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(id,basename(filePath),filePath,video?'video':audio?'audio':image?'image':'file',mime,file.size,sourceUrl,parentId,thumbnailPath,duration,provenance?JSON.stringify(provenance):null,now());
+    sqlite.prepare('INSERT INTO media_assets (id,name,path,media_type,mime_type,size_bytes,source_url,parent_id,thumbnail_path,duration_seconds,metadata_json,created_at,project_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,basename(filePath),filePath,video?'video':audio?'audio':image?'image':'file',mime,file.size,sourceUrl,parentId,thumbnailPath,duration,provenance?JSON.stringify(provenance):null,now(),projectId);
     return sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow;
   });
 }
@@ -144,9 +149,9 @@ async function makeThumbnail(path:string,id:string) {
   return output;
 }
 function job(id:string) { return sqlite.prepare('SELECT * FROM media_jobs WHERE id=?').get(id) as JobRow|undefined; }
-function createJob(kind:string,input:unknown) {
+function createJob(kind:string,input:unknown,projectId:string|null=null) {
   const id=randomUUID(), stamp=now();
-  sqlite.prepare('INSERT INTO media_jobs (id,kind,status,progress,message,input_json,created_at,updated_at) VALUES (?,?,?,0,?,?,?,?)').run(id,kind,'queued','Waiting in queue.',JSON.stringify(input),stamp,stamp);
+  sqlite.prepare('INSERT INTO media_jobs (id,kind,status,progress,message,input_json,created_at,updated_at,project_id) VALUES (?,?,?,0,?,?,?,?,?)').run(id,kind,'queued','Waiting in queue.',JSON.stringify(input),stamp,stamp,projectId);
   return publicJob(job(id)!);
 }
 async function runDownload(id:string,input:{url:string;quality:string;start?:number;end?:number}) {
@@ -176,7 +181,7 @@ async function runDownload(id:string,input:{url:string;quality:string;start?:num
       const duration=await probeDuration(direct.path);
       const assetId=randomUUID();
       const thumb=await makeThumbnail(direct.path,assetId).catch(()=>null);
-      const asset=await addAsset(direct.path,input.url,null,thumb,duration,assetId);
+      const asset=await addAsset(direct.path,input.url,null,thumb,duration,assetId,undefined,job(id)?.project_id||null);
       updateJob(id,{status:'completed',progress:100,message:'Saved direct HTTP file to Media Library.',output_path:asset.id});
       return;
     } catch(directError) {
@@ -216,7 +221,7 @@ async function runDownload(id:string,input:{url:string;quality:string;start?:num
       const duration=await probeDuration(path);
       const assetId=randomUUID();
       const thumb=await makeThumbnail(path,assetId).catch(()=>null);
-      const asset=await addAsset(path,input.url,null,thumb,duration,assetId);
+      const asset=await addAsset(path,input.url,null,thumb,duration,assetId,undefined,job(id)?.project_id||null);
       updateJob(id,{status:'completed',progress:100,message:'Saved to Media Library.',output_path:asset.id});
     });
   } catch(error) {
@@ -257,7 +262,7 @@ async function runImageDownload(id:string,input:StockImageDownloadInput) {
     provenance.sourceUrl=input.sourceUrl;
     provenance.downloadUrl=input.downloadUrl;
     provenance.assetType='stock-image';
-    const asset=await addAsset(output,input.sourceUrl,null,null,null,undefined,provenance);
+    const asset=await addAsset(output,input.sourceUrl,null,null,null,undefined,provenance,job(id)?.project_id||null);
     updateJob(id,{status:'completed',progress:100,message:'Stock image saved to Media Library with source and license provenance.',output_path:asset.id});
   } catch(error) {
     updateJob(id,{status:controller.signal.aborted?'cancelled':'failed',message:'Stock image download failed.',error:error instanceof Error?error.message:'Unknown image download error.'});
@@ -266,25 +271,25 @@ async function runImageDownload(id:string,input:StockImageDownloadInput) {
   }
 }
 
-export async function startStockImageDownload(input:StockImageDownloadInput) {
+export async function startStockImageDownload(input:StockImageDownloadInput,projectId:string|null=null) {
   if(!input.downloadUrl?.trim() || !input.sourceUrl?.trim()) throw new Error('The stock image source and download URL are required.');
   const url=await validatePublicMediaUrl(input.downloadUrl);
   const source=new URL(input.sourceUrl);
   if(!['http:','https:'].includes(source.protocol) || source.username || source.password) throw new Error('The stock image source page must be a public HTTP or HTTPS URL.');
-  const created=createJob('image-download',{...input,downloadUrl:url.toString(),sourceUrl:source.toString()});
+  const created=createJob('image-download',{...input,downloadUrl:url.toString(),sourceUrl:source.toString()},projectId);
   downloadQueue.enqueue(created.id);
   return created;
 }
 
-export async function startMediaDownload(rawUrl:string,quality='best',start?:number,end?:number) {
+export async function startMediaDownload(rawUrl:string,quality='best',start?:number,end?:number,projectId:string|null=null) {
   const url=await validatePublicMediaUrl(rawUrl);
   if(!['best','1080','720','480','360','audio'].includes(quality)) throw new Error('Choose a supported download quality.');
   if((start!==undefined||end!==undefined)&&(!Number.isFinite(start)||!Number.isFinite(end)||start!<0||end!<=start!)) throw new Error('Provide a valid start and end time in seconds.');
-  const created=createJob('download',{url:url.toString(),quality,start,end});
+  const created=createJob('download',{url:url.toString(),quality,start,end},projectId);
   downloadQueue.enqueue(created.id);
   return created;
 }
-export async function importLocalMediaFile(rawPath:string) {
+export async function importLocalMediaFile(rawPath:string,projectId:string|null=null) {
   if(!rawPath.trim()) throw new Error('Choose a media file to import.');
   const selectedInfo=await lstat(rawPath);
   if(selectedInfo.isSymbolicLink()||!selectedInfo.isFile()) throw new Error('Only regular local media files can be imported.');
@@ -299,14 +304,21 @@ export async function importLocalMediaFile(rawPath:string) {
   const id=randomUUID();
   const duration=await probeDuration(destination);
   const thumbnail=ext.match(/^\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/)?await makeThumbnail(destination,id).catch(()=>null):null;
-  const asset=await addAsset(destination,null,null,thumbnail,duration,id);
+  const asset=await addAsset(destination,null,null,thumbnail,duration,id,undefined,projectId);
   return publicAsset(asset);
 }
-export function getMediaJobs() {
-  return (sqlite.prepare('SELECT * FROM media_jobs ORDER BY created_at DESC LIMIT 100').all() as JobRow[]).map(publicJob);
+export function getMediaJobs(projectId:string|null=null) {
+  return (sqlite.prepare('SELECT * FROM media_jobs WHERE project_id IS ? ORDER BY created_at DESC LIMIT 100').all(projectId) as JobRow[]).map(publicJob);
 }
 export function getMediaJob(id:string) {
   const row=job(id); return row?publicJob(row):null;
+}
+export function resumeMediaJob(id:string) {
+  const row=job(id);
+  if(!row || row.kind!=='download' || children.has(id) || downloadAborts.has(id) || !['interrupted','cancelled','failed'].includes(row.status)) return null;
+  updateJob(id,{status:'queued',message:'Queued to resume; source must support resuming.',error:null});
+  downloadQueue.enqueue(id);
+  return getMediaJob(id);
 }
 export function cancelMediaJob(id:string) {
   const row=job(id); if(!row || !['queued','downloading','processing'].includes(row.status)) return null;
@@ -316,8 +328,8 @@ export function cancelMediaJob(id:string) {
   downloadAborts.get(id)?.abort(new Error('Download cancelled.'));
   return getMediaJob(id);
 }
-export function listMediaAssets() {
-  return (sqlite.prepare('SELECT * FROM media_assets ORDER BY created_at DESC LIMIT 500').all() as AssetRow[]).map(publicAsset);
+export function listMediaAssets(projectId:string|null=null) {
+  return (sqlite.prepare('SELECT * FROM media_assets WHERE project_id IS ? ORDER BY created_at DESC LIMIT 500').all(projectId) as AssetRow[]).map(publicAsset);
 }
 export function getMediaAsset(id:string) {
   const row=sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow|undefined;
@@ -348,7 +360,7 @@ export async function startMediaEdit(input:{assetId:string;operation:string;star
     const timestamp=Math.max(0,Number(input.timestamp||0)); output=join(editedRoot,safeBase+'-frame-'+id.slice(0,8)+'.jpg'); args=['-ss',String(timestamp),'-i',sourcePath,'-frames:v','1','-vf','scale=1280:-2',output];
   } else throw new Error('Unsupported edit operation.');
   if(activeEdits>=maxEdits) throw new Error('The media editor is busy. Try again when the current edit finishes.');
-  const created=createJob('edit',{assetId:input.assetId,operation,input});
+  const created=createJob('edit',{assetId:input.assetId,operation,input},source.projectId||null);
   activeEdits++;
   updateJob(created.id,{status:'processing',message:'FFmpeg is processing your edit.',progress:0});
   const child=spawn(ffmpeg(),['-hide_banner','-loglevel','error','-y',...args],{stdio:['ignore','ignore','pipe']});
@@ -362,7 +374,7 @@ export async function startMediaEdit(input:{assetId:string;operation:string;star
     if(code!==0) { updateJob(created.id,{status:'failed',message:'Edit failed.',error:stderr.trim()||'FFmpeg returned a non-zero exit code.'}); return; }
     const duration=await probeDuration(output);
     const thumb=operation==='thumbnail'?output:await makeThumbnail(output,created.id).catch(()=>null);
-    const asset=await addAsset(output,null,input.assetId,thumb,duration);
+    const asset=await addAsset(output,null,input.assetId,thumb,duration,undefined,undefined,source.projectId||null);
     updateJob(created.id,{status:'completed',progress:100,message:'Edited derivative added to Media Library.',output_path:asset.id});
   });
   return created;
