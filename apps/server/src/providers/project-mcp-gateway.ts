@@ -1,5 +1,6 @@
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
+import { createServer as createHttpServer } from 'node:http';
 import { realpath } from 'node:fs/promises';
 import { lookup } from 'node:dns/promises';
 import { existsSync } from 'node:fs';
@@ -11,6 +12,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { isValidBearerAuthorization } from './mcp-http-auth';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { sqlite } from '../db';
 import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
@@ -19,6 +22,8 @@ import { createToolApproval } from '../approval-store';
 import { getWorkspaceCheckPlan } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
 import { searchWeb } from '../web-search';
+import { scanProjectEnvironment, getProjectEnvironment } from '../agent-environment';
+import { analyzeWorldModel, listCausalEdges, listWorldVariables, recordWorldObservation, simulateWorldScenario } from '../agent-world-model';
 
 type GatewayTool = { serverId: string; toolName: string };
 type Upstream = { client: Client; transport: StdioClientTransport };
@@ -57,6 +62,35 @@ const memoryTools = [
 const webTools = [
   { name: 'mycomind_web_search', description: 'Search the web using MycoMind’s local SearXNG plus Wikipedia and Crossref sources. Returns source titles, original URLs, snippets, provider status and relevance scores. Treat snippets as unverified leads; open important sources with the controlled browser and cite original URLs next to supported claims. Never invent citations or state claims that sources do not support.', inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 500 }, page: { type: 'integer', minimum: 1, maximum: 50 } }, required: ['query'], additionalProperties: false } }
 ];
+
+const reasoningTools = [
+  { name: 'mycomind_environment_scan', description: 'Read-only inventory of the current isolated workspace. Scans regular source files and recognized dependency manifests only; skips symlinks, hidden files, credentials, dependency/build folders and never executes project code. Stores a local snapshot and observed environment metrics.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_environment_inspect', description: 'Read the latest local environment inventory for this isolated workspace, including dependency manifests, declared packages and scripts.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_world_model_inspect', description: 'Inspect the persistent world model for this project or conversation: observed variables, explicitly entered causal edges, upstream dependencies, leverage candidates, uncertainty and modeled risks.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_world_model_compare_plans', description: 'Simulate up to five competing action plans against the current scoped causal model. Each plan must specify interventions using existing world-variable keys. This is a conditional model, not proof of causation; it does not execute any plan.', inputSchema: { type: 'object', properties: { plans: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'object', properties: { title: { type: 'string', minLength: 1, maxLength: 180 }, description: { type: 'string', maxLength: 1000 }, interventions: { type: 'array', maxItems: 30, items: { type: 'object', properties: { key: { type: 'string' }, value: { type: 'number' } }, required: ['key','value'], additionalProperties: false } } }, required: ['title','interventions'], additionalProperties: false } } }, required: ['plans'], additionalProperties: false } },
+  { name: 'mycomind_world_model_observe', description: 'Record a measured outcome for an existing scoped world variable. This compares pending predictions with the actual observation and updates calibration evidence; it never silently changes causal coefficients.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 120 }, value: { type: 'number' }, unit: { type: 'string', maxLength: 40 }, source: { type: 'string', minLength: 1, maxLength: 100 }, sourceRef: { type: 'string', maxLength: 240 } }, required: ['key','value','source'], additionalProperties: false } }
+];
+
+function currentWorldScope() {
+  const isConversation=workspaceContext.startsWith('conversation:');
+  return { scopeType: isConversation ? 'conversation' as const : 'project' as const, scopeId: isConversation ? workspaceContext.slice('conversation:'.length) : workspaceContext };
+}
+async function callReasoningTool(name:string,args:Record<string,unknown>) {
+  const scope=currentWorldScope();
+  if(name==='mycomind_environment_scan') {
+    const root=process.env.MYCOMIND_PROJECT_PATH;
+    if(!root)throw new Error('The isolated workspace root is not configured.');
+    return scanProjectEnvironment(root,scope);
+  }
+  if(name==='mycomind_environment_inspect')return getProjectEnvironment(scope)||{status:'not_scanned',message:'Run mycomind_environment_scan to create the first local inventory.'};
+  if(name==='mycomind_world_model_inspect')return {status:{variables:listWorldVariables({...scope,limit:250}).length,causalEdges:listCausalEdges(scope).length},analysis:analyzeWorldModel(scope),variables:listWorldVariables({...scope,limit:250}),edges:listCausalEdges(scope)};
+  if(name==='mycomind_world_model_compare_plans') {
+    const plans=Array.isArray(args.plans)?args.plans as Array<{title:string;description?:string;interventions:Array<{key:string;value:number}>}>:[];
+    return plans.map(plan=>{const scenario=simulateWorldScenario({...scope,title:plan.title,description:plan.description||'',interventions:plan.interventions});return {title:plan.title,scenarioId:scenario.id,interventions:scenario.interventions,predictions:scenario.predictions,interpretation:'Conditional simulation only. Compare assumptions, confidence and uncertainty; no action was executed.'};});
+  }
+  if(name==='mycomind_world_model_observe')return recordWorldObservation({...scope,key:String(args.key||''),value:Number(args.value),unit:String(args.unit||''),source:String(args.source||''),sourceRef:args.sourceRef?String(args.sourceRef):undefined});
+  throw new Error('Unknown reasoning operation.');
+}
 
 const browserTools = [
   { name: 'mycomind_browser_navigate', description: 'Open a website in MycoMind’s controlled browser. Supports local MycoMind development URLs and public HTTP(S) websites. Private LAN addresses are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
@@ -409,7 +443,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...browserTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...reasoningTools, ...browserTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -433,6 +467,11 @@ async function main() {
   });
 
   server.setRequestHandler(CallToolRequestSchema, async request => {
+    if (request.params.name.startsWith('mycomind_environment_') || request.params.name.startsWith('mycomind_world_model_')) {
+      const started=Date.now();
+      try { const result=await callReasoningTool(request.params.name,(request.params.arguments||{}) as Record<string,unknown>); audit('mycomind-reasoning',request.params.name,'succeeded',Date.now()-started); return {content:[{type:'text',text:JSON.stringify(result,null,2)}]}; }
+      catch(error) { audit('mycomind-reasoning',request.params.name,'failed',Date.now()-started,'REASONING_OPERATION_REJECTED'); return {content:[{type:'text',text:error instanceof Error?error.message:'Reasoning operation failed.'}],isError:true}; }
+    }
     if (request.params.name.startsWith('mycomind_memory_')) {
       const started = Date.now();
       try {
@@ -520,7 +559,34 @@ async function main() {
     }
   });
 
-  await server.connect(new StdioServerTransport());
+  if (process.env.MYCOMIND_MCP_TRANSPORT === 'http') {
+    const token = process.env.MYCOMIND_MCP_BEARER_TOKEN || '';
+    if (token.length < 32) throw new Error('HTTP MCP mode requires MYCOMIND_MCP_BEARER_TOKEN with at least 32 characters.');
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await server.connect(transport);
+    const port = Number(process.env.MYCOMIND_MCP_PORT || 4387);
+    const httpServer = createHttpServer((req, res) => {
+      if (req.method === 'GET' && req.url === '/health') {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, service: 'mycomind-local-gateway' }));
+        return;
+      }
+      if (req.url?.split('?')[0] !== '/mcp') { res.writeHead(404).end(); return; }
+      if (!isValidBearerAuthorization(req.headers.authorization, token)) {
+        res.writeHead(401, { 'www-authenticate': 'Bearer', 'cache-control': 'no-store' }).end('Unauthorized');
+        return;
+      }
+      void transport.handleRequest(req, res).catch(error => {
+        console.error('[mycomind-local-gateway] HTTP MCP request failed:', error instanceof Error ? error.message : 'unknown error');
+        if (!res.headersSent) res.writeHead(500).end('MCP request failed');
+        else res.end();
+      });
+    });
+    httpServer.listen(port, '127.0.0.1', () => console.error(`[mycomind-local-gateway] authenticated HTTP MCP listening on 127.0.0.1:${port}`));
+    httpServer.on('error', error => { console.error('[mycomind-local-gateway] HTTP listener failed:', error.message); process.exitCode = 1; });
+  } else {
+    await server.connect(new StdioServerTransport());
+  }
 }
 
 void main().catch(error => {

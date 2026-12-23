@@ -20,7 +20,9 @@ describe('persistent agent workspace', () => {
     await ensureAgentWorkspace(root);
     const soul = await readFile(join(root, 'SOUL.md'), 'utf8');
     const identity = await readFile(join(root, 'IDENTITY.md'), 'utf8');
-    expect(soul).toContain('Non-negotiable boundaries');
+    expect(soul).toContain('Non-negotiable integrity');
+    expect(await readFile(join(root, 'HEART.md'), 'utf8')).toContain('motivational and relational regulation');
+    expect(await readFile(join(root, 'BRAIN.md'), 'utf8')).toContain('Emergence protocol');
     expect(identity).toContain('MycoMind');
     expect(await readFile(join(root, 'MEMORY.md'), 'utf8')).toContain('Learning standard');
   });

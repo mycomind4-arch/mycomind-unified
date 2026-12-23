@@ -1,14 +1,20 @@
 import './config/paths';
+import { buildProjectEnvironmentContext } from './agent-environment';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { sqlite } from './db';
 import { runFakeAdapter, type AdapterEvent } from './agents/fake';
 import { runCodingAgentWithFailover, type CodingAgentOptions } from './agents/provider-router';
+import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey } from './agents/antigravity-accounts';
 import { getProviderCooldown, type CodingProvider } from './agents/provider-health';
 import { verifyProject } from './verification-manager';
 import { buildCapabilityLearningContext, recordVerifiedCapabilityLearning } from './capability-learning';
 import { loadAgentWorkspaceContext } from './agent-workspace';
+import { buildAgentTriadContext } from './agent-triad';
+import { buildAgentEvolutionContext } from './agent-evolution';
+import { buildCognitionContext, createCognitionNode, linkCognitionNodes } from './agent-cognition';
+import { buildWorldModelContext, recordProjectRunOutcome, recordProjectRunStarted } from './agent-world-model';
 import { runBoundedRepairLoop } from './repair-loop';
 import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
 import { prepareAgentTeam } from './agent-team-bridge';
@@ -78,23 +84,29 @@ export function startRun(project: ProjectRow, prompt: string, mode: RunMode, mod
   return id;
 }
 async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController, model?: string): Promise<void> {
+  // Pin the account identity for this run so a manual account switch cannot
+  // move a session ID into another Google account's conversation namespace.
+  const antigravitySessionProvider = getActiveAntigravitySessionKey();
+  const antigravityAccountEnvironment = getActiveAntigravityAccountEnvironment();
   let preRef: string | null = null;
   let activeProvider: CodingProvider = ['codex', 'antigravity', 'gemini-cli'].includes(project.agent_runtime || '')
     ? project.agent_runtime as CodingProvider
     : 'antigravity';
   let maxConcurrentAgents = 6;
   const getSessionId = (provider: CodingProvider): string | null => {
-    const saved = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id = ? AND provider = ?').get(project.id, provider) as { session_id: string } | undefined;
+    const sessionProvider = provider === 'antigravity' ? antigravitySessionProvider : provider;
+    const saved = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id = ? AND provider = ?').get(project.id, sessionProvider) as { session_id: string } | undefined;
     if (saved?.session_id) return saved.session_id;
     return provider === 'codex' ? project.agent_thread_id : null;
   };
   const saveSessionId = (provider: CodingProvider, sessionId: string) => {
+    const sessionProvider = provider === 'antigravity' ? antigravitySessionProvider : provider;
     const now = new Date().toISOString();
     sqlite.prepare(`
       INSERT INTO project_agent_sessions (project_id, provider, session_id, updated_at)
       VALUES (?, ?, ?, ?)
       ON CONFLICT(project_id, provider) DO UPDATE SET session_id = excluded.session_id, updated_at = excluded.updated_at
-    `).run(project.id, provider, sessionId, now);
+    `).run(project.id, sessionProvider, sessionId, now);
     if (provider === 'codex') sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(sessionId, now, project.id);
   };
   const selectProvider = (provider: CodingProvider, reason?: string) => {
@@ -109,12 +121,19 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
+    try { record(id, 'world-model.project-state', recordProjectRunStarted(project.id,id)); } catch (error) { record(id, 'world-model.warning', { message: error instanceof Error ? error.message : 'Could not update project world state.' }); }
     let coordinatedPrompt = prompt;
     const agentWorkspaceContext = await loadAgentWorkspaceContext();
     const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
     const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
-    const continuityContext = [agentWorkspaceContext, taskContext, memoryContext, capabilityContext].filter(Boolean).join('\n\n');
+    const triadContext = buildAgentTriadContext(prompt);
+    const evolutionContext = buildAgentEvolutionContext(prompt);
+    const cognitionContext = buildCognitionContext(prompt, { projectId: project.id, limit: 6 });
+    const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'project', scopeId: project.id });
+    const environmentContext = buildProjectEnvironmentContext({ scopeType: 'project', scopeId: project.id });
+    const reasoningInstructions = 'Before substantial project work, use mycomind_environment_inspect; if missing or stale, call mycomind_environment_scan. Inspect existing architecture and dependencies before proposing changes. For consequential choices, formulate at least two viable action plans and use mycomind_world_model_compare_plans when relevant variables exist. Distinguish observed facts from hypotheses, state assumptions and uncertainty, and after verified execution record material outcomes with mycomind_world_model_observe. These tools simulate or observe; they do not execute plans.';
+    const continuityContext = [agentWorkspaceContext, triadContext, evolutionContext, taskContext, memoryContext, capabilityContext, cognitionContext, environmentContext, worldModelContext, reasoningInstructions].filter(Boolean).join('\n\n');
     if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT PROJECT TASK\n${prompt}`;
     const activeHandoffId = taskHandoffByRun.get(id);
     if (activeHandoffId) coordinatedPrompt = `MYCOMIND ACTIVE TASK HANDOFF ID: ${activeHandoffId}\nThe orchestrator records progress and independent verification. Do not claim tests or verification passed unless the verifier confirms them.\n\n${coordinatedPrompt}`;
@@ -147,12 +166,14 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           onProviderChange: selectProvider,
           selectedModel: model,
           workspaceContext: project.id,
-          agentOptions: getAgentOptions()
+          agentOptions: getAgentOptions(),
+          antigravityAccountEnvironment
         });
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
     if (mode === 'fake') {
+      try { recordProjectRunOutcome(project.id,id,null,0); } catch (error) { record(id,'world-model.warning',{message:error instanceof Error?error.message:'Could not close project world state.'}); }
       setStatus(id, 'unverified');
       record(id, 'run.finished', { status: 'unverified', note: 'Fake adapter test only; no build or repair was performed.' });
       return;
@@ -193,7 +214,8 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
           onProviderChange: selectProvider,
           selectedModel: model,
           workspaceContext: project.id,
-          agentOptions: getAgentOptions()
+          agentOptions: getAgentOptions(),
+          antigravityAccountEnvironment
         });
         for await (const event of repairStream) storeAdapterEvent(id, event);
         if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
@@ -207,7 +229,13 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       try {
         recordVerifiedCapabilityLearning({ projectId: project.id, runId: id, task: prompt, summary: 'Independent project verification passed after ' + result.attempts + ' repair attempt(s).', verificationStatus: 'verified', checks: [{ name: 'independent project verification', status: 'passed' }] });
       } catch (error) { record(id, 'capability.learning.warning', { message: error instanceof Error ? error.message : 'Could not save verified capability learning.' }); }
+      try {
+        const evidence = createCognitionNode({ kind: 'evidence', title: 'Independent project verification passed', content: `The project verifier passed this task after ${result.attempts} repair attempt(s). Run ID: ${id}.`, confidence: 'verified', scopeType: 'project', scopeId: project.id, source: 'project_verifier', sourceRef: id });
+        const outcome = createCognitionNode({ kind: 'outcome', title: `Verified outcome: ${prompt.replace(/\s+/g, ' ').slice(0, 150)}`, content: `Task completed and independently verified. Run ID: ${id}.`, confidence: 'verified', scopeType: 'project', scopeId: project.id, source: 'project_run', sourceRef: id });
+        linkCognitionNodes({ fromId: evidence.id, toId: outcome.id, relation: 'supports', note: 'Independent verifier confirmed this outcome.' });
+      } catch (error) { record(id, 'cognition.capture.warning', { message: error instanceof Error ? error.message : 'Could not record verified cognitive outcome.' }); }
       try { saveDurableMemory({ scopeType: 'project', scopeId: project.id, memoryType: 'checkpoint', title: `Verified project checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`, content: `Task: ${prompt.slice(0, 3000)}\nIndependent verification passed after ${result.attempts} repair attempt(s). Run ID: ${id}.`, confidence: 'verified', source: 'project_run', sourceRef: id }); } catch (error) { record(id, 'memory.write.warning', { message: error instanceof Error ? error.message : 'Could not save project memory.' }); }
+      try { const evaluations=recordProjectRunOutcome(project.id,id,true,result.attempts); if(evaluations.length)record(id,'world-model.evaluation',{observations:evaluations.map(item=>item.comparisons)}); } catch(error) { record(id,'world-model.warning',{message:error instanceof Error?error.message:'Could not evaluate world-model predictions.'}); }
       setStatus(id, 'verified');
       record(id, 'run.finished', {
         status: 'verified',
@@ -221,6 +249,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       const note = result.stopReason === 'repeated_failure'
         ? 'Stopped repairing because the same verification failure repeated.'
         : 'Stopped after the maximum of three repair attempts; independent verification still fails.';
+      try { const evaluations=recordProjectRunOutcome(project.id,id,false,result.attempts); if(evaluations.length)record(id,'world-model.evaluation',{observations:evaluations.map(item=>item.comparisons)}); } catch(error) { record(id,'world-model.warning',{message:error instanceof Error?error.message:'Could not evaluate world-model predictions.'}); }
       setStatus(id, 'failed', note);
       record(id, 'run.finished', { status: 'failed', attempts: result.attempts, stopReason: result.stopReason, note });
     }
@@ -230,6 +259,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       record(id, 'run.finished', { status: 'cancelled', note: 'Run cancelled.' });
     } else {
       const message = error instanceof Error ? error.message : 'Agent run failed.';
+      try { recordProjectRunOutcome(project.id,id,false,0); } catch (worldError) { record(id,'world-model.warning',{message:worldError instanceof Error?worldError.message:'Could not close project world state.'}); }
       setStatus(id, 'failed', message);
       record(id, 'agent.error', { message });
       record(id, 'run.finished', { status: 'failed', note: message });

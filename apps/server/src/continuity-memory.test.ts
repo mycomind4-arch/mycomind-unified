@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, saveExplicitOwnerInstruction, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, saveExplicitOwnerInstruction, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, listTaskAgentAssignments, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { sqlite } from './db';
 import { app } from './app';
 
@@ -125,6 +125,9 @@ describe('continuity memory archive', () => {
       title: 'Separate project task', objective: 'Do not leak this task into another project.'
     });
     expect(task.objective).not.toContain('sk-');
+    recordTaskHandoffEvent(task.id, 'agent_activity', { action: 'spawn_agent', agents: [{ id: 'child-research-1', name: 'Researcher', role: 'research', status: 'working', model: 'gpt-6-luna', reasoningEffort: 'low' }] });
+    recordTaskHandoffEvent(task.id, 'agent_activity', { action: 'wait_agent', agents: [{ id: 'child-research-1', name: 'Researcher', role: 'research', status: 'completed', model: 'gpt-6-luna', reasoningEffort: 'low' }] });
+    expect(listTaskAgentAssignments(task.id)).toMatchObject([{ agent_id: 'child-research-1', name: 'Researcher', role: 'research', model: 'gpt-6-luna', status: 'completed', last_action: 'wait_agent' }]);
     recordTaskHandoffEvent(task.id, 'file_change', { changes: [{ path: 'src/report.ts', kind: 'update' }] });
     recordTaskHandoffEvent(task.id, 'command', { command: 'npm test', status: 'failed', exitCode: 1 });
     const blocked = getTaskHandoff(task.id)!;
@@ -133,6 +136,7 @@ describe('continuity memory archive', () => {
     expect(listTaskHandoffs({ workspaceType: 'project', workspaceId: projectA }).map(item => item.id)).toEqual([task.id]);
     const context = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: projectA });
     expect(context).toContain('Resume QuoteCheck implementation');
+    expect(context).toContain('Researcher [research] completed');
     expect(context).not.toContain('Separate project task');
 
     updateTaskHandoff(other.id, { status: 'completed', currentState: 'Separate task completed.' });
@@ -158,7 +162,9 @@ describe('continuity memory archive', () => {
     expect((await apiList.json() as any).tasks).toHaveLength(1);
     const apiDetail = await app.request('/api/continuity/tasks/' + task.id);
     expect(apiDetail.status).toBe(200);
-    expect((await apiDetail.json() as any).task.evidence).toContain('Files changed: update src/report.ts');
+    const apiDetailPayload = await apiDetail.json() as any;
+    expect(apiDetailPayload.task.evidence).toContain('Files changed: update src/report.ts');
+    expect(apiDetailPayload.task.agents).toMatchObject([{ agent_id: 'child-research-1', status: 'completed' }]);
 
     sqlite.prepare('DELETE FROM task_handoffs WHERE id IN (?,?,?,?)').run(task.id, other.id, interrupted.id, resumed.id);
   });

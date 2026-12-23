@@ -428,3 +428,20 @@
 .chat-working-dots i:nth-child(3){animation-delay:.4s}
 @keyframes chat-working-pulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media(prefers-reduced-motion:reduce){.chat-working-dots i{animation:none;opacity:1}}
+
+/* Antigravity account management */
+.settings-stack{display:flex;flex-direction:column;gap:14px}
+.antigravity-account{align-items:flex-start;gap:14px}
+.antigravity-account-main{display:flex;flex:1;min-width:0;flex-direction:column;gap:6px}
+.antigravity-account-main>b{display:flex;align-items:center;gap:7px;color:#e5e0ed;font-size:12px}
+.antigravity-account-main>b small{color:#8b8298;font-size:10px;font-weight:400}
+.antigravity-account-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
+.antigravity-add{display:flex;align-items:center;gap:7px;min-width:min(340px,55%)}
+.antigravity-add input{min-width:0;flex:1}
+.antigravity-usage{display:grid;gap:8px;margin-top:5px}
+.antigravity-usage>span{display:grid;gap:4px}
+.antigravity-usage small{color:#938a9f;font-size:9px}
+.antigravity-usage i{height:5px;overflow:hidden;border-radius:6px;background:#292431}
+.antigravity-usage em{height:100%;display:block;border-radius:6px;background:#8d75bc}
+.antigravity-error{color:#d99aa2!important;overflow-wrap:anywhere}
+@media(max-width:700px){.antigravity-account{flex-direction:column}.antigravity-account-actions{justify-content:flex-start}.antigravity-add{width:100%;min-width:0}}

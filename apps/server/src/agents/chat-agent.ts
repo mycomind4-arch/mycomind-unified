@@ -1,14 +1,20 @@
 import { mkdir } from 'node:fs/promises';
+import { buildProjectEnvironmentContext } from '../agent-environment';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { sqlite } from '../db';
 import { runCodingAgentWithFailover } from './provider-router';
+import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey } from './antigravity-accounts';
 import { getProviderCooldown, type CodingProvider } from './provider-health';
 import { prepareAgentTeam } from '../agent-team-bridge';
 import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, updateTaskHandoff, listTaskHandoffs, saveDurableMemory, saveExplicitOwnerInstruction } from '../continuity-memory';
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from '../conversation-activity';
 import { buildCapabilityLearningContext } from '../capability-learning';
 import { loadAgentWorkspaceContext } from '../agent-workspace';
+import { buildAgentTriadContext } from '../agent-triad';
+import { buildAgentEvolutionContext } from '../agent-evolution';
+import { buildCognitionContext } from '../agent-cognition';
+import { buildWorldModelContext } from '../agent-world-model';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -40,7 +46,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     // Keep this deliberately narrow so task requests still use the agent.
     if (!researchMode && /^(?:hi|hello|hey|hiya|howdy|good morning|good afternoon|good evening)[\s!.,?]*$/i.test(prompt.trim())) {
       activityStatus = 'completed';
-      return { answer: 'Hello! What can I help you with today?', provider: 'local-greeting' };
+      return { answer: "Hello! I'm MycoMind. What can I help you accomplish today?", provider: 'local-greeting' };
     }
 
     // Every ordinary conversation gets a persistent, isolated local workspace.
@@ -54,7 +60,13 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
     const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
-    const continuityContext = [agentWorkspaceContext, taskContext, memoryContext, capabilityContext].filter(Boolean).join('\n\n');
+    const triadContext = buildAgentTriadContext(prompt);
+    const evolutionContext = buildAgentEvolutionContext(prompt);
+    const cognitionContext = buildCognitionContext(prompt, { conversationId: id, limit: 6 });
+    const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'conversation', scopeId: id });
+    const environmentContext = buildProjectEnvironmentContext({ scopeType: 'conversation', scopeId: id });
+    const reasoningInstructions = 'For substantial work in this isolated workspace, inspect its environment inventory and scan it if missing or stale. Inspect the scoped world model before consequential planning; compare competing plans with the simulator when suitable variables exist. Separate observations from hypotheses, state uncertainty, and record verified outcomes. Simulation is not execution.';
+    const continuityContext = [agentWorkspaceContext, triadContext, evolutionContext, taskContext, memoryContext, capabilityContext, cognitionContext, environmentContext, worldModelContext, reasoningInstructions].filter(Boolean).join('\n\n');
     const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
     const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'conversation', workspaceId: id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
     const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });
@@ -74,8 +86,13 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       }
     }
 
+    // Pin both the profile and its isolated HOME for the full turn. A manual
+    // switch in Settings only affects subsequent turns.
+    const antigravitySessionProvider = getActiveAntigravitySessionKey();
+    const antigravityAccountEnvironment = getActiveAntigravityAccountEnvironment();
     const getSessionId = (provider: CodingProvider): string | null => {
-      const saved = sqlite.prepare('SELECT session_id FROM conversation_agent_sessions WHERE conversation_id=? AND provider=?').get(id, provider) as { session_id: string } | undefined;
+      const sessionProvider = provider === 'antigravity' ? antigravitySessionProvider : provider;
+      const saved = sqlite.prepare('SELECT session_id FROM conversation_agent_sessions WHERE conversation_id=? AND provider=?').get(id, sessionProvider) as { session_id: string } | undefined;
       if (saved?.session_id) return saved.session_id;
       return provider === 'codex' ? row.agent_thread_id : null;
     };
@@ -85,7 +102,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
         INSERT INTO conversation_agent_sessions (conversation_id, provider, session_id, updated_at)
         VALUES (?, ?, ?, ?)
         ON CONFLICT(conversation_id, provider) DO UPDATE SET session_id=excluded.session_id, updated_at=excluded.updated_at
-      `).run(id, provider, sessionId, now);
+      `).run(id, provider === 'antigravity' ? antigravitySessionProvider : provider, sessionId, now);
       if (provider === 'codex') sqlite.prepare('UPDATE conversations SET agent_thread_id=? WHERE id=?').run(sessionId, id);
     };
     const selectProvider = (provider: CodingProvider, reason?: string) => {
@@ -115,7 +132,8 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       onProviderChange: selectProvider,
       selectedModel: model,
       workspaceContext: `conversation:${id}`,
-      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: false }
+      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: false },
+      antigravityAccountEnvironment
     })) {
       publishConversationActivity(id, event);
       if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);

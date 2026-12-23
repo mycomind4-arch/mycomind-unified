@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { classifyAgentTask, registerAgentSpawn, resolveAgentModelProfile } from './agent-runtime';
+
+describe('provider-independent agent policy', () => {
+  it('classifies simple, research, implementation, review and deep research tasks', () => {
+    expect(classifyAgentTask('Hello')).toBe('simple');
+    expect(classifyAgentTask('Research competitors and compare sources')).toBe('research');
+    expect(classifyAgentTask('Build and implement a report workflow')).toBe('implementation');
+    expect(classifyAgentTask('Audit and verify the security changes')).toBe('review');
+    expect(classifyAgentTask('Summarize findings', true)).toBe('deep-research');
+  });
+  it('keeps simple tasks on the coordinator and bounds specialist concurrency', () => {
+    expect(resolveAgentModelProfile({ taskClass: 'simple' })).toMatchObject({ maxSpecialists: 0, maxConcurrentAgents: 1, reasoningEffort: 'low' });
+    expect(resolveAgentModelProfile({ taskClass: 'research', requestedConcurrency: 99 })).toMatchObject({ maxSpecialists: 3, maxConcurrentAgents: 3 });
+    expect(resolveAgentModelProfile({ taskClass: 'implementation', requestedConcurrency: 1 })).toMatchObject({ maxSpecialists: 1, maxConcurrentAgents: 1 });
+  });
+  it('enforces a total specialist assignment budget without double-counting activity events', () => {
+    const ids = new Set<string>();
+    expect(registerAgentSpawn(ids, 'agent-1', 2)).toBe(true);
+    expect(registerAgentSpawn(ids, 'agent-1', 2)).toBe(true);
+    expect(registerAgentSpawn(ids, 'agent-2', 2)).toBe(true);
+    expect(registerAgentSpawn(ids, 'agent-3', 2)).toBe(false);
+    expect(ids.size).toBe(2);
+    expect(registerAgentSpawn(new Set(), 'agent-1', 0)).toBe(false);
+  });
+  it('honors model overrides and caps configured timeouts', () => {
+    expect(resolveAgentModelProfile({ taskClass: 'review', configuredModel: '  custom-model  ', configuredTimeoutMs: 99 * 60_000 })).toMatchObject({ model: 'custom-model', timeoutMs: 30 * 60_000 });
+    expect(resolveAgentModelProfile({ taskClass: 'deep-research', configuredTimeoutMs: 10_000 }).timeoutMs).toBe(60_000);
+  });
+});

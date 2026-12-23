@@ -5,6 +5,7 @@ import { runCodexAdapter } from './codex';
 import { findAntigravityBinary, runAntigravityAdapter } from './antigravity';
 import { runGeminiCliAdapter } from './gemini-cli';
 import { isLocalOllamaReady, localOllamaModel, runOllamaAdapter } from './ollama-local';
+import { getActiveAntigravityAccountEnvironment } from './antigravity-accounts';
 import type { AdapterEvent } from './fake';
 import {
   classifyProviderFailure,
@@ -116,6 +117,7 @@ export async function* runCodingAgentWithFailover(args: {
   selectedModel?: string;
   workspaceContext: string;
   agentOptions?: CodingAgentOptions;
+  antigravityAccountEnvironment?: NodeJS.ProcessEnv;
 }): AsyncGenerator<AdapterEvent> {
   const providers = orderedProviders(args.preferredProvider).filter(provider => provider !== 'ollama' || args.agentOptions?.allowLocalFallback === true);
   const failures: string[] = [];
@@ -148,7 +150,7 @@ export async function* runCodingAgentWithFailover(args: {
       const stream = provider === 'codex'
         ? runCodexAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.selectedModel, args.workspaceContext, args.agentOptions)
         : provider === 'antigravity'
-          ? runAntigravityAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.agentOptions, args.workspaceContext)
+          ? runAntigravityAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.agentOptions, args.workspaceContext, args.antigravityAccountEnvironment || getActiveAntigravityAccountEnvironment())
           : provider === 'gemini-cli'
             ? runGeminiCliAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id))
             : runOllamaAdapter(args.prompt, args.signal);

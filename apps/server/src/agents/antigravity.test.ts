@@ -150,6 +150,32 @@ rl.on('line', () => console.log(JSON.stringify({ event: 'result', result: { stat
     expect(events).toContainEqual({ kind: 'message', payload: { text: 'Scoped project context passed.' } });
   });
 
+  it('passes the selected isolated account environment to the Antigravity CLI', async () => {
+    const body = [
+      "const fs = require('node:fs');",
+      "const readline = require('node:readline');",
+      "fs.appendFileSync(" + JSON.stringify(logFile) + ", JSON.stringify({ home: process.env.HOME, userProfile: process.env.USERPROFILE, appData: process.env.JETSKI_APP_DATA_DIR }) + '\\n');",
+      "const rl = readline.createInterface({ input: process.stdin });",
+      "rl.on('line', () => console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Isolated profile used.' } })));"
+    ].join('\n');
+    const fakeAgy = writeFakeAgy('agy-isolated-profile', body);
+    process.env.MYCOMIND_AGY_PATH = fakeAgy;
+
+    for await (const _event of runAntigravityAdapter(
+      'Check profile isolation', tempDir, null, new AbortController().signal, () => {}, {},
+      'conversation:12345678-1234-1234-1234-123456789abc',
+      { HOME: '/tmp/mycomind-profile-home', USERPROFILE: '/tmp/mycomind-profile-home', JETSKI_APP_DATA_DIR: '/tmp/mycomind-profile-data' }
+    )) {}
+
+    const lines = readFileSync(logFile, 'utf8').trim().split('\n');
+    const invocation = JSON.parse(lines[lines.length - 1]) as { home: string; userProfile: string; appData: string };
+    expect(invocation).toEqual({
+      home: '/tmp/mycomind-profile-home',
+      userProfile: '/tmp/mycomind-profile-home',
+      appData: '/tmp/mycomind-profile-data'
+    });
+  });
+
   it('surfaces stderr and stream error details on early exit without EPIPE crash', async () => {
     const fakeAgy = writeFakeAgy('agy-quota', `
 process.stderr.write('API error: 429 - RESOURCE_EXHAUSTED\\n');

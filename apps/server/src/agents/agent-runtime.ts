@@ -1,0 +1,51 @@
+/** Provider-independent policy for bounded, task-specific specialist work. */
+export type AgentTaskClass = 'simple' | 'research' | 'implementation' | 'review' | 'deep-research';
+export type AgentModelProfile = { model: string; reasoningEffort: 'low' | 'medium' | 'high'; maxConcurrentAgents: number; timeoutMs: number; maxSpecialists: number };
+
+const MODEL_DEFAULT = 'gpt-6-luna';
+const MAX_TIMEOUT_MS = 30 * 60_000;
+
+export function classifyAgentTask(prompt: string, researchMode = false): AgentTaskClass {
+  if (researchMode) return 'deep-research';
+  const value = prompt.toLowerCase();
+  if (/\b(review|audit|inspect|verify|test|qa|security|critique)\b/.test(value)) return 'review';
+  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop)\b/.test(value)) return 'implementation';
+  if (/\b(research|compare|investigate|sources|market analysis|competitors)\b/.test(value)) return 'research';
+  return 'simple';
+}
+
+export function resolveAgentModelProfile(args: {
+  taskClass: AgentTaskClass;
+  configuredModel?: string;
+  requestedConcurrency?: number;
+  configuredTimeoutMs?: number;
+}): AgentModelProfile {
+  const limits: Record<AgentTaskClass, { concurrency: number; specialists: number; timeout: number; reasoning: AgentModelProfile['reasoningEffort'] }> = {
+    simple: { concurrency: 1, specialists: 0, timeout: 5 * 60_000, reasoning: 'low' },
+    research: { concurrency: 3, specialists: 3, timeout: 15 * 60_000, reasoning: 'medium' },
+    implementation: { concurrency: 2, specialists: 2, timeout: 15 * 60_000, reasoning: 'medium' },
+    review: { concurrency: 2, specialists: 2, timeout: 10 * 60_000, reasoning: 'medium' },
+    'deep-research': { concurrency: 6, specialists: 6, timeout: MAX_TIMEOUT_MS, reasoning: 'high' }
+  };
+  const limit = limits[args.taskClass];
+  const requested = Number.isFinite(args.requestedConcurrency) ? Math.floor(args.requestedConcurrency!) : limit.concurrency;
+  const timeout = Number.isFinite(args.configuredTimeoutMs) && args.configuredTimeoutMs! > 0
+    ? Math.min(MAX_TIMEOUT_MS, Math.max(60_000, Math.floor(args.configuredTimeoutMs!)))
+    : limit.timeout;
+  return {
+    model: args.configuredModel?.trim() || MODEL_DEFAULT,
+    reasoningEffort: limit.reasoning,
+    maxConcurrentAgents: Math.max(1, Math.min(limit.concurrency, requested, 6)),
+    timeoutMs: timeout,
+    maxSpecialists: Math.max(0, Math.min(limit.specialists, requested, 6))
+  };
+}
+
+/** Register each native child once; returns false when the run's total specialist budget is exceeded. */
+export function registerAgentSpawn(agentIds: Set<string>, agentId: string, maxSpecialists: number): boolean {
+  const id = agentId.trim();
+  if (!id || agentIds.has(id)) return true;
+  if (agentIds.size >= Math.max(0, Math.floor(maxSpecialists))) return false;
+  agentIds.add(id);
+  return true;
+}

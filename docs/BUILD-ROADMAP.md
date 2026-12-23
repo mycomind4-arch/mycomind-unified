@@ -49,13 +49,13 @@ Reuse Python roster/planner, swarm sizing policy, native Codex collaboration int
 
 - [x] Resolve the contradictory legacy instruction in AGENTS.md and align active run instructions with owner-approved dynamic delegation.
 - [x] Use the same agent-team preparation bridge for project runs and ordinary conversations.
-- [ ] Verify the native subagent runtime is actually enabled and can spawn temporary specialists.
-- [ ] Add provider-independent agent/task interfaces so model providers can be changed without rewriting orchestration.
+- [x] Enable the native subagent runtime in per-run Codex configuration; actual live spawn/completion remains blocked pending provider allowance.
+- [x] Add provider-independent task classification and specialist policy profiles; provider-specific execution adapters remain separate.
 - [ ] Add per-task model routing based on task class, quality requirement, price and latency.
-- [ ] Add per-agent/task token, cost, time and concurrency budgets with hard stop conditions.
+- [x] Enforce task-class concurrency caps, total specialist assignment caps and hard run timeouts; per-agent token/cost metering is still pending.
 - [x] Supply scoped workspace context, relevant memory, shared MCP gateway and Adaptive Workspace activity context to both run types (live specialist use remains unverified).
-- [ ] Persist specialist assignment, individual specialist lifecycle/findings and independent reviewer evidence. Run-level task handoffs and verification evidence are implemented.
-- [ ] Enforce single-writer rules for overlapping edits and independent reviewer separation.
+- [x] Persist specialist identity, role, model, reasoning, lifecycle state, last action and lifecycle evidence in SQLite task handoffs. Independent reviewer identity/evidence remains pending.
+- [ ] Enforce single-writer rules for overlapping edits and independent reviewer separation; current coordinator guidance requires independent workstreams and independent verification, but runtime enforcement is not yet implemented.
 - [ ] Test one simple single-agent task, one parallel research task, one code + independent QA task, agent failure/cancellation, and provider unavailability.
 
 Acceptance: MycoMind dynamically assembles only the workforce a task needs, uses economical capable models, coordinates parallel work safely, and returns verifiable results. No agent can spawn unbounded work.
@@ -94,8 +94,8 @@ Acceptance: core MycoMind memory, local file work and agent coordination still f
 - [x] Project runs already use the Python agent-team bridge and adaptive swarm plan.
 - [x] Ordinary conversation runs now call that same bridge in their private conversation workspace.
 - [ ] Certify actual Codex native specialist spawning, parallel execution, activity reporting and handoffs in both paths.
-- [x] Enable the current Codex multi_agent_v2 path; default routine specialists to the available GPT-5.6-Luna model at low reasoning effort while preserving the user's coordinator model.
-- [x] Add current sub_agent_activity event mapping for Adaptive Workspace activity and a 15-minute default hard turn timeout (configurable, capped at 30 minutes).
+- [x] Enable the current Codex multi_agent_v2 path; default routine specialists to GPT-6 Luna while preserving the user's coordinator model.
+- [x] Add current sub_agent_activity event mapping, task-aware timeout profiles (5–30 minutes, hard-capped at 30 minutes), total specialist assignment caps and per-task concurrency limits.
 - [ ] Verify a real specialist spawn and completion through the installed Codex SDK event stream; measure actual per-agent usage before claiming cost accounting.
 
 
@@ -209,3 +209,20 @@ Acceptance: the agent retains a stable identity across restarts/upgrades, applie
 - [ ] Expand the fixed recipe catalog to safe build/test/process tasks, with cancellation and process-output tracking.
 - [ ] Add owner-managed pairing/status for the separate MycoCommander companion; its current stdio companion remains read-only.
 - [ ] Do not add a generic unrestricted shell or public inbound listener. Any future command capability must remain scoped, explicit, audited and owner-approved.
+
+
+### Phase 3 validation update — 2026-12-22
+
+- [x] Update routine specialist model fallback to `gpt-6-luna`; add a resolver test while preserving explicit owner overrides.
+- [x] Verify TypeScript typecheck and focused Codex/provider-router/agent-bridge tests (3 files, 11 tests); the preceding foundation suite passed 27 tests across 5 files.
+- [ ] Live native specialist spawn/completion remains unverified. The SDK's bundled Codex CLI is 0.177.3 and `multi_agent_v2` is enabled, but a read-only smoke test was blocked by the signed-in ChatGPT account's usage limit through December 31, 2026. An initial attempt also confirmed that the machine-global `gpt-6-astra` setting is not accepted by that account; retry used `gpt-6-luna` and was stopped by the usage limit. No global settings were changed and no agent spawn was observed.
+- [ ] Complete independent reviewer identity/evidence, single-writer conflict enforcement and per-agent token/cost accounting. Do not claim live parallel execution until the acceptance test actually completes.
+
+
+### Phase 3 orchestration update — 2026-12-22
+
+- [x] Added provider-independent task classification (`simple`, `research`, `implementation`, `review`, `deep-research`) and model/concurrency/timeout policy profiles.
+- [x] Simple requests are constrained to the coordinator; task classes receive bounded specialist counts and concurrency. Native Codex spawn events are counted by child ID and abort the run if the total specialist assignment budget is exceeded. Duplicate lifecycle events do not double-count a child.
+- [x] Added durable SQLite `task_agent_assignments` linked to task handoffs. Specialist IDs, names, roles, model/reasoning metadata, normalized lifecycle state, last action and evidence survive backend restarts and appear in task continuity context and task API responses.
+- [x] TypeScript typecheck passed; focused regression suite passed 4 files / 16 tests; `git diff --check` passed.
+- [ ] Per-agent token/cost budgets, enforceable single-writer coordination and independently attributed reviewer evidence remain open. Live specialist spawn/completion also remains unverified because the authorized Codex account is currently usage-limited.

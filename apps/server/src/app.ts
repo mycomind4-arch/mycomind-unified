@@ -3,6 +3,7 @@ import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
 import { getCodingProviderStatus } from './agents/provider-router';
+import { beginAntigravityLogin, cancelAntigravityLogin, createAntigravityAccount, getAntigravityLoginState, listAntigravityAccounts, removeAntigravityAccount, renameAntigravityAccount, selectAntigravityAccount, submitAntigravityAuthorizationCode } from './agents/antigravity-accounts';
 import { readConversationActivity } from './conversation-activity';
 import './config/paths';
 import { Hono, type Context } from 'hono';
@@ -20,14 +21,18 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, recoverInterruptedRuns, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
-import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listTaskHandoffs, getTaskHandoff, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listTaskHandoffs, getTaskHandoff, listTaskAgentAssignments, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, getProjectMcpAccess, callProjectMcpTool } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
 import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
+import { listAgentHeartbeatNotifications, markAgentHeartbeatNotificationRead, runAgentHeartbeat } from './agent-heartbeat';
 import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from './backup-manager';
+import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
+import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
+import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -80,6 +85,11 @@ app.delete('/api/scheduled-tasks/:id', (c) => {
 });
 app.get('/api/task-notifications', (c) => c.json({ notifications: listTaskNotifications(Number(c.req.query('limit') || 50)) }));
 app.post('/api/task-notifications/:id/read', (c) => markTaskNotificationRead(c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'Notification not found.' }, 404));
+
+// Read-only proactive agent health: reports durable task issues without executing or changing tasks.
+app.get('/api/agent/heartbeat', (c) => c.json({ notifications: listAgentHeartbeatNotifications(Number(c.req.query('limit') || 50)) }));
+app.post('/api/agent/heartbeat/run', (c) => c.json(runAgentHeartbeat()));
+app.post('/api/agent/heartbeat/notifications/:id/read', (c) => markAgentHeartbeatNotificationRead(c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'Heartbeat notification not found.' }, 404));
 
 app.get('/api/backups', async c => {
   try { return c.json({ backups: await listDatabaseBackups() }); }
@@ -375,6 +385,42 @@ app.post('/api/ai/providers/openrouter/connect', async (c) => {
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'OpenRouter connection failed.' }, 400); }
 });
 app.post('/api/ai/providers/openrouter/disconnect', (c) => c.json({ providers: disconnectOpenRouter() }));
+app.get('/api/ai/antigravity/accounts', async c => {
+  try { return c.json(await listAntigravityAccounts(c.req.query('refresh') === '1')); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list Antigravity accounts.' }, 400); }
+});
+app.post('/api/ai/antigravity/accounts', async c => {
+  try {
+    const body = await c.req.json<{ label?: string }>().catch(() => ({} as { label?: string }));
+    return c.json({ account: await createAntigravityAccount(body.label) }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create Antigravity profile.' }, 400); }
+});
+app.get('/api/ai/antigravity/accounts/:id/login', c => c.json(getAntigravityLoginState(c.req.param('id'))));
+app.post('/api/ai/antigravity/accounts/:id/login', c => {
+  try { return c.json(beginAntigravityLogin(c.req.param('id')), 202); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Antigravity sign-in.' }, 400); }
+});
+app.post('/api/ai/antigravity/accounts/:id/login/code', async c => {
+  try {
+    const body = await c.req.json<{ code?: string }>();
+    return c.json(submitAntigravityAuthorizationCode(c.req.param('id'), String(body.code || '')));
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not submit Google authorization code.' }, 400); }
+});
+app.post('/api/ai/antigravity/accounts/:id/login/cancel', c => c.json(cancelAntigravityLogin(c.req.param('id'))));
+app.post('/api/ai/antigravity/accounts/:id/select', c => {
+  try { return c.json(selectAntigravityAccount(c.req.param('id'))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not select Antigravity account.' }, 400); }
+});
+app.patch('/api/ai/antigravity/accounts/:id', async c => {
+  try {
+    const body = await c.req.json<{ label?: string }>();
+    return c.json({ account: renameAntigravityAccount(c.req.param('id'), String(body.label || '')) });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not rename Antigravity account.' }, 400); }
+});
+app.delete('/api/ai/antigravity/accounts/:id', async c => {
+  try { return c.json(await removeAntigravityAccount(c.req.param('id'))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not remove Antigravity account.' }, 400); }
+});
 app.get('/api/ai/models', async (c) => {
   try { return c.json({ provider: 'openrouter', models: await listOpenRouterModels(c.req.query('refresh') === '1') }); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load model catalog.' }, 502); }
@@ -388,6 +434,75 @@ app.post('/api/filesystem/roots', async (c) => {
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not approve this folder.' }, 400); }
 });
 app.delete('/api/filesystem/roots/:id', (c) => c.json({ revoked: revokeApprovedFilesystemRoot(c.req.param('id')) }));
+
+app.get('/api/agent/cognition', (c) => {
+  const query = c.req.query('q') || '';
+  return c.json({ status: cognitionStatus(), records: query.trim() ? searchCognition(query, { projectId: c.req.query('projectId'), conversationId: c.req.query('conversationId'), limit: Number(c.req.query('limit') || 20) }) : [], privacy: 'local-only' });
+});
+app.post('/api/agent/cognition/records', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ record: createCognitionNode(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create cognition record.' }, 400); }
+});
+app.post('/api/agent/cognition/links', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ link: linkCognitionNodes(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not link cognition records.' }, 400); }
+});
+
+app.get('/api/agent/world-model', (c) => {
+  const scopeType = c.req.query('scopeType') as any;
+  const scopeId = c.req.query('scopeId') || undefined;
+  try { return c.json({ status: worldModelStatus({ scopeType, scopeId }), analysis: analyzeWorldModel({ scopeType, scopeId }), variables: listWorldVariables({ scopeType, scopeId }), edges: listCausalEdges({ scopeType, scopeId }), privacy: 'local-only' }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not read world model.' }, 400); }
+});
+app.post('/api/agent/world-model/variables', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ variable: upsertWorldVariable(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save world variable.' }, 400); }
+});
+app.post('/api/agent/world-model/edges', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ edge: upsertCausalEdge(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save causal relationship.' }, 400); }
+});
+app.post('/api/agent/world-model/scenarios', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ scenario: simulateWorldScenario(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not simulate scenario.' }, 400); }
+});
+app.get('/api/agent/world-model/scenarios/:id', (c) => {
+  const scenario = getWorldScenario(c.req.param('id'));
+  return scenario ? c.json({ scenario }) : c.json({ error: 'Scenario not found.' }, 404);
+});
+app.post('/api/agent/world-model/observations', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ result: recordWorldObservation(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not record observation.' }, 400); }
+});
+
+app.get('/api/agent/evolution', (c) => c.json({ selfModel: getAgentSelfModel(), capabilities: listAgentCapabilities(), proposals: listAgentArchitectureProposals(c.req.query('status'), Number(c.req.query('limit') || 30)), privacy: 'local-only' }));
+app.post('/api/agent/evolution/proposals', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ proposal: proposeAgentArchitectureChange({ title: body.title, rationale: body.rationale, changeType: body.changeType, risk: body.risk, patch: body.patch }) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create architecture proposal.' }, 400); }
+});
+app.post('/api/agent/evolution/proposals/:id/decision', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  if (!['approved','rejected'].includes(body.decision)) return c.json({ error: 'Decision must be approved or rejected.' }, 400);
+  try { return c.json({ proposal: decideAgentArchitectureProposal(c.req.param('id'), body.decision, body.validation || {}) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not decide architecture proposal.' }, 400); }
+});
+app.post('/api/agent/evolution/profile/adapt', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ adaptation: adaptAgentOperatingProfile(body) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not adapt operating profile.' }, 400); }
+});
+app.post('/api/agent/evolution/experiments', async (c) => {
+  const body = await c.req.json<any>().catch(() => ({}));
+  try { return c.json({ experiment: recordAgentArchitectureExperiment(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not record architecture experiment.' }, 400); }
+});
 
 app.get('/api/continuity/status', (c) => c.json({ archive: memoryStatus(), durable: durableMemoryStatus(), privacy: 'local-only' }));
 app.get('/api/continuity/memories', (c) => {
@@ -430,7 +545,8 @@ app.get('/api/continuity/tasks', (c) => {
     ...task,
     completedWork: JSON.parse(task.completed_work_json || '[]'),
     blockers: JSON.parse(task.blockers_json || '[]'),
-    evidence: JSON.parse(task.evidence_json || '[]')
+    evidence: JSON.parse(task.evidence_json || '[]'),
+    agents: listTaskAgentAssignments(task.id)
   }));
   return c.json({ tasks });
 });
@@ -441,7 +557,8 @@ app.get('/api/continuity/tasks/:id', (c) => {
     ...task,
     completedWork: JSON.parse(task.completed_work_json || '[]'),
     blockers: JSON.parse(task.blockers_json || '[]'),
-    evidence: JSON.parse(task.evidence_json || '[]')
+    evidence: JSON.parse(task.evidence_json || '[]'),
+    agents: listTaskAgentAssignments(task.id)
   }});
 });
 app.get('/api/continuity/threads/:id', (c) => {

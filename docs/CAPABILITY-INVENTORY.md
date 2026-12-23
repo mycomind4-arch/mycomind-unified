@@ -15,15 +15,15 @@ Status meanings:
 | Capability | Evidence | Status / gap |
 |---|---|---|
 | Python specialist roster | `backend/app/agent_team.py` defines Planner, Researcher, Developer, QA, Security, Library Curator and Computer Operator roles | Implemented as role definitions; not a permanent fixed team requirement |
-| Adaptive swarm sizing | `backend/app/swarm_orchestrator.py` recommends 1–6 concurrent specialists based on task signals | Implemented as a planning policy; recommendation is not agent execution |
-| Native Codex subagents | TypeScript Codex adapter enables features.multi_agent_v2 and bounded agents settings | Enabled in run configuration; real specialist spawn/completion remains unverified because the last live attempt hit the account usage limit |
+| Adaptive swarm sizing | `backend/app/swarm_orchestrator.py` plus `apps/server/src/agents/agent-runtime.ts` task profiles | Implemented; provider-independent task classes now cap specialist count, concurrency and run duration |
+| Native Codex subagents | TypeScript Codex adapter enables features.multi_agent_v2, native concurrency limits and total child-assignment budget checks | Enabled and budget-guarded in run configuration; real specialist spawn/completion remains unverified because the last live attempt hit the account usage limit |
 | TypeScript bridge | `apps/server/src/agent-team-bridge.ts` calls the existing Python roster/planner and installs project-local role files | Implemented and covered by a focused test |
 | Project-run integration | `apps/server/src/run-manager.ts` invokes `prepareAgentTeam`, records roster/plan events and supplies adaptive instructions to Codex | Partially integrated; real specialist delegation has not been certified end-to-end |
 | Specialist activity events | Codex adapter maps sub_agent_activity lifecycle events into agent activity updates | Mapping covered by unit tests; live event behavior remains unverified |
 | Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace and calls prepareAgentTeam | Integrated in code; live native specialist execution remains unverified |
 | Task-specific agent creation | Adaptive instructions tell coordinator to create temporary task-specific specialists | Depends on actual native Codex subagent capability; not a MycoMind-owned general agent factory yet |
-| Independent QA/security | Role definitions and workflow instructions exist | Must verify actual reviewer invocation and evidence per run |
-| Model routing and cost controls | OpenRouter provider/model catalog and model selection exist | Partial: no verified task-aware least-cost router or per-agent budget enforcement |
+| Independent QA/security | Role definitions and task-aware review profile exist | Reviewer identity/evidence attribution and separation from implementers still need runtime enforcement |
+| Model routing and execution budgets | `apps/server/src/agents/agent-runtime.ts` and Codex adapter | Task-aware model default, bounded concurrency, total specialist assignment caps and hard run timeout implemented; per-agent token/cost metering and least-cost multi-provider selection remain open |
 
 ## Persistent memory and continuity
 
@@ -37,8 +37,8 @@ Status meanings:
 | User-confirmed durable decisions | durable_memories SQLite table, FTS5 search, owner memory API and six seeded architecture decisions | Implemented first slice; correction/retention UI remains |
 | Project and agent memory retrieval/writeback | Scoped memory is injected into project and ordinary conversation runs; checkpoints/outcomes are written with confidence labels | Implemented first slice; retrieval relevance and richer agent findings/handoffs need further work |
 | Agent-facing memory tools | Shared local MCP gateway exposes scoped memory search and save; agent saves are constrained to workspace scope and confidence unverified | Implemented and covered by shared-gateway integration test; agents cannot create owner-confirmed global decisions |
-| Durable task handoffs | SQLite task_handoffs; project/conversation lifecycle events; startup recovery; scoped task MCP get/checkpoint tools; task APIs and automatic unfinished-task context | Implemented and covered by focused tests; real interrupted-run restart/resume still needs live certification |
-| Task checkpoint and handoff memory | Conversation and project-run checkpoints are stored in durable memory; specialist handoff lifecycle is not yet complete | Partial |
+| Durable task handoffs and specialist lifecycle | SQLite task_handoffs plus task_agent_assignments; project/conversation lifecycle events; startup recovery; scoped task MCP get/checkpoint tools; task APIs and automatic unfinished-task context | Specialist identity, status, role, model, last action and lifecycle evidence persist; real interrupted-run restart/resume still needs live certification |
+| Task checkpoint and handoff memory | Conversation and project-run checkpoints plus specialist assignment/lifecycle evidence are stored in SQLite | Implemented first slice; independent reviewer evidence and per-agent findings remain open |
 | Context Commander dependency | Not required by inspected Unified runtime | External integration remains optional, not core |
 
 ## Local filesystem and computer access
@@ -122,8 +122,8 @@ The six owner-approved architectural requirements (independent core, native memo
 
 | Capability | Implementation | Status / limits |
 |---|---|---|
-| Native Codex specialist runtime | `features.multi_agent_v2` plus per-run `agents.max_concurrent_threads_per_session` | Enabled in Codex run configuration; planner cap passed through, maximum six |
-| Specialist model cost control | `MYCOMIND_SUBAGENT_MODEL` | Optional owner-configured default specialist model; no guessed model IDs or automatic provider billing |
+| Native Codex specialist runtime | `features.multi_agent_v2`, per-run `agents.max_concurrent_threads_per_session`, child-ID spawn counter | Enabled; task-aware concurrency and total specialist count are enforced, maximum six |
+| Specialist model selection | `apps/server/src/agents/codex.ts` (`resolveSubagentModel`) | Defaults routine specialists to `gpt-6-luna`; explicit `MYCOMIND_SUBAGENT_MODEL` override remains available; task profiles choose reasoning/concurrency/timeout |
 | Project activity | Existing run event stream | Specialist coordination, command execution and file changes drive Adaptive Workspace |
 | Conversation activity | `conversation-activity.ts` bounded replay plus `/api/conversations/:id/events` SSE | Ordinary chat now publishes the same specialist, command, file-change and completion signals |
 | Contextual workspace | `AdaptiveWorkspace.tsx` receives real activity signals | Opens only when work activity requires it; switches to a relevant studio/development mode |
@@ -210,3 +210,21 @@ The component acceptance browser step now selects an explicitly configured brows
 | Native MCP exposure | `mycomind_filesystem_search` and `mycomind_filesystem_copy_file` | Added to the local gateway and audited with existing filesystem tool logging |
 | Live macOS behavior | User's local app and real approved folders | Not yet verified; GitHub CI can verify code/tests, not local permissions or live filesystem state |
 Verification note: focused filesystem tests were added for filename search, optional UTF-8 content search, dependency/credential/symlink exclusions, and copy no-overwrite/read-write authorization. GitHub Actions is the authoritative automated verification for this commit; live macOS permission behavior remains a separate check.
+
+
+### Agent runtime validation update — 2026-12-22
+
+- The installed project SDK resolves its bundled Codex CLI 0.177.3; `multi_agent_v2` is present and is explicitly enabled in MycoMind's per-run configuration. The separate standalone CLI on PATH is older (0.172.0) and is not the binary selected by the SDK.
+- A bounded live spawn test was attempted in a disposable read-only Git workspace. The first attempt inherited the global `gpt-6-astra` model, which the signed-in ChatGPT account rejected. A second attempt explicitly selected `gpt-6-luna`, but Codex returned an account usage-limit message with a reset date of December 31, 2026. No specialist spawn or completion was observed; live delegation remains unverified.
+- Routine specialist default was corrected from the older `gpt-5.6-luna` identifier to `gpt-6-luna`; the resolver and event mapping tests pass. The user's global Codex configuration was not modified.
+- A focused TypeScript verification run passed: typecheck plus 3 test files / 11 tests. A separate five-file baseline run passed 27 tests. These are code-level checks, not live provider certification.
+- Next: keep building provider-independent orchestration, durable specialist lifecycle/evidence, task-aware model selection and bounded budgets. Retry the live spawn acceptance test only when an authorized provider allowance is available; do not rotate accounts to evade limits.
+
+
+### Agent orchestration implementation update — 2026-12-22
+
+- `apps/server/src/agents/agent-runtime.ts` now owns provider-independent task classes and bounded model/concurrency/timeout profiles.
+- `apps/server/src/agents/codex.ts` applies those profiles, counts unique native specialist IDs, and stops the run if the task's total specialist assignment budget is exceeded.
+- SQLite task handoffs now persist individual specialist assignments and lifecycle evidence; task list/detail APIs and resumed-task context include the records.
+- Typecheck passed and the focused suite passed 16 tests across 4 files. Live provider delegation remains unverified due to the signed-in Codex account's current usage limit.
+- Per-agent token/cost metering, independent reviewer attribution/separation and single-writer conflict enforcement remain incomplete.

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { mapCodexEvent } from './codex';
+import { mapCodexEvent, resolveSubagentModel } from './codex';
 import type { ThreadEvent } from '@openai/codex-sdk';
 
-describe('Codex specialist activity mapping', () => {
+describe('Codex specialist runtime', () => {
+  it('defaults routine specialists to the current efficient model and honors explicit overrides', () => {
+    expect(resolveSubagentModel(undefined)).toBe('gpt-6-luna');
+    expect(resolveSubagentModel('  ')).toBe('gpt-6-luna');
+    expect(resolveSubagentModel('gpt-6.1-terra')).toBe('gpt-6.1-terra');
+  });
+
   it('maps current sub_agent_activity lifecycle events into workspace activity', () => {
     const event = {
       type: 'item.completed',
@@ -12,7 +18,7 @@ describe('Codex specialist activity mapping', () => {
         kind: 'started',
         agent_thread_id: 'child-thread-12345',
         agent_path: '/root/researcher',
-        model: 'gpt-5.6-luna',
+        model: 'gpt-6-luna',
         reasoning_effort: 'low'
       }
     } as unknown as ThreadEvent;
@@ -26,7 +32,7 @@ describe('Codex specialist activity mapping', () => {
           name: 'researcher',
           role: '/root/researcher',
           status: 'working',
-          model: 'gpt-5.6-luna',
+          model: 'gpt-6-luna',
           reasoningEffort: 'low'
         }]
       }

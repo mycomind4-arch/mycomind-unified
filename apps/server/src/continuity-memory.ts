@@ -244,10 +244,34 @@ export function durableMemoryStatus() {
   return sqlite.prepare(`SELECT COUNT(*) AS total, SUM(CASE WHEN confidence='confirmed' THEN 1 ELSE 0 END) AS confirmed, SUM(CASE WHEN confidence='verified' THEN 1 ELSE 0 END) AS verified, SUM(CASE WHEN confidence IN ('inferred','unverified') THEN 1 ELSE 0 END) AS tentative FROM durable_memories`).get();
 }
 
-sqlite.exec("CREATE TABLE IF NOT EXISTS task_handoffs (\n id TEXT PRIMARY KEY, workspace_type TEXT NOT NULL CHECK(workspace_type IN ('project','conversation')),\n workspace_id TEXT NOT NULL, source_run_id TEXT, title TEXT NOT NULL, objective TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('active','paused','blocked','completed','failed','cancelled')),\n current_state TEXT NOT NULL, completed_work_json TEXT NOT NULL DEFAULT '[]',\n blockers_json TEXT NOT NULL DEFAULT '[]', evidence_json TEXT NOT NULL DEFAULT '[]',\n next_action TEXT NOT NULL, resumed_from TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS idx_task_handoffs_workspace ON task_handoffs(workspace_type,workspace_id,status,updated_at DESC);\nCREATE INDEX IF NOT EXISTS idx_task_handoffs_status ON task_handoffs(status,updated_at DESC);");
+sqlite.exec(`CREATE TABLE IF NOT EXISTS task_handoffs (
+ id TEXT PRIMARY KEY, workspace_type TEXT NOT NULL CHECK(workspace_type IN ('project','conversation')),
+ workspace_id TEXT NOT NULL, source_run_id TEXT, title TEXT NOT NULL, objective TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('active','paused','blocked','completed','failed','cancelled')),
+ current_state TEXT NOT NULL, completed_work_json TEXT NOT NULL DEFAULT '[]',
+ blockers_json TEXT NOT NULL DEFAULT '[]', evidence_json TEXT NOT NULL DEFAULT '[]',
+ next_action TEXT NOT NULL, resumed_from TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_handoffs_workspace ON task_handoffs(workspace_type,workspace_id,status,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_task_handoffs_status ON task_handoffs(status,updated_at DESC);
+CREATE TABLE IF NOT EXISTS task_agent_assignments (
+ id TEXT PRIMARY KEY, handoff_id TEXT NOT NULL REFERENCES task_handoffs(id) ON DELETE CASCADE,
+ run_id TEXT, agent_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
+ model TEXT, reasoning_effort TEXT, status TEXT NOT NULL, last_action TEXT NOT NULL,
+ assigned_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(handoff_id,agent_id)
+);
+CREATE INDEX IF NOT EXISTS idx_task_agents_handoff ON task_agent_assignments(handoff_id,assigned_at);`);
 
 export type TaskHandoffStatus='active'|'paused'|'blocked'|'completed'|'failed'|'cancelled';
 export type TaskHandoff={id:string;workspace_type:'project'|'conversation';workspace_id:string;source_run_id:string|null;title:string;objective:string;status:TaskHandoffStatus;current_state:string;completed_work_json:string;blockers_json:string;evidence_json:string;next_action:string;resumed_from:string|null;created_at:string;updated_at:string};
+export type TaskAgentAssignment={id:string;handoff_id:string;run_id:string|null;agent_id:string;name:string;role:string;model:string|null;reasoning_effort:string|null;status:string;last_action:string;assigned_at:string;updated_at:string};
+export function listTaskAgentAssignments(handoffId:string):TaskAgentAssignment[]{return sqlite.prepare('SELECT * FROM task_agent_assignments WHERE handoff_id=? ORDER BY assigned_at,name').all(handoffId) as TaskAgentAssignment[]}
+function recordTaskAgentActivity(handoffId:string,payload:Record<string,any>):void{
+ const handoff=getTaskHandoff(handoffId);if(!handoff)return;const agents=Array.isArray(payload.agents)?payload.agents:[];const action=redactMemoryText(String(payload.action||'activity')).slice(0,80);const now=new Date().toISOString();
+ const upsert=sqlite.prepare(`INSERT INTO task_agent_assignments (id,handoff_id,run_id,agent_id,name,role,model,reasoning_effort,status,last_action,assigned_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(handoff_id,agent_id) DO UPDATE SET name=excluded.name,role=excluded.role,model=COALESCE(excluded.model,task_agent_assignments.model),reasoning_effort=COALESCE(excluded.reasoning_effort,task_agent_assignments.reasoning_effort),status=excluded.status,last_action=excluded.last_action,updated_at=excluded.updated_at`);
+ const summaries:string[]=[];for(const agent of agents){const agentId=String(agent?.id||'').trim().slice(0,160);if(!agentId||agentId==='specialist')continue;const name=redactMemoryText(String(agent?.name||'Specialist')).slice(0,100);const role=redactMemoryText(String(agent?.role||'task specialist')).slice(0,120);const model=agent?.model?redactMemoryText(String(agent.model)).slice(0,100):null;const reasoning=agent?.reasoningEffort?redactMemoryText(String(agent.reasoningEffort)).slice(0,40):null;const raw=String(agent?.status||'working').toLowerCase();const status=({started:'starting',pending:'starting',pending_init:'starting',spawned:'starting',running:'working',active:'working',interacted:'working',completed:'completed',complete:'completed',done:'completed',success:'completed',errored:'failed',error:'failed',failed:'failed',interrupted:'interrupted',shutdown:'stopped',stopped:'stopped',cancelled:'stopped',not_found:'unavailable'} as Record<string,string>)[raw]||'working';upsert.run(randomUUID(),handoffId,handoff.source_run_id,agentId,name,role,model,reasoning,status,action,now,now);summaries.push(`${name} (${role}) ${status}${model?' · '+model:''}`)}
+ if(summaries.length)updateTaskHandoff(handoffId,{currentState:'Agent activity: '+summaries.slice(0,8).join('; '),evidence:'Specialist lifecycle ['+action+']: '+summaries.slice(0,8).join('; ')});
+}
 function handoffArray(v:string|null|undefined):string[]{try{const x=JSON.parse(v||'[]');return Array.isArray(x)?x:[]}catch{return[]}}
 function handoffPush(a:string[],v:string):string[]{const x=redactMemoryText(v.trim()).slice(0,1200);if(!x||a[a.length-1]===x)return a.slice(-40);return [...a,x].slice(-40)}
 export function getTaskHandoff(id:string):TaskHandoff|null{return(sqlite.prepare('SELECT * FROM task_handoffs WHERE id=?').get(id) as TaskHandoff|undefined)||null}
@@ -275,7 +299,7 @@ export function recordTaskHandoffEvent(id:string,k:string,payload:unknown):void{
  if(k==='git.checkpoint'){updateTaskHandoff(id,{evidence:'Git checkpoint '+String(d.stage||'unknown')+': '+String(d.ref||d.postRef||'reference unavailable')});return}
  if(k==='file_change'){const a=Array.isArray(d.changes)?d.changes:[];if(a.length)updateTaskHandoff(id,{evidence:'Files changed: '+a.slice(0,30).map((x:any)=>String(x.kind||'changed')+' '+String(x.path||'?')).join('; ')});return}
  if(k==='command'){const c=String(d.command||'').slice(0,300),s=String(d.status||'unknown');updateTaskHandoff(id,{evidence:'Command '+s+': '+c+(d.exitCode!==undefined?' (exit '+d.exitCode+')':'')});if(s==='failed')updateTaskHandoff(id,{status:'blocked',blocker:'Command failed: '+c,nextAction:'Inspect the command failure and current workspace before continuing.'});return}
- if(k==='agent_activity'){const a=Array.isArray(d.agents)?d.agents:[];if(a.length)updateTaskHandoff(id,{currentState:'Agent activity: '+a.slice(0,8).map((x:any)=>String(x.role||x.name||'specialist')+' — '+String(x.status||'active')).join('; ')});return}
+ if(k==='agent_activity'){recordTaskAgentActivity(id,d);return}
  if(k==='message'&&typeof d.text==='string'){const m=redactMemoryText(d.text).slice(0,1200);if(m)updateTaskHandoff(id,{currentState:'Latest agent update: '+m})}
 }
 export function listTaskHandoffs(o:{workspaceType?:'project'|'conversation';workspaceId?:string;status?:TaskHandoffStatus;limit?:number}={}):TaskHandoff[]{
@@ -283,7 +307,7 @@ export function listTaskHandoffs(o:{workspaceType?:'project'|'conversation';work
 }
 export function buildTaskHandoffContext(o:{workspaceType:'project'|'conversation';workspaceId:string;limit?:number;excludeTaskId?:string}):string{
  const a=listTaskHandoffs({...o,limit:30}).filter(t=>['active','paused','blocked','failed'].includes(t.status)&&t.id!==o.excludeTaskId).slice(0,o.limit||5);if(!a.length)return '';
- return ['MYCOMIND DURABLE TASK CONTINUITY (local SQLite; survives backend restarts)','Unfinished task records are not proof of completion. Inspect source run events, evidence, current files and checkpoints before resuming; do not repeat completed work blindly.',...a.map(t=>['TASK '+t.id+' ['+t.status+'] — '+t.title,'Objective: '+t.objective,'Last state: '+t.current_state,'Completed/progress: '+(handoffArray(t.completed_work_json).join(' | ')||'None recorded.'),'Blockers: '+(handoffArray(t.blockers_json).join(' | ')||'None recorded.'),'Evidence: '+(handoffArray(t.evidence_json).slice(-12).join(' | ')||'None recorded.'),'Next action: '+t.next_action,t.source_run_id?'Source run: '+t.source_run_id:'','Updated: '+t.updated_at].filter(Boolean).join('\n'))].join('\n\n');
+ return ['MYCOMIND DURABLE TASK CONTINUITY (local SQLite; survives backend restarts)','Unfinished task records are not proof of completion. Inspect source run events, evidence, current files and checkpoints before resuming; do not repeat completed work blindly.',...a.map(t=>['TASK '+t.id+' ['+t.status+'] — '+t.title,'Objective: '+t.objective,'Last state: '+t.current_state,'Completed/progress: '+(handoffArray(t.completed_work_json).join(' | ')||'None recorded.'),'Blockers: '+(handoffArray(t.blockers_json).join(' | ')||'None recorded.'),'Evidence: '+(handoffArray(t.evidence_json).slice(-12).join(' | ')||'None recorded.'),'Specialists: '+(listTaskAgentAssignments(t.id).map(a=>a.name+' ['+a.role+'] '+a.status+(a.model?' · '+a.model:'')).join('; ')||'None recorded.'),'Next action: '+t.next_action,t.source_run_id?'Source run: '+t.source_run_id:'','Updated: '+t.updated_at].filter(Boolean).join('\n'))].join('\n\n');
 }
 export function recoverInterruptedTaskHandoffs():number{
  const a=sqlite.prepare("SELECT id FROM task_handoffs WHERE status='active'").all() as Array<{id:string}>;for(const x of a)updateTaskHandoff(x.id,{status:'paused',currentState:'Backend restarted while task was active. Last durable event/evidence is preserved.',nextAction:'Inspect source run event history and current files, then resume from last verified checkpoint.'});return a.length;

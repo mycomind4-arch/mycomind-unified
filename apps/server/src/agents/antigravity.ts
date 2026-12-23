@@ -22,7 +22,8 @@ export async function* runAntigravityAdapter(
   signal: AbortSignal,
   onConversationId: (conversationId: string) => void,
   agentOptions: { maxConcurrentAgents?: number; researchMode?: boolean; taskHandoffId?: string } = {},
-  workspaceContext = ''
+  workspaceContext = '',
+  accountEnvironment: NodeJS.ProcessEnv = {}
 ): AsyncGenerator<AdapterEvent> {
   const binary = findAntigravityBinary();
   if (!binary) throw new Error('Antigravity CLI (agy) is not installed or could not be found on PATH.');
@@ -93,7 +94,7 @@ export async function* runAntigravityAdapter(
       : {};
   const child = spawn(binary, args, {
     cwd: workingDirectory,
-    env: { ...process.env, ...activeWorkspaceEnvironment, PATH: `${join(homedir(), '.local', 'bin')}${delimiter}${process.env.PATH || ''}` },
+    env: { ...process.env, ...accountEnvironment, ...activeWorkspaceEnvironment, PATH: `${join(homedir(), '.local', 'bin')}${delimiter}${process.env.PATH || ''}` },
     stdio: ['pipe', 'pipe', 'pipe'],
     signal: runSignal
   });

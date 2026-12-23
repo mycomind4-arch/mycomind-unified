@@ -80,7 +80,7 @@ describe('Antigravity chat and project-run routing', () => {
     const conversation = createConversation('Greeting');
     const result = await runConversationAgent(conversation.id, 'hello');
     expect(result.provider).toBe('local-greeting');
-    expect(result.answer).toContain('Hello');
+    expect(result.answer).toContain("I'm MycoMind");
     expect(readCalls()).toHaveLength(0);
   });
 
@@ -108,6 +108,9 @@ describe('Antigravity chat and project-run routing', () => {
 
     const calls = readCalls();
     expect(calls).toHaveLength(2);
+    expect(calls[0].prompt).toContain('MYCOMIND PERSISTENT AGENT FOUNDATION');
+    expect(calls[0].prompt).toContain('## SOUL.md');
+    expect(calls[0].prompt).toContain('Never claim an action, test, backup, commit, push, deployment, or verification succeeded unless evidence confirms it.');
     expect(calls[0].incomingConv).toBeNull();
     expect(calls[1].incomingConv).toBe(session.session_id);
     expect(calls[1].prompt).not.toContain('\\n\\n');
