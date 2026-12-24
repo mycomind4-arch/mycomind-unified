@@ -568,8 +568,14 @@ app.get('/api/continuity/threads/:id', (c) => {
   const result = getMemoryThread(c.req.param('id'));
   return result ? c.json(result) : c.json({ error: 'Archived conversation not found.' }, 404);
 });
+app.get('/api/agents', (c) => c.json({ agents: sqlite.prepare('SELECT id,name,description FROM agents ORDER BY created_at').all() }));
 app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
-app.post('/api/conversations', async (c) => { const body = await c.req.json<{ title?: string }>().catch(() => ({} as { title?: string })); return c.json({ conversation: createConversation(body.title || 'New conversation') }, 201); });
+app.post('/api/conversations', async (c) => {
+  const body = await c.req.json<{ title?: string; agentId?: string | null }>().catch(() => ({} as { title?: string; agentId?: string | null }));
+  const agentId = body.agentId || null;
+  if (agentId && !sqlite.prepare('SELECT id FROM agents WHERE id=?').get(agentId)) return c.json({ error: 'Unknown agent.' }, 404);
+  return c.json({ conversation: createConversation(body.title || 'New conversation', agentId) }, 201);
+});
 app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
 app.post('/api/conversations/:id/cancel', (c) => {
   const id = c.req.param('id');

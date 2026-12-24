@@ -84,6 +84,20 @@ describe('Antigravity chat and project-run routing', () => {
     expect(readCalls()).toHaveLength(0);
   });
 
+  it('routes an agent-owned conversation with the persisted Autonomous Entrepreneur mandate', async () => {
+    const conversation = createConversation('Business operator', 'autonomous-entrepreneur');
+    const saved = sqlite.prepare('SELECT agent_id FROM conversations WHERE id=?').get(conversation.id) as { agent_id: string };
+    expect(saved.agent_id).toBe('autonomous-entrepreneur');
+
+    const result = await runConversationAgent(conversation.id, 'Find a practical first revenue opportunity.');
+    expect(result.provider).toBe('antigravity');
+    const call = readCalls()[0];
+    expect(call.prompt).toContain('ACTIVE AGENT IDENTITY: Autonomous Entrepreneur');
+    expect(call.prompt).toContain('Work from evidence, not hype.');
+    expect(call.prompt).toContain('never represent projected income as earned income.');
+    expect(call.prompt).toContain('Do not spend money');
+  });
+
   it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {
     vi.mocked(runCodexAdapter).mockImplementation(async function* () {
       throw new Error('429 quota exceeded');

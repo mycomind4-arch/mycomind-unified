@@ -88,13 +88,13 @@ export async function completeOpenRouterChat(model: string, messages: ChatMessag
   return text;
 }
 
-export function createConversation(title: string) {
+export function createConversation(title: string, agentId: string | null = null) {
   const id = randomUUID(); const now = new Date().toISOString();
-  sqlite.prepare('INSERT INTO conversations (id,title,created_at,updated_at) VALUES (?,?,?,?)').run(id, title.slice(0,100) || 'New conversation', now, now);
-  return { id, title: title.slice(0,100) || 'New conversation', created_at: now, updated_at: now };
+  sqlite.prepare('INSERT INTO conversations (id,title,agent_id,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, title.slice(0,100) || 'New conversation', agentId, now, now);
+  return { id, title: title.slice(0,100) || 'New conversation', agent_id: agentId, created_at: now, updated_at: now };
 }
-export function listConversations() { return sqlite.prepare('SELECT id,title,created_at,updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100').all(); }
-export function getConversation(id: string) { return sqlite.prepare('SELECT id,title,created_at,updated_at FROM conversations WHERE id=?').get(id) as { id: string; title: string; created_at: string; updated_at: string } | undefined; }
+export function listConversations() { return sqlite.prepare('SELECT id,title,agent_id,created_at,updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100').all(); }
+export function getConversation(id: string) { return sqlite.prepare('SELECT id,title,agent_id,created_at,updated_at FROM conversations WHERE id=?').get(id) as { id: string; title: string; agent_id: string | null; created_at: string; updated_at: string } | undefined; }
 export function listConversationMessages(id: string) { return sqlite.prepare('SELECT id,role,content,model,provider,created_at FROM conversation_messages WHERE conversation_id=? ORDER BY created_at,rowid').all(id) as Array<{id:string;role:'user'|'assistant';content:string;model:string|null;provider:string|null;created_at:string}>; }
 export function saveConversationMessage(conversationId: string, role: 'user'|'assistant', content: string, model: string | null, provider: string | null) {
   const id = randomUUID(); const now = new Date().toISOString();

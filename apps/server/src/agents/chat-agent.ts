@@ -36,8 +36,11 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
   let activityStatus: 'completed' | 'failed' | 'cancelled' = 'failed';
   let taskHandoffId: string | null = null;
   try {
-    const row = sqlite.prepare('SELECT agent_thread_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null } | undefined;
+    const row = sqlite.prepare('SELECT agent_thread_id, agent_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null; agent_id: string | null } | undefined;
     if (!row) throw new Error('Conversation not found.');
+    const agentProfile = row.agent_id
+      ? sqlite.prepare('SELECT name, description, system_prompt FROM agents WHERE id=?').get(row.agent_id) as { name: string; description: string; system_prompt: string } | undefined
+      : undefined;
     const preference = sqlite.prepare('SELECT preferred_provider FROM conversation_agent_preferences WHERE conversation_id=?').get(id) as { preferred_provider: string } | undefined;
     let activeProvider: CodingProvider = providerOverride || (['codex', 'antigravity', 'gemini-cli'].includes(preference?.preferred_provider || '')
       ? preference!.preferred_provider as CodingProvider
@@ -77,6 +80,16 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     // confirmed global preferences, so they remain available in later chats.
     saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
     if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT USER TASK\n${prompt}`;
+    if (agentProfile) {
+      coordinatedPrompt = [
+        `ACTIVE AGENT IDENTITY: ${agentProfile.name}`,
+        agentProfile.description,
+        'AGENT OPERATING MANDATE (apply throughout this conversation):',
+        agentProfile.system_prompt,
+        'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.',
+        coordinatedPrompt
+      ].join('\n\n');
+    }
 
     if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {

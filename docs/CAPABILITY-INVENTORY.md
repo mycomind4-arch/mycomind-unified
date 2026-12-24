@@ -289,3 +289,13 @@ Historical extraction verification 2026-12-23: document intelligence 16/16, secu
 ## Cross-conversation continuity update - 2026-12-23
 
 The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (6 pages) are the source conversations for the capability-acquisition program. Their consolidated next steps are recorded in ~/Desktop/plan.pdf and the canonical live roadmap. The 26 prompt-pack skills now load natively from the persistent MycoMind skill directory; no separate skill runtime was introduced. See docs/PROMPT-PACK-CAPABILITY-LIBRARY.md.
+
+
+## First user-facing agent identity — 2026-12-24
+
+- Added the persistent autonomous-entrepreneur profile to the existing SQLite database, with idempotent startup seeding.
+- Added nullable conversations.agent_id ownership so existing chats remain general MycoMind conversations and the new agent receives isolated persistent chats.
+- Added /api/agents metadata listing and agent-aware conversation creation/listing.
+- Added the first specialist entry in the existing collapsible sidebar. Its dedicated chat receives the profile's operating mandate.
+- This is not yet an unattended autonomous business loop. Scheduler integration, durable business pipeline, budgets, recurring execution, reporting and outcome measurement remain unimplemented.
+- Verification status: focused chat-routing integration test 4/4 passed; monorepo TypeScript typecheck and root production build passed; live GET /api/agents returned the seeded profile. Existing-owner-database migration and browser UI smoke remain pending (Playwright Chromium is not installed; web port 5174 was already occupied).

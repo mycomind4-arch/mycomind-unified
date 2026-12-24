@@ -321,3 +321,21 @@ Start with the P0 work: investigate the known test failures, reconcile the tool 
 - The unified capability response now includes the engine manifest registry, all library package manifests and searchable manifest metadata. Declared internal `@mycomind/*`/`@mailmypdf/*` dependencies are linked to catalog entries (33 edges, zero uncatalogued names); this is name mapping, not version compatibility. All 50 component-library entries were inspected: 48 manifests parse successfully and two entries have no manifest.
 - Verification: focused capability, manifest, learning and workspace tests passed 28/28; monorepo TypeScript check passed; `git diff --check` passed.
 - Remaining: validate internal dependency edges, versions, export targets, licensing and provenance across the now-federated library manifest graph.
+
+
+### First user-facing specialist agent — Autonomous Entrepreneur (2026-12-24)
+
+- [x] Add a persistent autonomous-entrepreneur agent identity to the local SQLite registry, seeded idempotently without overwriting owner data.
+- [x] Link conversations to an agent identity while preserving existing unassigned conversations and provider-session continuity.
+- [x] Add the Autonomous Entrepreneur entry to the existing collapsible sidebar and give it its own persistent conversation history.
+- [x] Inject its business-operator mandate into its conversations: evidence-led opportunity discovery, validation, product creation, marketing, measurement, and truthful revenue reporting.
+- [x] Preserve existing MycoMind tool permissions, approval gates, local-first policy and deployment controls.
+- [x] Verify fresh-database startup migration, agent-owned conversation persistence, and injection of the persisted business mandate through the focused chat-routing integration test (4/4 passed).
+- [x] Monorepo TypeScript typecheck passed after the implementation and final UI copy adjustment.
+- [x] Root production build passed, including shared UI package builds, typecheck and Vite production bundling (existing large-chunk warning only).
+- [x] Live local API returned the seeded Autonomous Entrepreneur profile from GET /api/agents.
+- [ ] Verify migration against an existing owner database, restart persistence and the actual browser sidebar/chat journey. The local browser smoke could not launch because the Playwright Chromium binary is not installed; the configured web port was already occupied.
+- [ ] Build the actual autonomous operating loop: durable business objectives, daily work cycles, opportunity/experiment pipeline, monitoring, bounded task budgets, reporting and safe recovery.
+- [ ] Do not describe the agent as continuously operating or generating revenue until scheduled execution and measured business outcomes are verified.
+
+Current scope is identity + dedicated chat entry point only. It does not yet run unattended, schedule daily work, independently publish campaigns or guarantee revenue.
