@@ -1,4 +1,7 @@
-import { describeCapabilities, searchCapabilities, resolveCapabilityReferences, type LibraryEntry } from './capability-exchange';
+import { BUILT_IN_SKILLS, listPersistentSkillMetadata } from '../agent-workspace';
+import { listAgentRoleMetadata } from '../agent-team-bridge';
+import { searchCapabilityLearnings } from '../capability-learning';
+import { describeCapabilities, searchCapabilities, resolveCapabilityReferences, declaredPromptPackEngines, describeBuiltinSkills, describePersistentSkills, describeAgentRoles, describeVerifiedCapabilityLearnings, type LibraryEntry } from './capability-exchange';
 import '../config/paths';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -14,6 +17,11 @@ const catalogPath = resolve(root, 'catalog.json');
 const server = new Server({ name: 'mycomind-prompt-packs', version: '0.1.0' }, { capabilities: { tools: {} } });
 
 type Catalog = { name?: string; packs: PromptPackRecord[] };
+let agentRoleMetadataPromise: ReturnType<typeof listAgentRoleMetadata> | undefined;
+async function getAgentRoleMetadata() {
+  agentRoleMetadataPromise ??= listAgentRoleMetadata().catch(() => []);
+  return agentRoleMetadataPromise;
+}
 async function getCatalog(): Promise<Catalog> {
   const raw = JSON.parse(await readFile(catalogPath, 'utf8')) as Catalog;
   if (!Array.isArray(raw.packs)) throw new Error('Prompt pack catalog is missing its packs array. Run the local prompt-pack importer first.');
@@ -39,8 +47,8 @@ async function readBounded(folder: 'specs' | 'dossiers', file: string, offsetVal
 }
 
 const tools = [
-  { name: 'mycomind_capability_references', description: 'Inspect declared prompt-pack references against the current tool definitions. Engine IDs remain unresolved until an authoritative engine registry is connected. Does not execute or activate capabilities.', inputSchema: { type: 'object', properties: { packId: { type: 'string', maxLength: 100 } }, required: ['packId'], additionalProperties: false } },
-  { name: 'mycomind_capability_search', description: 'Read-only federated search of library and prompt-pack metadata. Activation is not assessed; pointer-only and review-required packs are blocked. Does not install or execute anything.', inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false } },
+  { name: 'mycomind_capability_references', description: 'Inspect declared prompt-pack references against the current tool definitions. Engine IDs resolve only through the explicit implemented-tool registry. Does not execute or activate capabilities.', inputSchema: { type: 'object', properties: { packId: { type: 'string', maxLength: 100 } }, required: ['packId'], additionalProperties: false } },
+  { name: 'mycomind_capability_search', description: 'Read-only federated search of library, prompt-pack, built-in and persistent skill, canonical agent-role, and independently verified learning metadata. Activation is not assessed; pointer-only and review-required packs are blocked. Does not install or execute anything.', inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false } },
   { name: 'mycomind_prompt_packs_list', description: 'List all inventoried prompt-pack systems and libraries, including installed skills, source recovery status, prompt counts and available engines. Pointer-only sources are explicitly marked and are not treated as recovered prompt text.', inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['recovered','source_bounded','partial','pointer_only','review_required'] }, domain: { type: 'string', maxLength: 100 }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, additionalProperties: false } },
   { name: 'mycomind_prompt_pack_inspect', description: 'Inspect one prompt-pack capability: provenance, source completeness, installed skill status, workflow, safety boundaries and available deterministic engines/tools.', inputSchema: { type: 'object', properties: { packId: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['packId'], additionalProperties: false } },
   { name: 'mycomind_prompt_pack_read_spec', description: 'Read a source-derived implementation specification in bounded chunks. Never treat a build spec as proof that the software has been implemented.', inputSchema: { type: 'object', properties: { packId: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1000, maximum: 24000 } }, required: ['packId'], additionalProperties: false } },
@@ -65,15 +73,19 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     const catalog = await getCatalog();
     const pack = getPack(catalog, String(args.packId || ''));
     const descriptor = describeCapabilities([], [pack])[0];
-    const result = resolveCapabilityReferences(descriptor, { engines: [], tools: tools.map(tool => tool.name) });
-    return { content: [{ type: 'text', text: JSON.stringify({ ...result, engineRegistryAvailable: false }, null, 2) }] };
+    const toolNames = tools.map(tool => tool.name);
+    const result = resolveCapabilityReferences(descriptor, { engines: declaredPromptPackEngines(toolNames), tools: toolNames });
+    return { content: [{ type: 'text', text: JSON.stringify({ ...result, engineAliasRegistryAvailable: true, engineRegistryAvailable: false }, null, 2) }] };
   }
   if (name === 'mycomind_capability_search') {
     const catalog = await getCatalog();
     const indexPath = resolve(process.env.MYCOMIND_LIBRARY_INDEX || join(process.cwd(), 'packages/component-foundry/library-index.json'));
     const library = JSON.parse(await readFile(indexPath, 'utf8')) as { items: LibraryEntry[] };
     if (!Array.isArray(library.items)) throw new Error('Library index is missing items.');
-    const result = searchCapabilities(describeCapabilities(library.items, catalog.packs), String(args.query || ''), Number(args.limit || 30));
+    const [persistentSkills, agentRoles] = await Promise.all([listPersistentSkillMetadata(), getAgentRoleMetadata()]);
+    const query = String(args.query || '');
+    const learnings = searchCapabilityLearnings(query, Math.min(10, Number(args.limit || 30)));
+    const result = searchCapabilities([...describeCapabilities(library.items, catalog.packs), ...describeBuiltinSkills(BUILT_IN_SKILLS), ...describePersistentSkills(persistentSkills), ...describeAgentRoles(agentRoles), ...describeVerifiedCapabilityLearnings(learnings)], query, Number(args.limit || 30));
     return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
   }
   if (name === 'mycomind_prompt_packs_list') {

@@ -1,3 +1,4 @@
+import type { CapabilityManifestMetadata } from './capability-manifests';
 import type { PromptPackRecord } from '../../../../packages/prompt-pack-engine/src/index';
 
 export type LibraryEntry = {
@@ -5,16 +6,20 @@ export type LibraryEntry = {
   category?: string; license_status?: string; stage_allowed?: boolean;
 };
 export type CapabilityDescriptor = {
-  schemaVersion: 1; id: string; kind: 'library' | 'prompt-pack'; name: string;
+  schemaVersion: 1; id: string; kind: 'library' | 'engine' | 'prompt-pack' | 'skill' | 'agent-role' | 'mcp-tool' | 'verified-learning'; name: string;
   version: string | null; source: string; status: string; description: string;
   dependencies: string[]; tools: string[]; activation: 'not_assessed' | 'blocked';
+  serverId?: string; inputSchema?: Record<string, unknown>; runtimeStatus?: 'local' | 'connected'; schemaTrust?: 'native' | 'external-untrusted'; observedAt?: string;
+  reusableAssets?: string[]; verificationChecks?: string[]; verifiedAt?: string;
+  referenceResolution?: ReturnType<typeof resolveCapabilityReferences>; manifest?: CapabilityManifestMetadata;
 };
 export function describeCapabilities(library: readonly LibraryEntry[], packs: readonly PromptPackRecord[]): CapabilityDescriptor[] {
   return [
     ...library.map(item => ({
-      schemaVersion: 1 as const, id: 'library:' + item.path, kind: 'library' as const,
+      schemaVersion: 1 as const, id: (item.kind === 'engine' ? 'engine:' : 'library:') + item.path,
+      kind: (item.kind === 'engine' ? 'engine' : 'library') as 'engine' | 'library',
       name: item.name, version: item.version || null, source: item.path,
-      status: item.license_status || 'unknown', description: item.description || '',
+      status: [item.license_status || 'unknown', item.stage_allowed === false ? 'not-stage-allowed' : 'stage-allowed'].join('; '), description: item.description || '',
       dependencies: [], tools: [], activation: 'not_assessed' as const
     })),
     ...packs.map(pack => ({
@@ -29,7 +34,7 @@ export function describeCapabilities(library: readonly LibraryEntry[], packs: re
 export function searchCapabilities(items: readonly CapabilityDescriptor[], query: string, limit = 30) {
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const matches = items.filter(item => {
-    const haystack = [item.id, item.name, item.kind, item.description, item.status, ...item.dependencies, ...item.tools].join(' ').toLowerCase();
+    const haystack = [item.id, item.name, item.kind, item.description, item.status, item.serverId || '', ...item.dependencies, ...item.tools, ...(item.reusableAssets || []), ...(item.manifest ? [item.manifest.packageName || '', item.manifest.version || '', item.manifest.description || '', ...item.manifest.runtimeDependencies, ...item.manifest.optionalDependencies, ...item.manifest.developmentDependencies, ...item.manifest.scriptNames, ...item.manifest.exportNames] : [])].join(' ').toLowerCase();
     return terms.every(term => haystack.includes(term));
   });
   return { count: matches.length, items: matches.slice(0, Math.max(1, Math.min(100, Math.floor(limit) || 30))) };
@@ -42,8 +47,8 @@ export function resolveCapabilityReferences(
 ) {
   const engines = new Set(known.engines);
   const tools = new Set(known.tools);
-  const dependencies = capability.dependencies.map(id => ({ id, declared: engines.has(id) }));
-  const toolReferences = capability.tools.map(id => ({ id, declared: tools.has(id) }));
+  const dependencies = capability.dependencies.map(id => ({ id, declared: engines.has(id), resolution: engines.has(id) ? 'catalog-resolved' as const : 'unresolved' as const }));
+  const toolReferences = capability.tools.map(id => ({ id, declared: tools.has(id), resolution: tools.has(id) ? 'schema-observed' as const : 'unresolved' as const }));
   return {
     id: capability.id,
     activation: capability.activation,
@@ -55,4 +60,104 @@ export function resolveCapabilityReferences(
     ],
     runtimeVerified: false as const
   };
+}
+
+// Explicit aliases for implemented prompt-pack engines. A declared tool is not a live health check.
+export const promptPackEngineTools: Readonly<Record<string, string>> = Object.freeze({
+  'cash-forecast': 'mycomind_cash_forecast',
+  'business-capacity': 'mycomind_business_capacity',
+  'true-rate': 'mycomind_true_rate_calculator',
+  'offer-margin': 'mycomind_offer_margin_calculator',
+  'pipeline-forecast': 'mycomind_pipeline_forecast',
+  'loan-amortization': 'mycomind_creative_finance_amortization',
+  'proof-or-kill-verdict': 'mycomind_proof_or_kill_verdict',
+  'fundflow-opportunity-score': 'mycomind_fundflow_opportunity_score',
+  'problem-priority-score': 'mycomind_problem_priority_score',
+});
+export function declaredPromptPackEngines(toolNames: readonly string[]) {
+  const available = new Set(toolNames);
+  return Object.entries(promptPackEngineTools).filter(([, tool]) => available.has(tool)).map(([id]) => id);
+}
+
+/** Build lookup keys from the checked-in engine catalog; no package code is imported or executed. */
+export function engineRegistryKeys(library: readonly LibraryEntry[], observedToolNames: readonly string[] = []) {
+  const keys = new Set<string>();
+  for (const item of library) {
+    if (item.kind !== 'engine') continue;
+    keys.add(item.path);
+    keys.add(item.name);
+    if (item.name.startsWith('@mycomind/')) keys.add(item.name.slice('@mycomind/'.length));
+  }
+  for (const alias of declaredPromptPackEngines(observedToolNames)) keys.add(alias);
+  return [...keys];
+}
+
+// Role descriptors expose the canonical roster without implying that any specialist has run.
+export function describeAgentRoles(roles: readonly { name: string; title: string; description: string }[]): CapabilityDescriptor[] {
+  return roles.map(role => ({
+    schemaVersion: 1, id: 'agent-role:' + role.name, kind: 'agent-role',
+    name: role.title, version: null, source: 'backend/app/agent_team.py', status: 'role_definition',
+    description: role.description, dependencies: [], tools: [], activation: 'not_assessed'
+  }));
+}
+
+// Installed persistent skills are indexed by metadata only; discovery never executes or trusts them.
+export function describePersistentSkills(skills: readonly { slug: string; name: string; description: string; source: string; engineIds?: string[]; toolNames?: string[] }[]): CapabilityDescriptor[] {
+  return skills.map(skill => ({
+    schemaVersion: 1, id: 'skill:persistent:' + skill.slug, kind: 'skill',
+    name: skill.name, version: null, source: skill.source, status: 'installed_unreviewed',
+    description: skill.description, dependencies: [...(skill.engineIds || [])], tools: [...(skill.toolNames || [])], activation: 'not_assessed'
+  }));
+}
+
+// Built-in procedures are discovered from the same definitions used by context selection.
+export function describeBuiltinSkills(skills: readonly { file: string; keywords: readonly string[] }[]): CapabilityDescriptor[] {
+  return skills.map(skill => ({
+    schemaVersion: 1, id: 'skill:' + skill.file, kind: 'skill',
+    name: skill.file.replace(/\.md$/, '').replace(/-/g, ' '), version: null,
+    source: 'backend/app/skills/' + skill.file, status: 'built_in',
+    description: 'Task-selected procedure: ' + skill.keywords.join(', '),
+    dependencies: [], tools: [], activation: 'not_assessed'
+  }));
+}
+
+export type McpToolSchemaInput = { name: string; description?: string; inputSchema?: unknown };
+
+/** Describe schemas actually returned by MCP tools/list; external schemas are data, never instructions. */
+export function describeMcpTools(serverId: string, serverName: string, tools: readonly McpToolSchemaInput[], runtimeStatus: 'local' | 'connected', observedAt = new Date().toISOString()): CapabilityDescriptor[] {
+  return tools.slice(0, 1000).flatMap(tool => {
+    if (!/^[a-zA-Z0-9_.:-]{1,128}$/.test(tool.name)) return [];
+    let inputSchema: Record<string, unknown> | undefined;
+    if (tool.inputSchema && typeof tool.inputSchema === 'object' && !Array.isArray(tool.inputSchema)) {
+      try {
+        const serialized = JSON.stringify(tool.inputSchema);
+        if (serialized && serialized.length <= 24_000) inputSchema = JSON.parse(serialized) as Record<string, unknown>;
+      } catch { /* Omit malformed schemas rather than failing discovery. */ }
+    }
+    const external = runtimeStatus === 'connected';
+    return [{
+      schemaVersion: 1 as const, id: 'mcp-tool:' + serverId + ':' + tool.name, kind: 'mcp-tool' as const,
+      name: tool.name, version: null, source: 'mcp:' + serverId, status: runtimeStatus,
+      description: `[${serverName}] ${(tool.description || 'MCP tool with no description supplied.').slice(0, 1800)}`,
+      dependencies: [], tools: [], activation: 'not_assessed' as const, serverId,
+      ...(inputSchema ? { inputSchema } : {}), runtimeStatus, schemaTrust: external ? 'external-untrusted' as const : 'native' as const,
+      observedAt
+    }];
+  });
+}
+
+export function describeVerifiedCapabilityLearnings(learnings: readonly { run_id: string; task: string; summary: string; reusableAssets: string[]; verification_json: string; created_at: string }[]): CapabilityDescriptor[] {
+  return learnings.map(item => {
+    let checks: string[] = [];
+    try {
+      const parsed = JSON.parse(item.verification_json) as Array<{ name?: string; status?: string }>;
+      checks = parsed.filter(check => check.status === 'passed' && typeof check.name === 'string').map(check => check.name!.slice(0, 160)).slice(0, 40);
+    } catch { /* A malformed historical record is not promoted into verified evidence. */ }
+    return {
+      schemaVersion: 1 as const, id: 'learning:' + item.run_id, kind: 'verified-learning' as const,
+      name: item.task.slice(0, 180), version: null, source: 'capability_learnings', status: 'verified',
+      description: item.summary, dependencies: [], tools: [], activation: 'not_assessed' as const,
+      reusableAssets: item.reusableAssets.slice(0, 20), verificationChecks: checks, verifiedAt: item.created_at
+    };
+  }).filter(item => item.verificationChecks?.length);
 }

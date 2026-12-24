@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-23 (autonomous-agent architecture pass; repository-level inspection and focused verification)
+**Last inspected:** 2026-12-24 (Capability Exchange skill dependency mapping, engine manifest federation and catalog-backed engine registry; focused tests and typecheck)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -9,6 +9,20 @@ Status meanings:
 - **Unverified live:** code/tests exist but real provider/runtime operation has not been certified.
 - **Missing:** required capability has not been found in the inspected active path.
 - **Legacy/reference:** preserved older implementation; not assumed to be active Unified runtime.
+
+## Capability discovery and skills
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Component-foundry and Prompt Pack metadata search | `apps/server/src/providers/capability-exchange.ts` and existing catalog sources | Federated read-only search; no source catalog is copied or activated |
+| Built-in document skills | `BUILT_IN_SKILLS` in `apps/server/src/agent-workspace.ts` | Four definitions searchable; task-context retrieval remains relevance-bounded |
+| Persistent specialist skill metadata | `listPersistentSkillMetadata` reads bounded frontmatter from `~/.mycomind/workspace/agent/skills` | 26 installed skills discovered locally; symlink entries rejected, marked `installed_unreviewed`; no execution or trust promotion |
+| Specialist role metadata | `listAgentRoleMetadata` reads the canonical `roster()` from `backend/app/agent_team.py` | Seven role definitions searchable; read-only metadata bridge, no project configuration or agent spawn; execution remains separately unverified |
+| Live MCP tool schemas | `mycomind_live_tool_search` in `project-mcp-gateway.ts` calls `tools/list` on enabled MCP servers and includes native gateway schemas | Live discovery at query time; external schemas are bounded and marked `external-untrusted`; discovery does not invoke tools or certify execution |
+| Verified capability learnings | `searchCapabilityLearnings` and `describeVerifiedCapabilityLearnings` | Federates only records written after independent verification passed; includes passed checks and reusable asset paths; past success is not current proof |
+| MCP process lifecycle | `project-mcp-gateway.ts` and `original-tools-mcp.ts` | Explicit stdin-EOF shutdown now closes upstream MCP transports and the original Python worker; avoids orphaning stdio child processes when an agent disconnects |
+| Capability reference inspection | `resolveCapabilityReferences` and prompt-pack MCP tool | Declared tool/engine aliases only; runtime health and lifecycle are not verified |
+| Prompt Pack catalog validation | `packages/prompt-pack-engine/src/index.ts` | Null prompt counts are treated as unknown source metadata; invalid numeric counts still fail validation |
 
 ## Agent workforce and orchestration
 
@@ -66,7 +80,7 @@ Status meanings:
 
 ## Autonomous-agent architecture gaps confirmed — 2026-12-23
 
-- **Capability discovery is still fragmented:** the existing component-foundry library index now contains 50 engine/package/studio records (up from 44), including the newly extracted Prompt Pack, document, media and book packages. However, package manifests, built-in skills, Codex-discoverable skills, the private Prompt Pack catalog, live MCP tool schemas and the SQLite agent capability catalog remain separate sources. Build a federated read-only Capability Exchange over them; do not migrate or duplicate their underlying source-of-truth data.
+- **Capability discovery is still fragmented:** the existing component-foundry library index now contains 50 engine/package/studio records (up from 44), including the newly extracted Prompt Pack, document, media and book packages. The read-only Capability Exchange now federates library entries, Prompt Pack records, four built-in document skills, 26 persistent skill metadata records and verified learning records. The project gateway exposes a unified `mycomind_capability_search` that combines these sources with native and live MCP schemas in one query. Engine package manifests, live MCP tool schemas and verified learnings remain separate source records; seven canonical Python agent roles are now included as metadata. Skill frontmatter can explicitly declare engine IDs and tool names; absent declarations are not inferred. The unified results now include catalog-resolution labels and a read-only engine registry derived from the eight component-foundry engine entries plus observed tool-backed aliases. Manifest metadata is attached to all library/package descriptors, not just engines. No installed skill currently declares engine/tool dependencies in frontmatter, so none are inferred or fabricated. Read-only manifest inspection now covers all 50 component-library entries: 48 supported manifests were parsed, while two entries have no manifest and are explicitly reported as missing. The current catalog contains 33 declared internal package edges and zero uncatalogued `@mycomind`/`@mailmypdf` dependency names. Package scripts are exposed by name only; no script or package code is executed. The dependency graph is name-resolved metadata only; version-range compatibility, export-target existence, package build health and runtime health are not yet validated. Continue federating sources without migrating or duplicating their source-of-truth data.
 - **Context assembly has no shared budget policy:** conversation and project paths independently assemble identity, skills, memory, handoffs, cognition, evolution, world-model and environment context. The foundation loader is bounded at 24,000 characters, but the total prompt is not centrally budgeted, deduplicated or freshness-ranked. Create one shared context assembler with explicit per-source budgets and relevance/provenance ordering.
 - **Delegation remains provider-specific:** native multi-agent execution is implemented through Codex. The Python team bridge is currently prepared only when Codex is already the selected provider; an automatic failover to Codex can lack that prepared role context. Keep one provider-independent task/role plan and provider-specific execution adapters; do not introduce another orchestration framework.
 - **Verification needs task contracts:** source keyword matching plus build/HTTP/browser smoke checks do not prove feature-level acceptance. Introduce separately stored acceptance contracts and observable workflow checks; only contract-backed independent verification should promote a run into verified capability learning.

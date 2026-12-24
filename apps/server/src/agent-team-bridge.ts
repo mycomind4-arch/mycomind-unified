@@ -59,6 +59,19 @@ async function loadArchitectureContext(repositoryRoot: string): Promise<string> 
   ].join('\n\n');
 }
 
+/** Read-only metadata bridge to the canonical Python role roster; does not configure a project or spawn agents. */
+export async function listAgentRoleMetadata(): Promise<Array<{ name: string; title: string; description: string }>> {
+  const repositoryRoot = resolve(process.env.MYCOMIND_SOURCE_ROOT || process.cwd());
+  const python = process.env.MYCOMIND_PYTHON?.trim() || 'python3';
+  const script = 'import json; from backend.app.agent_team import roster; print(json.dumps(roster()["agents"]))';
+  const { stdout } = await execFileAsync(python, ['-c', script], {
+    cwd: repositoryRoot, timeout: 8_000, maxBuffer: 256 * 1024, env: process.env
+  });
+  const roles = JSON.parse(stdout) as Array<{ name?: string; title?: string; description?: string }>;
+  return roles.filter(role => typeof role.name === 'string' && typeof role.title === 'string' && typeof role.description === 'string')
+    .map(role => ({ name: role.name!, title: role.title!, description: role.description! }));
+}
+
 /** Connects the existing Python agent roster/planner and canonical architecture records to an active run. */
 export async function prepareAgentTeam(projectPath: string, task: string): Promise<AgentTeamContext> {
   const project = resolve(projectPath);

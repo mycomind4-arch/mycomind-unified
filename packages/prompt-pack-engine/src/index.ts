@@ -8,7 +8,7 @@ export type PromptPackRecord = {
   sourceNotes: string;
   workflow: string[];
   safety: string[];
-  promptCount?: number;
+  promptCount?: number | null;
   specFile?: string;
   dossierFile?: string;
   skillInstalled?: boolean;
@@ -27,7 +27,7 @@ export function validatePackCatalog(records: readonly PromptPackRecord[]): strin
     if (!record.name?.trim() || !record.domain?.trim() || !record.description?.trim()) issues.push(`${prefix}: name, domain and description are required.`);
     if (!['recovered','source_bounded','partial','pointer_only','review_required'].includes(record.status)) issues.push(`${prefix}: invalid source status.`);
     if (!Array.isArray(record.workflow) || !Array.isArray(record.safety)) issues.push(`${prefix}: workflow and safety must be arrays.`);
-    if (record.promptCount !== undefined && (!Number.isInteger(record.promptCount) || record.promptCount < 0)) issues.push(`${prefix}: promptCount must be a non-negative integer.`);
+    if (record.promptCount != null && (!Number.isInteger(record.promptCount) || record.promptCount < 0)) issues.push(`${prefix}: promptCount must be a non-negative integer.`);
     for (const file of [record.specFile, record.dossierFile]) {
       if (file && (file.startsWith('/') || file.split(/[\/]/).some(part => part === '..' || part === '.'))) issues.push(`${prefix}: source filenames must be relative basenames.`);
     }

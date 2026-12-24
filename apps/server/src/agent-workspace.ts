@@ -1,4 +1,5 @@
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentWorkspacePath } from './config/paths';
@@ -180,12 +181,72 @@ const ORDER = ['SOUL.md','IDENTITY.md','HEART.md','BRAIN.md','AGENTS.md','USER.m
 const MAX_FILE_CHARS = 5000;
 const MAX_TOTAL_CHARS = 24000;
 
-const BUILT_IN_SKILLS = [
+export const BUILT_IN_SKILLS = [
   { file: 'document-processing.md', keywords: ['document', 'pdf', 'file', 'extract', 'convert', 'ocr', 'form'] },
   { file: 'document-intelligence.md', keywords: ['document', 'pdf', 'invoice', 'contract', 'table', 'ocr', 'extract', 'classify', 'image'] },
   { file: 'document-privacy-review.md', keywords: ['pii', 'privacy', 'redact', 'sensitive data', 'personal data', 'ssn', 'disclose'] },
   { file: 'document-packet-assembly.md', keywords: ['packet', 'enclosure', 'exhibit', 'assemble', 'supporting documents'] }
 ] as const;
+
+export type PersistentSkillMetadata = { slug: string; name: string; description: string; source: string; engineIds: string[]; toolNames: string[] };
+
+/** Read frontmatter only; installed procedures remain untrusted and are never activated by discovery. */
+export async function listPersistentSkillMetadata(root = agentWorkspacePath): Promise<PersistentSkillMetadata[]> {
+  const skillsRoot = resolve(root, 'skills');
+  const results: PersistentSkillMetadata[] = [];
+  try {
+    const entries = await readdir(skillsRoot, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const skillPath = resolve(skillsRoot, entry.name, 'SKILL.md');
+      try {
+        // O_NOFOLLOW closes the lstat/read race; read only a small frontmatter prefix.
+        const handle = await open(skillPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          if (!(await handle.stat()).isFile()) continue;
+          const prefix = Buffer.alloc(8192);
+          const { bytesRead } = await handle.read(prefix, 0, prefix.length, 0);
+          const content = prefix.toString('utf8', 0, bytesRead);
+          const frontmatter = content.match(/^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+          const header = frontmatter?.[1] ?? '';
+          const lines = header.split(/\r?\n/);
+          const readField = (key: string) => {
+            const line = lines.find(value => value.startsWith(key + ':'));
+            return (line?.slice(key.length + 1) ?? '').trim().replace(/^['"]|['"]$/g, '');
+          };
+          const readList = (...keys: string[]) => {
+            const values: string[] = [];
+            for (const key of keys) {
+              const index = lines.findIndex(value => value.startsWith(key + ':'));
+              if (index < 0) continue;
+              const raw = lines[index].slice(key.length + 1).trim();
+              if (raw.startsWith('[') && raw.endsWith(']')) {
+                values.push(...raw.slice(1, -1).split(',').map(value => value.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean));
+              } else if (!raw) {
+                for (let cursor = index + 1; cursor < lines.length && /^\s+-\s+/.test(lines[cursor]); cursor++) {
+                  values.push(lines[cursor].replace(/^\s+-\s+/, '').trim().replace(/^['"]|['"]$/g, ''));
+                }
+              }
+            }
+            return [...new Set(values.filter(value => /^[a-zA-Z0-9_.:@/-]{1,160}$/.test(value)))].slice(0, 50);
+          };
+          const name = readField('name') || entry.name.replace(/[-_]/g, ' ');
+          const description = readField('description') || 'Installed specialist procedure; inspect source before use.';
+          results.push({ slug: entry.name, name, description, source: 'agent-workspace/skills/' + entry.name + '/SKILL.md',
+            engineIds: readList('engineIds', 'engine_ids', 'engines'), toolNames: readList('toolNames', 'tool_names', 'tools') });
+        } finally {
+          await handle.close();
+        }
+        if (results.length >= 200) break;
+      } catch {
+        // Ignore unreadable, malformed or non-regular skill files.
+      }
+    }
+  } catch {
+    // A missing skill directory is an empty catalog.
+  }
+  return results.sort((a, b) => a.slug.localeCompare(b.slug));
+}
 
 async function loadRelevantSkillContext(taskText: string, maxChars: number, root = agentWorkspacePath): Promise<string> {
   const query = taskText.toLocaleLowerCase();

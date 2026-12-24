@@ -276,10 +276,14 @@ Details: docs/DOCUMENT-CAPABILITY-TOOLKIT.md.
 - [x] Normalize library search/inspection matching for scoped and hyphenated package names.
 - [x] Recognize and preserve `LICENSE-MAILMYPDF` and `UPSTREAM-NOTICES.md` during inspection and staging; mark unlicensed first-party packages internal-only.
 - [x] Extend the live library composition acceptance with discovery, license-preservation, staging, build and browser checks.
-- [ ] Federate package manifests, component-foundry entries, skills, Prompt Pack catalog, active MCP tool schemas and verified capabilities into a common read-only metadata view.
+- [x] Federate the component-foundry index, Prompt Pack catalog, built-in/persistent skills, canonical agent roles, verified learnings, native tool schemas and live schemas from enabled MCP servers into the project gateway `mycomind_capability_search`. Engine manifests are now read-only federated for catalogued engines; wider library manifest coverage and package-level validation remain follow-up work. Skill dependency mapping reads explicit frontmatter only.
 - [ ] Add source provenance, license/authority status, runtime compatibility, dependencies, permissions, verification results, versions and lifecycle status to each capability descriptor.
 - [x] Add dynamic relevance-based retrieval of persistent specialist skills into MycoMind's native conversation/project context; do not load every skill into every prompt.
-- [ ] Add explicit skill-to-engine/tool dependency mapping and federated metadata over the separate source-of-truth catalogs.
+- [x] Add explicit skill-to-engine/tool dependency mapping from optional skill frontmatter (`engineIds`/`engine_ids`/`engines` and `toolNames`/`tool_names`/`tools`); do not infer missing references. Unified results distinguish catalog-resolved engine references, schema-observed tool references, unresolved references, and runtime verification (which remains false).
+- [x] Add a read-only engine registry from the checked-in component-foundry engine entries and explicit prompt-pack tool-backed aliases. It does not import or execute package code.
+- [x] Federate bounded, read-only `package.json` and PEP 621 `pyproject.toml` metadata for all 50 component-library entries (48 parsed, two missing), including dependency names, optional/dev dependencies, script names and export names. Manifest code is never executed.
+- [x] Link declared `@mycomind/*` and `@mailmypdf/*` package dependencies to component-library entries; the current catalog yields 33 internal edges and zero uncatalogued internal names. This is name resolution only.
+- [ ] Validate dependency version ranges, export-target existence, package build health and license/provenance metadata across the federated library manifest graph.
 - [ ] Add review, stage, test, activate, disable, update and rollback lifecycle operations with source pinning and explicit permissions.
 
 Acceptance: the agent can discover a capability from one coherent index, inspect its trust/compatibility contract, reuse it safely and prove it works without duplicating its source of truth or installing unreviewed code.
@@ -295,3 +299,20 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [x] Focused tests: 14/14 passed across agent-workspace.test.ts and document-tools.test.ts. Monorepo TypeScript check passed after source fixes and again after the final test-only additions.
 - [ ] Still open: live ClamAV/Docling/Anthropic certification, OCR, actual redaction renderer, full browser journeys, complete Capability Exchange lifecycle manager and tool/engine factory with immutable verifier/sandbox/policy boundaries.
 - [ ] No full monorepo test suite or root production build was run in this checkpoint. No commit, push, merge or deployment was performed.
+
+
+### Persistent specialist skill metadata federation — 2026-12-24
+
+- [x] Expose metadata from the existing persistent skill directory through the Capability Exchange; no new registry or copied skill content.
+- [x] Read frontmatter only, cap discovery at 200 entries, skip symlinked directories/files and unreadable entries, and label installed skills `installed_unreviewed` without activating them.
+- [x] Verified 26 persistent skill records on the local workspace and added focused tests for metadata extraction and symlink rejection.
+- [x] Capability Exchange now searches component-foundry, Prompt Pack records, four built-in document skills and persistent skill metadata.
+- [ ] Still open: dependency version/export-target validation, source/license/security review, schema change tracking and review/approval/lifecycle operations. Canonical agent-role metadata and verified learning records are searchable; role execution is not implied.
+- [x] Fixed a live MCP blocker in the existing catalog validator: `promptCount: null` means unknown, not invalid; non-integer and negative numeric counts remain rejected.
+- [x] Added read-only agent-role metadata through the existing Python `roster()` function; role discovery does not configure project files or spawn agents.
+- [x] Added live MCP schema discovery in the project gateway; it fetches `tools/list` from each enabled MCP server and includes native local schemas. External schemas are bounded and marked untrusted; discovery does not execute tools.
+- [x] Added verified capability-learning records to the general capability search, preserving passed-check evidence and reusable asset paths.
+- [x] Fixed stdio MCP EOF lifecycle in the project gateway and Original MycoMind Tools server. The SDK transport does not handle stdin EOF itself; gateway shutdown now closes upstream transports/browser resources, and the Original Tools server gracefully stops its Python worker.
+- [x] Found and cleaned 54 orphaned MCP roots (174 total process-tree members, approximately 237.5 MB combined RSS). The roots were adopted by PID 1 and the gateway roots had no HTTP listener; after cleanup, zero orphaned MycoMind MCP roots remained.
+- [x] EOF acceptance: the Original Tools server exited cleanly using the configured MycoMind Python venv; the project gateway completed a live unified capability search through `StdioClientTransport`, returned the GitHub schema and source counts, then exited cleanly on client disconnect. Zero orphan roots remained afterward.
+- [x] Focused tests: 22/22 passed; monorepo TypeScript typecheck and `git diff --check` passed. Live MCP searches returned the expected FundFlow prompt-pack/persistent-skill records and the Researcher role. A live gateway search returned the actual `github_search_code` schema from the enabled Original MycoMind Tools server. The same sources are combined in one gateway `mycomind_capability_search`; live end-to-end smoke returned the connected `github_search_code` schema and reported 50 library entries, 51 Prompt Packs, four built-in skills, 26 persistent skills, seven agent roles and 218 native/live MCP tool schemas. The current verified-learning store contains zero records, so learning search is integrated but has no existing results yet. No full suite, production build, commit, push or deployment was performed.

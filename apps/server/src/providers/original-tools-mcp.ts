@@ -20,6 +20,33 @@ let sequence = 0;
 let tools: ToolSpec[] = [];
 const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
 
+let shutdownPromise: Promise<void> | undefined;
+async function shutdownRuntime() {
+  shutdownPromise ??= (async () => {
+    const worker = child;
+    child = undefined;
+    for (const waiter of pending.values()) waiter.reject(new Error('Original MycoMind tool server is shutting down.'));
+    pending.clear();
+    if (!worker || worker.exitCode !== null) return;
+    await new Promise<void>(resolveShutdown => {
+      const timer = setTimeout(() => {
+        if (worker.exitCode === null) worker.kill('SIGKILL');
+        resolveShutdown();
+      }, 1500);
+      timer.unref();
+      worker.once('exit', () => { clearTimeout(timer); resolveShutdown(); });
+      worker.kill('SIGTERM');
+    });
+  })();
+  return shutdownPromise;
+}
+const exitAfterShutdown = () => { void shutdownRuntime().finally(() => process.exit(0)); };
+process.once('SIGINT', exitAfterShutdown);
+process.once('SIGTERM', exitAfterShutdown);
+// The MCP SDK's StdioServerTransport listens for data/error but not stdin EOF.
+// Without this handler the Python worker keeps this MCP server alive after its client exits.
+process.stdin.once('end', exitAfterShutdown);
+
 function startRuntime() {
   if (child && child.exitCode === null) return;
   child = spawn(python, [runtimePath], {
@@ -105,7 +132,7 @@ const catalogTool: ToolSpec = {
   description: `Search the complete original MycoMind tool inventory. Returns all imported tool definitions, risk, availability and argument schemas. Every imported tool is discoverable; medium/high-risk execution uses one-time owner approval.`,
   inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Optional search text.' }, includeRestricted: { type: 'boolean', description: 'Include approval-gated tools. Defaults to true.' } }, additionalProperties: false }
 };
-await initialize();
+try { await initialize(); } catch (error) { await shutdownRuntime(); throw error; }
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [...tools.map(item => ({
     ...item,
@@ -168,5 +195,3 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
 });
 const transport = new StdioServerTransport();
 await server.connect(transport);
-process.once('SIGINT', () => { child?.kill('SIGTERM'); process.exit(0); });
-process.once('SIGTERM', () => { child?.kill('SIGTERM'); process.exit(0); });

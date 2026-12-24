@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureAgentWorkspace, loadAgentWorkspaceContext } from './agent-workspace';
+import { ensureAgentWorkspace, listPersistentSkillMetadata, loadAgentWorkspaceContext } from './agent-workspace';
 
 const roots: string[] = [];
 async function tempRoot() {
@@ -70,5 +70,45 @@ describe('persistent agent workspace', () => {
     const context = await loadAgentWorkspaceContext(root, 'Prepare a grant funding application and cash forecast.');
     expect(context).toContain('FundFlow Grant Writing OS');
     expect(context).not.toContain('Deal Closer OS');
+  });
+});
+
+
+describe('persistent skill metadata discovery', () => {
+  it('indexes frontmatter only and keeps installed skills untrusted', async () => {
+    const root = await tempRoot();
+    const skillDir = join(root, 'skills', 'fundflow-grant-writing-os');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), [
+      '---',
+      'name: "FundFlow Grant Writing OS"',
+      'description: "Grant eligibility, application strategy and funding forecasts."',
+      'engineIds:',
+      '  - packages/document-intelligence-engine',
+      'toolNames: [mycomind_document_extract]',
+      '---',
+      '',
+      '# Private procedure body must not be indexed.'
+    ].join('\n'));
+    const skills = await listPersistentSkillMetadata(root);
+    expect(skills).toEqual([{
+      slug: 'fundflow-grant-writing-os', name: 'FundFlow Grant Writing OS',
+      description: 'Grant eligibility, application strategy and funding forecasts.',
+      source: 'agent-workspace/skills/fundflow-grant-writing-os/SKILL.md',
+      engineIds: ['packages/document-intelligence-engine'], toolNames: ['mycomind_document_extract']
+    }]);
+  });
+
+  it('skips symlinked skill directories and skill files', async () => {
+    const root = await tempRoot();
+    const external = await tempRoot();
+    await mkdir(join(root, 'skills', 'linked-directory'), { recursive: true });
+    await writeFile(join(external, 'SKILL.md'), '---\nname: escaped\ndescription: escaped\n---\n');
+    await rm(join(root, 'skills', 'linked-directory'), { recursive: true });
+    await symlink(external, join(root, 'skills', 'linked-directory'));
+    const regular = join(root, 'skills', 'linked-file');
+    await mkdir(regular, { recursive: true });
+    await symlink(join(external, 'SKILL.md'), join(regular, 'SKILL.md'));
+    expect(await listPersistentSkillMetadata(root)).toEqual([]);
   });
 });
