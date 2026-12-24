@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ensureAgentWorkspace, loadAgentWorkspaceContext } from './agent-workspace';
@@ -43,5 +43,32 @@ describe('persistent agent workspace', () => {
     expect(context).toContain('MYCOMIND PERSISTENT AGENT FOUNDATION');
     expect(context).toContain('SOUL.md');
     expect(context.length).toBeLessThanOrEqual(25000);
+  });
+
+  it('loads only task-relevant built-in skills into the agent context', async () => {
+    const root = await tempRoot();
+    const context = await loadAgentWorkspaceContext(root, 'Extract this PDF and check it for PII before disclosure.');
+    expect(context).toContain('Document Processing Skill');
+    expect(context).toContain('Document Intelligence Skill');
+    expect(context).toContain('Document Privacy Review Skill');
+    expect(context).not.toContain('Document Packet Assembly Skill');
+  });
+
+  it('discovers task-relevant skills from the persistent MycoMind skill directory', async () => {
+    const root = await tempRoot();
+    const skillDir = join(root, 'skills', 'fundflow-grant-writing-os');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), [
+      '---',
+      'name: mycomind-fundflow-grant-writing-os',
+      'description: "FundFlow grant funding eligibility, application strategy and financial forecasting."',
+      '---',
+      '',
+      '# FundFlow Grant Writing OS',
+      'Use verified eligibility evidence and transparent financial forecasts.'
+    ].join('\n'));
+    const context = await loadAgentWorkspaceContext(root, 'Prepare a grant funding application and cash forecast.');
+    expect(context).toContain('FundFlow Grant Writing OS');
+    expect(context).not.toContain('Deal Closer OS');
   });
 });

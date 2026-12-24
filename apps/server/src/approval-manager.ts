@@ -1,6 +1,7 @@
 import { callPluginTool } from './plugin-manager';
 import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
+import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
@@ -41,6 +42,18 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), process };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved workspace check failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_document_remote_extract' || row.tool_name === 'mycomind_document_remote_visual_analyze') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This remote document approval could not be consumed.');
+    try {
+      const result = await executeApprovedDocumentRemoteApproval(id);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved remote document processing failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

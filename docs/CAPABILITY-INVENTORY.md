@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-19  
+**Last inspected:** 2026-12-23 (autonomous-agent architecture pass; repository-level inspection and focused verification)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -23,7 +23,7 @@ Status meanings:
 | Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace and calls prepareAgentTeam | Integrated in code; live native specialist execution remains unverified |
 | Task-specific agent creation | Adaptive instructions tell coordinator to create temporary task-specific specialists | Depends on actual native Codex subagent capability; not a MycoMind-owned general agent factory yet |
 | Independent QA/security | Role definitions and task-aware review profile exist | Reviewer identity/evidence attribution and separation from implementers still need runtime enforcement |
-| Model routing and execution budgets | `apps/server/src/agents/agent-runtime.ts` and Codex adapter | Task-aware model default, bounded concurrency, total specialist assignment caps and hard run timeout implemented; per-agent token/cost metering and least-cost multi-provider selection remain open |
+| Model routing and execution budgets | `apps/server/src/agents/agent-runtime.ts`, Codex adapter, chat-agent and run-manager | Raw user task is classified before context composition; class is propagated explicitly through provider routing, and task-class concurrency ceilings apply to both conversation and project runs. Codex subagent model/timeout/budget controls are implemented; per-agent token/cost metering, least-cost multi-provider selection and live delegation remain open |
 
 ## Persistent memory and continuity
 
@@ -61,8 +61,19 @@ Status meanings:
 | Plugin/MCP registry and local gateway | `plugin-manager.ts`, `project-mcp-gateway.ts` | Implemented in code; provider availability is connection-dependent |
 | Adaptive Workspace UI | AdaptiveWorkspace receives project-run and ordinary-conversation activity signals from App | Event-driven activation implemented in code; live browser journey and mode correctness still need certification |
 | Preview and verification | Run manager, preview manager, verification manager, bounded repair and Git checkpoint code | Implemented for project-run path; verify per workflow |
-| Reusable package/library | Component foundry catalog and library MCP tools | Implemented; inspect item/license before staging |
+| Reusable package/library | `packages/component-foundry/library-index.json` and `mycomind-library-mcp.ts` | Curated index now has 50 engine/package/studio entries, including six newly surfaced Prompt Pack, document, media and book capabilities. Search normalizes scoped/hyphenated names; inspect/stage preserves MailMyPDF MIT notices and internal-only notices. Local MCP composition acceptance passed |
 | Minimal chat-first interface | App and Adaptive Workspace work in progress | Preserve current direction; no dashboard expansion |
+
+## Autonomous-agent architecture gaps confirmed — 2026-12-23
+
+- **Capability discovery is still fragmented:** the existing component-foundry library index now contains 50 engine/package/studio records (up from 44), including the newly extracted Prompt Pack, document, media and book packages. However, package manifests, built-in skills, Codex-discoverable skills, the private Prompt Pack catalog, live MCP tool schemas and the SQLite agent capability catalog remain separate sources. Build a federated read-only Capability Exchange over them; do not migrate or duplicate their underlying source-of-truth data.
+- **Context assembly has no shared budget policy:** conversation and project paths independently assemble identity, skills, memory, handoffs, cognition, evolution, world-model and environment context. The foundation loader is bounded at 24,000 characters, but the total prompt is not centrally budgeted, deduplicated or freshness-ranked. Create one shared context assembler with explicit per-source budgets and relevance/provenance ordering.
+- **Delegation remains provider-specific:** native multi-agent execution is implemented through Codex. The Python team bridge is currently prepared only when Codex is already the selected provider; an automatic failover to Codex can lack that prepared role context. Keep one provider-independent task/role plan and provider-specific execution adapters; do not introduce another orchestration framework.
+- **Verification needs task contracts:** source keyword matching plus build/HTTP/browser smoke checks do not prove feature-level acceptance. Introduce separately stored acceptance contracts and observable workflow checks; only contract-backed independent verification should promote a run into verified capability learning.
+- **Checkpoint semantics need an owner-policy review:** Git checkpoints currently commit the pre-run working tree and post-run changes locally so they can be rolled back. This is distinct from push/deployment, but it can put pre-existing user edits into local commits. Preserve current tested rollback behavior until a replacement is designed; evaluate private refs or isolated snapshots and make the policy explicit.
+- **Provider selection is not yet fully resource-aware:** current routing primarily follows preference, availability, quota/auth cooldown and mutation-safe failover. It does not yet optimize across task suitability, measured latency, cost and per-agent usage.
+- **Tool/process overhead needs measurement:** each Codex run can start a local MCP gateway process, while built-in providers run as separate processes. Several instances were visible during this inspection, but their cost and ownership have not yet been measured. Instrument first; consolidate only if a measured bottleneck exists.
+- **Memory remains mostly lexical:** SQLite/FTS5 and provenance-aware records are a sound local-first foundation, but associative, temporal and contradiction-aware retrieval need a repeatable benchmark before adding another database or vector service.
 
 ## Evidence and verification limits
 
@@ -228,3 +239,39 @@ Verification note: focused filesystem tests were added for filename search, opti
 - SQLite task handoffs now persist individual specialist assignments and lifecycle evidence; task list/detail APIs and resumed-task context include the records.
 - Typecheck passed and the focused suite passed 16 tests across 4 files. Live provider delegation remains unverified due to the signed-in Codex account's current usage limit.
 - Per-agent token/cost metering, independent reviewer attribution/separation and single-writer conflict enforcement remain incomplete.
+
+
+## Prompt-pack capability library — 2026-12-23
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Source catalog | `packages/prompt-pack-engine/catalog.seed.json`; local `~/.mycomind/prompt-packs/catalog.json` | 51 systems, editions and prompt-library records; source completeness is explicit; 22 pointer-only records remain uninstalled. |
+| Prompt-pack skills | `scripts/install-prompt-pack-library.mjs`; `~/.agents/skills/mycomind-*/SKILL.md` and `~/.mycomind/workspace/agent/skills/` | 26 skills installed and mirrored into Codex's user skill directory; three review-required systems and pointer-only packs are not activated. |
+| Source dossier retrieval | Local `~/.mycomind/prompt-packs/dossiers/*.txt` | 28 PDF dossiers extracted to text; original archive files remain unchanged; retrieval is chunked. |
+| Build-spec retrieval | Local `~/.mycomind/prompt-packs/specs/` | 35 Markdown specifications copied; no missing registered spec files. |
+| Deterministic prompt-pack engines | `packages/prompt-pack-engine/src/index.ts` | Catalog validation/search, workflow gate, problem-priority score, Proof or Kill verdict, amortization, FundFlow scorecard, billable capacity, true rate, offer margin, pipeline forecast and cash forecast implemented; further domain engines require source-specific verification. |
+| MCP tool surface | `apps/server/src/providers/mycomind-prompt-packs-mcp.ts`; built-in registration in `plugin-manager.ts` | Fifteen tools defined for catalog discovery, source search/reading, workflow gates and deterministic calculations; live provider integration test pending. |
+| Public source/IP isolation | Data stored under `~/.mycomind/prompt-packs`, outside the repository | Proprietary source text is not copied into the public Git repository. |
+
+See `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md` for the complete source/recovery boundary and next implementation steps.
+
+
+## MailMyPDF document capability extraction — 2026-12-23
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Existing PDF editor reuse | packages/pdf-engine | Existing page operations, AcroForm inspect/fill, image-to-PDF, viewer/annotations and browser OCR reused; no duplicate editor imported |
+| Document intelligence engine | packages/document-intelligence-engine | Local PDF.js server extraction, page provenance and scanned detection; Docling and Anthropic adapters; structured schema/source validation. Remote adapters require explicit owner authorization and configuration |
+| Document security engine | packages/document-security-engine | SHA-256, source provenance, conservative US-pattern PII candidate detection and fail-closed human privacy-review contracts. Detector is incomplete; no real redaction renderer |
+| Packet engine | packages/document-packet-engine | Storage-injected letter PDF generation, PDF/image enclosure assembly, hash verification, page counts and manifest/exhibit helpers |
+| Malware scanner service | services/document-malware-scanner | ClamAV HTTP service, Docker Compose and mocked service tests; not started, configured or production-certified |
+| Native MCP tools | apps/server/src/providers/document-tools.ts, registered by project-mcp-gateway.ts | Nine document tools, including read-only remote-approval status. Remote Docling/Anthropic operations use one-time high-risk owner approvals bound to file/provider fingerprints; all local file operations require owner-approved filesystem roots |
+| Binary filesystem operations | readApprovedBinaryFile() / createApprovedBinaryFile() in local-filesystem.ts | Bounded reads, read-write root requirement, symlink/path checks, 0600 no-overwrite output creation |
+| Document skills | backend/app/skills/document-*.md; dynamic retrieval in agent-workspace.ts | Four built-in skills plus 26 prompt-pack skills are available through task-matched retrieval from the persistent MycoMind skill directory; system/runtime/permission boundaries remain higher priority |
+| Source licensing | Each extracted package's LICENSE-MAILMYPDF and UPSTREAM-NOTICES.md | Extracted from local MailMyPDF commit d10dac47e831060bd2437306b4bd30271f67a994 under preserved MIT notice; Supabase vault, billing and mailing code excluded |
+
+Historical extraction verification 2026-12-23: document intelligence 16/16, security 3/3, packet 2/2, malware service 23/23 and earlier agent-workspace/filesystem/document suites passed. Compatibility continuation: focused agent-workspace/document-tool regression suite passed 14/14; monorepo typecheck passed after the application source fixes and again after the final test-only additions. No live scanner, Docling or Anthropic service was configured or called. See docs/DOCUMENT-CAPABILITY-TOOLKIT.md for provider setup and remaining gaps.
+
+## Cross-conversation continuity update - 2026-12-23
+
+The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (6 pages) are the source conversations for the capability-acquisition program. Their consolidated next steps are recorded in ~/Desktop/plan.pdf and the canonical live roadmap. The 26 prompt-pack skills now load natively from the persistent MycoMind skill directory; no separate skill runtime was introduced. See docs/PROMPT-PACK-CAPABILITY-LIBRARY.md.

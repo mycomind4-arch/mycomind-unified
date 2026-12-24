@@ -1,0 +1,313 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-23",
+  "target": "MycoMind Unified",
+  "acquisition_program": {
+    "automations": [
+      {
+        "id": "Automation_f4cb179c29888191a6d35ef2fc6f917e",
+        "name": "Capability Discovery",
+        "role": "source discovery and provenance ledger",
+        "enabled": false,
+        "status": "disabled_pending_owner_resume"
+      },
+      {
+        "id": "Automation_2ddb4e34eb348191a519e926d31208a0",
+        "name": "Capability Extraction & Integration",
+        "role": "compatibility-first extraction, adapters and tests",
+        "enabled": false,
+        "status": "disabled_pending_owner_resume"
+      },
+      {
+        "id": "Automation_6c6d18797e888191bc451f27a2b6361c",
+        "name": "Capability Synthesis & QA",
+        "role": "composite capability design, deduplication and validation",
+        "enabled": false,
+        "status": "disabled_pending_owner_resume"
+      }
+    ],
+    "cadence": "Disabled during the cross-conversation compatibility re-audit. Re-enable only after the owner explicitly authorizes activation."
+  },
+  "local_sources": {
+    "primary_archive": "/Users/macdizzle/Projects/Legacy-Asset-Productization/OS-Systems",
+    "source_folders": 31,
+    "consolidated_files": 739,
+    "nonempty_google_doc_pointers": 515,
+    "prompt_pack_catalog_records": 51,
+    "catalog_status": {
+      "recovered": 9,
+      "source_bounded": 16,
+      "partial": 1,
+      "review_required": 3,
+      "pointer_only": 22
+    },
+    "installed_skills": 26,
+    "dossier_text_extractions": 28,
+    "build_spec_markdown_copies": 35,
+    "source_store": "~/.mycomind/prompt-packs",
+    "source_gaps": [
+      "22 pointer-only records have no recovered document bodies; do not reconstruct from filenames.",
+      "3 review-required source systems remain inactive pending review."
+    ],
+    "local_projects_root": "/Users/macdizzle/Projects",
+    "local_scan_status": "Top-level project roots and selected project trees inventoried; full recursive source-level audit remains in progress."
+  },
+  "mycomind_unified": {
+    "repository": "mycomind4-arch/mycomind-unified",
+    "local_path": "/Users/macdizzle/Projects/MyCoMind-Unified",
+    "library_index_entries": 50,
+    "library_index_kinds": {
+      "engine": 3,
+      "package": 39,
+      "adapter": 1,
+      "collection": 1
+    },
+    "integrated_prompt_pack_skills": 26,
+    "prompt_pack_mcp_tools": 15,
+    "prompt_pack_engine_functions": [
+      "catalog validation/search",
+      "evidence and human-approval workflow gate",
+      "source-defined problem priority",
+      "Proof or Kill verdict",
+      "creative-finance amortization"
+    ],
+    "existing_reusable_packages": [
+      "document-intelligence-engine",
+      "pdf-engine",
+      "search-knowledge-engine",
+      "evidence-graph-engine",
+      "veritio-evidence-engine",
+      "civicsignal-contracts",
+      "workflow-engine",
+      "observability-engine",
+      "backend-foundation",
+      "forms-engine",
+      "studio-control-plane"
+    ],
+    "worktree_state": "Pre-existing uncommitted work preserved; additional compatibility fixes and documentation updates are uncommitted. No commit, push, merge or deployment performed.",
+    "verification": {
+      "prompt_pack_engine_tests": "13/13 passed (2026-12-23 documented checkpoint)",
+      "provider_integration_tests": "previous focused provider test passed; verify current count when rerun",
+      "agent_workspace_and_document_tool_tests": "14/14 passed (2026-12-23 compatibility continuation)",
+      "typecheck": "passed after application source fixes and again after final test-only additions",
+      "full_monorepo_tests": "not run in compatibility continuation",
+      "production_build": "not run in compatibility continuation"
+    },
+    "document_mcp_tools": 9
+  },
+  "github_account_inventory": {
+    "accessible_repositories": 74,
+    "public_repositories": [
+      "mycomind4-arch/redact-desk",
+      "mycomind4-arch/AccessForge",
+      "mycomind4-arch/permitsignal",
+      "mycomind4-arch/ParcelProof",
+      "mycomind4-arch/code-sale-finder",
+      "mycomind4-arch/humboldt-records-watch",
+      "mycomind4-arch/civic-ledger",
+      "mycomind4-arch/contentforge-ai",
+      "mycomind4-arch/deal-intelligence-command-center",
+      "mycomind4-arch/pixel-perfect-replica-fd2f279e",
+      "mycomind4-arch/fairprocessmaps",
+      "mycomind4-arch/capitol-lens",
+      "mycomind4-arch/ruthlessinvestigator",
+      "mycomind4-arch/appeal-mail",
+      "mycomind4-arch/advanced-search",
+      "mycomind4-arch/image-upscale",
+      "mycomind4-arch/mailmypdf-platform",
+      "mycomind4-arch/agent-x",
+      "mycomind4-arch/gov-reply",
+      "mycomind4-arch/permit-response",
+      "mycomind4-arch/debt-defense",
+      "mycomind4-arch/case-evidence",
+      "mycomind4-arch/mailmypdf-all",
+      "mycomind4-arch/permit-reply",
+      "mycomind4-arch/bolt.diy-",
+      "mycomind4-arch/Atelier",
+      "mycomind4-arch/base44-atelier",
+      "mycomind4-arch/lovable",
+      "mycomind4-arch/manus",
+      "mycomind4-arch/perchreedsy",
+      "mycomind4-arch/QuoteCheck-legacy",
+      "mycomind4-arch/QuoteCheck",
+      "mycomind4-arch/Mail-A-PDF",
+      "mycomind4-arch/Appeal-Desk-2",
+      "mycomind4-arch/Private-Office-2",
+      "mycomind4-arch/mycocommander",
+      "mycomind4-arch/mycomind-portfolio",
+      "mycomind4-arch/dennis-ellis-trellis",
+      "mycomind4-arch/mycomind-unified",
+      "mycomind4-arch/SheerID-Verification-Tool-Platinum"
+    ],
+    "private_repositories": 34,
+    "code_search_indexed": 0,
+    "code_search_indexed_note": "All 74 accessible repositories reported not indexed for code search.",
+    "public_readme_first_pass": {
+      "attempted": 40,
+      "read": 37,
+      "not_found": 3,
+      "not_found_repositories": [
+        "mycomind4-arch/appeal-mail",
+        "mycomind4-arch/mailmypdf-all",
+        "mycomind4-arch/permit-reply"
+      ]
+    },
+    "first_pass_findings": [
+      {
+        "repository": "mycomind4-arch/advanced-search",
+        "candidate": "multimodal search commander, result normalization, deduplication, entity resolution, evidence fusion",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/redact-desk",
+        "candidate": "review-gated PII detection, coordinate-aware redaction, rasterized output, append-only audit",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/AccessForge",
+        "candidate": "accessibility audit/remediation and human-review pipeline",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/QuoteCheck",
+        "candidate": "deterministic quote analysis, local OCR, source excerpts and PDF report",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/permitsignal",
+        "candidate": "safe public-source crawling, content hashes, change detection and evidence-linked opportunity extraction",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/deal-intelligence-command-center",
+        "candidate": "multi-stage deal intelligence and 183-prompt orchestration",
+        "status": "prompt/source reconciliation required"
+      },
+      {
+        "repository": "mycomind4-arch/mailmypdf-platform",
+        "candidate": "document, evidence, workflow, vertical-foundry and agent runtime contracts",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/mycocommander",
+        "candidate": "local computer/file/terminal capabilities and explicit permission boundaries",
+        "status": "compare with native Unified filesystem and approval runtime"
+      },
+      {
+        "repository": "mycomind4-arch/case-evidence",
+        "candidate": "model-neutral research memory and source-grounded evidence workflow",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/ruthlessinvestigator",
+        "candidate": "multi-model investigative council and disagreement preservation",
+        "status": "high-priority source review"
+      },
+      {
+        "repository": "mycomind4-arch/image-upscale",
+        "candidate": "provider-routed image restoration pipeline",
+        "status": "media engine source review"
+      },
+      {
+        "repository": "mycomind4-arch/perchreedsy",
+        "candidate": "publishing/editor workflow and image generation pipeline",
+        "status": "publishing capability source review"
+      },
+      {
+        "repository": "mycomind4-arch/SheerID-Verification-Tool-Platinum",
+        "candidate": "README mentions stealth/anti-detect",
+        "status": "excluded pending safety review; do not acquire identity-verification evasion"
+      }
+    ],
+    "duplication_flags": [
+      "lovable and manus repositories share the same Local Superagent README identity; compare content hashes before treating as separate systems.",
+      "QuoteCheck-legacy and QuoteCheck are separate editions; use the consolidated QuoteCheck source unless unique reusable components are proven.",
+      "Mail-A-PDF, mailmypdf-platform and mailmypdf-all overlap; audit local current source before extraction.",
+      "bolt.diy- README identifies itself as Humboldt Atlas; repository identity needs reconciliation."
+    ]
+  },
+  "external_public_sources": [
+    {
+      "repository": "jztan/pdf-mcp",
+      "license": "MIT",
+      "commit": "ed02a623ef95ea3508ec468d9d796424169f32c1",
+      "candidate": "selective page retrieval, hybrid PDF search, OCR, rendered-page cross-check, suspicious hidden-text flagging",
+      "decision": "adopt patterns only; optional isolated adapter after platform and dependency tests"
+    },
+    {
+      "repository": "juanceresa/sift-kg",
+      "license": "MIT",
+      "commit": "efcd3397e36726183e75fb74a1d1f8c667bcf874",
+      "candidate": "cross-document knowledge graph, entity resolution with human approval, provenance",
+      "decision": "adopt workflow patterns; no full package dependency"
+    },
+    {
+      "repository": "anthropics/skills",
+      "license": "mixed/subdirectory-specific Apache-2.0; root license not confirmed",
+      "commit": "4171c2c9eba15bf2bdefb496d941ba559368438b",
+      "candidate": "portable SKILL.md packaging and document skills",
+      "decision": "reference only until per-directory licenses are checked"
+    },
+    {
+      "repository": "microsoft/skills",
+      "license": "MIT",
+      "commit": "b2f5ecc1c840b9f27b1f9efd7942baf5b714b77f",
+      "candidate": "skill catalog, MCP configurations, custom agents and evaluations",
+      "decision": "selective provider-neutral reference; upstream work-in-progress and Azure-oriented"
+    },
+    {
+      "repository": "modelcontextprotocol/servers",
+      "license": "mixed MIT/Apache-2.0 by contribution",
+      "candidate": "MCP filesystem, fetch, git, memory and tool-schema patterns",
+      "decision": "reference only; upstream labels these as reference implementations, not production-ready"
+    },
+    {
+      "repository": "muhtalhakhan/open-agent",
+      "license": "MIT",
+      "candidate": "provider-agnostic local browser/computer/files/MCP runtime",
+      "decision": "monitor only; overlaps existing MycoMind runtime and has limited project footprint"
+    },
+    {
+      "repository": "gfernandf/agent-skills",
+      "license": "not verified",
+      "candidate": "capability contracts, backend bindings, DAG runtime and traceability",
+      "decision": "metadata-only until license and maturity verified"
+    }
+  ],
+  "synthesized_capabilities": [
+    {
+      "id": "mycomind-evidence-fabric",
+      "status": "specification",
+      "description": "Local-first document-to-evidence graph pipeline with selective page retrieval, hidden-text warnings, hybrid search, claim-level provenance, human-approved entity resolution, contradiction links and tamper-evident history.",
+      "compose": [
+        "document-intelligence-engine",
+        "pdf-engine",
+        "search-knowledge-engine",
+        "evidence-graph-engine",
+        "civicsignal-contracts",
+        "veritio-evidence-engine",
+        "observability-engine"
+      ],
+      "source_patterns": [
+        "jztan/pdf-mcp",
+        "juanceresa/sift-kg",
+        "mycomind4-arch/advanced-search",
+        "mycomind4-arch/redact-desk",
+        "mycomind4-arch/QuoteCheck"
+      ],
+      "integration_rule": "Extend existing packages and MCP gateway; do not create a parallel search/document/graph runtime or add heavyweight dependencies by default."
+    }
+  ],
+  "next_actions": [
+    "Complete recursive inventory of all owner-approved local project roots and Library sources.",
+    "Inspect all 37 README-readable public repositories at source level, with license, dependency, tests, CI and security review; resolve the three missing README paths.",
+    "Compare and extract reusable code from Advanced Search, RedactDesk, AccessForge, QuoteCheck, PermitSignal, MailMyPDF Platform, MycoCommander, Case Evidence, Ruthless Investigator, Image Upscale and PerchReedsy.",
+    "Recover pointer-only Google Docs only through authorized original source documents.",
+    "Implement Evidence Fabric as adapters and extensions to existing MycoMind packages; add tests before marking installed.",
+    "Finish focused MCP provider tests, monorepo typecheck/build and independent integration verification.",
+    "Certify native persistent skill retrieval across multiple installed prompt-pack domains and prove owner edits survive repeated installation.",
+    "Add explicit skill-to-engine/tool dependency contracts and the federated Capability Exchange metadata view.",
+    "Verify remote document approval UX end-to-end and certify ClamAV, Docling and Anthropic only after the owner configures those services.",
+    "Implement the tool factory, isolated default-deny sandbox, dependency/license/SBOM lock, reversible snapshots, external acceptance harness and immutable verifier/sandbox/policy boundary before autonomous self-extension."
+  ]
+}

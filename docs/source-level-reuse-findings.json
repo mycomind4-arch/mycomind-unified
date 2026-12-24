@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0.0",
+  "checkpoint": "2026-12-23",
+  "target": "MycoMind Unified",
+  "source_reviews": [
+    {
+      "id": "redact-desk",
+      "local_path": "/Users/macdizzle/Projects/redact-desk",
+      "status": "source-reviewed",
+      "license": "repository license not found; internal-only until clarified",
+      "runtime": "Python >=3.11",
+      "dependencies": [
+        "pdfplumber",
+        "pypdfium2",
+        "Pillow",
+        "FastAPI",
+        "Pydantic",
+        "aiosqlite"
+      ],
+      "optional_dependencies": [
+        "Presidio (MIT)",
+        "Docling (MIT code; model licenses vary)",
+        "PaddleOCR (Apache-2.0)"
+      ],
+      "reusable": [
+        "word-level PDF coordinates",
+        "human review decisions",
+        "bounded PDF validation",
+        "rasterized image-only PDF output",
+        "source/output SHA-256",
+        "atomic output",
+        "audit manifest"
+      ],
+      "integration": "Implement optional PrivacyRedactionRenderer adapter for existing @mycomind/document-security-engine; do not import auth, API, storage or database."
+    },
+    {
+      "id": "accessforge",
+      "local_path": "/Users/macdizzle/Projects/AccessForge",
+      "status": "source-reviewed",
+      "license": "MIT",
+      "upstream": {
+        "repository": "https://github.com/ICJIA/file-accessibility-audit",
+        "commit": "42abec6de5dafbfe4229247c21699c16c1ab0b72"
+      },
+      "runtime": "Node >=22; pnpm workspace",
+      "package": "packages/analyzer",
+      "dependencies": [
+        "@file-audit/shared",
+        "pdfjs-dist",
+        "fast-xml-parser",
+        "jszip"
+      ],
+      "reusable": [
+        "pure TypeScript analyzer",
+        "PDF/DOCX/PPTX/XLSX analysis",
+        "scoring and findings"
+      ],
+      "integration": "Adapt pure analyzer to MycoMind document/provenance contracts; keep external runtimes optional; preserve MIT notices and SBOM."
+    },
+    {
+      "id": "permitsignal",
+      "local_path": "/Users/macdizzle/Projects/PermitSignal",
+      "status": "source-reviewed",
+      "license": "repository license not found; internal-only until clarified",
+      "runtime": "Python >=3.11",
+      "dependencies": [
+        "FastAPI",
+        "httpx",
+        "Pydantic",
+        "pypdf"
+      ],
+      "optional_dependencies": [
+        "Crawl4AI",
+        "Docling",
+        "PaddleOCR"
+      ],
+      "reusable": [
+        "source registry",
+        "public URL validation",
+        "redirect host allowlist",
+        "bounded crawl queue",
+        "content hashes/change detection",
+        "evidence-linked extraction",
+        "incomplete-run reporting"
+      ],
+      "integration": "Adapt into existing MycoMind ingestion stack; harden against DNS rebinding by validating/pinning actual connection destination."
+    },
+    {
+      "id": "mycocommander",
+      "local_path": "/Users/macdizzle/Projects/mycocommander",
+      "status": "source-reviewed",
+      "license": "repository license not found; internal-only until clarified",
+      "runtime": "Node >=22.12",
+      "reusable": [
+        "approved-root local browser",
+        "realpath/symlink containment",
+        "append-only JSONL approval queue",
+        "local UI patterns"
+      ],
+      "limitations": [
+        "no command execution",
+        "no write/delete",
+        "no remote pairing",
+        "approval log not cryptographically hash-chained"
+      ],
+      "integration": "Do not import a duplicate filesystem engine; Unified native local-filesystem provider is preferred backend."
+    }
+  ],
+  "mycomind_baseline": {
+    "document_security_engine": "PrivacyRedactionRenderer interface and fail-closed review gate exist; no actual renderer yet.",
+    "local_filesystem": "Native approved-root read/write provider with bounded text/binary operations and search already exists.",
+    "recommended_new_engines": [
+      "document-accessibility-engine",
+      "public-source-monitor-adapter"
+    ],
+    "optional_adapter": [
+      "document-security-raster-renderer"
+    ]
+  }
+}

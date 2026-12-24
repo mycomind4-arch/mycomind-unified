@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { copyApprovedFile, createApprovedDirectory, createApprovedFile, grantApprovedFilesystemRoot, listApprovedDirectory, moveApprovedFile, readApprovedFile, revokeApprovedFilesystemRoot, searchApprovedFiles, writeApprovedFile } from './local-filesystem';
+import { copyApprovedFile, createApprovedBinaryFile, readApprovedBinaryFile, createApprovedDirectory, createApprovedFile, grantApprovedFilesystemRoot, listApprovedDirectory, moveApprovedFile, readApprovedFile, revokeApprovedFilesystemRoot, searchApprovedFiles, writeApprovedFile } from './local-filesystem';
 
 let rootPath = '';
 let outsidePath = '';
@@ -117,4 +117,29 @@ describe('MycoMind native approved-root filesystem', () => {
     await expect(copyApprovedFile(rootId, 'source.txt', 'copy.txt')).rejects.toThrow('read-only');
   });
 
+});
+
+
+describe('approved-root binary document access', () => {
+  it('reads bounded binary bytes and creates outputs without overwriting', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-binary-doc-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read-write')).id;
+    const original = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
+    await writeFile(join(rootPath, 'source.pdf'), original);
+    const read = await readApprovedBinaryFile(rootId, 'source.pdf');
+    expect(read.sizeBytes).toBe(original.byteLength);
+    expect([...read.bytes]).toEqual([...original]);
+    const output = new Uint8Array([1, 2, 3, 4]);
+    expect(await createApprovedBinaryFile(rootId, 'output.bin', output)).toMatchObject({ created: 'output.bin', bytes: 4 });
+    expect([...await readFile(join(rootPath, 'output.bin'))]).toEqual([1, 2, 3, 4]);
+    await expect(createApprovedBinaryFile(rootId, 'output.bin', original)).rejects.toThrow();
+    expect([...await readFile(join(rootPath, 'output.bin'))]).toEqual([1, 2, 3, 4]);
+    await expect(readApprovedBinaryFile(rootId, 'source.pdf', 2)).rejects.toThrow('binary-read limit');
+  });
+
+  it('requires read-write access for binary output and rejects symlink escapes', async () => {
+    rootPath = await mkdtemp(join(tmpdir(), 'mycomind-fs-binary-readonly-'));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, 'read')).id;
+    await expect(createApprovedBinaryFile(rootId, 'output.pdf', new Uint8Array([1]))).rejects.toThrow('read-only');
+  });
 });

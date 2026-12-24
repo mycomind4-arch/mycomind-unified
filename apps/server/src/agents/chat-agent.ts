@@ -15,6 +15,7 @@ import { buildAgentTriadContext } from '../agent-triad';
 import { buildAgentEvolutionContext } from '../agent-evolution';
 import { buildCognitionContext } from '../agent-cognition';
 import { buildWorldModelContext } from '../agent-world-model';
+import { classifyAgentTask, resolveAgentModelProfile } from './agent-runtime';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -54,9 +55,10 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const root = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'workspace', 'conversations', id);
     await mkdir(root, { recursive: true });
 
-    let maxConcurrentAgents = 6;
+    const taskClass = classifyAgentTask(prompt, researchMode);
+    let maxConcurrentAgents = resolveAgentModelProfile({ taskClass, configuredModel: model }).maxConcurrentAgents;
     let coordinatedPrompt = prompt;
-    const agentWorkspaceContext = await loadAgentWorkspaceContext();
+    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
     const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
@@ -79,7 +81,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
         const team = await prepareAgentTeam(root, prompt);
-        maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
+        maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
       } catch (error) {
         console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
@@ -132,7 +134,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       onProviderChange: selectProvider,
       selectedModel: model,
       workspaceContext: `conversation:${id}`,
-      agentOptions: { maxConcurrentAgents, taskHandoffId: handoff.id, researchMode, allowLocalFallback: activeProvider === 'ollama' },
+      agentOptions: { maxConcurrentAgents, taskClass, taskHandoffId: handoff.id, researchMode, allowLocalFallback: activeProvider === 'ollama' },
       antigravityAccountEnvironment
     })) {
       publishConversationActivity(id, event);

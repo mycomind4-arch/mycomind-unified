@@ -19,7 +19,29 @@ try{
  const discovered=(await client.listTools()).tools.map(tool=>tool.name);
  for(const name of ['mycomind_library_search','mycomind_library_list','mycomind_library_inspect','mycomind_library_read_file','mycomind_library_stage']) assert(discovered.includes(name));
  const catalog=JSON.parse(txt(await client.callTool({name:'mycomind_library_list',arguments:{limit:200}})));
- assert(catalog.count>=40);
+ assert(catalog.count>=50);
+ const acquired=JSON.parse(txt(await client.callTool({name:'mycomind_library_search',arguments:{query:'Document Intelligence Engine',limit:10}})));
+ const documentEngine=acquired.items.find(item=>item.name==='@mycomind/document-intelligence-engine');
+ assert(documentEngine,'Expected the extracted document intelligence engine to be discoverable by natural-language name.');
+ assert.equal(documentEngine.license_status,'MIT');
+ const documentInspection=JSON.parse(txt(await client.callTool({name:'mycomind_library_inspect',arguments:{item:'@mycomind/document-intelligence-engine'}})));
+ assert(documentInspection.files['LICENSE-MAILMYPDF']);assert(documentInspection.files['UPSTREAM-NOTICES.md']);
+ const documentStage=JSON.parse(txt(await client.callTool({name:'mycomind_library_stage',arguments:{item:'@mycomind/document-intelligence-engine'}})));
+ assert(documentStage.staged&&documentStage.executed===false);
+ assert(existsSync(join(project,documentStage.destination,'LICENSE-MAILMYPDF')));
+ assert(existsSync(join(project,documentStage.destination,'UPSTREAM-NOTICES.md')));
+ const promptEngineSearch=JSON.parse(txt(await client.callTool({name:'mycomind_library_search',arguments:{query:'Prompt Pack Engine',limit:10}})));
+ assert(promptEngineSearch.items.some(item=>item.name==='@mycomind/prompt-pack-engine'&&item.license_status==='internal-only'));
+ const promptEngineStage=JSON.parse(txt(await client.callTool({name:'mycomind_library_stage',arguments:{item:'@mycomind/prompt-pack-engine'}})));
+ assert(promptEngineStage.staged&&promptEngineStage.internalOnly===true);
+ assert(existsSync(join(project,promptEngineStage.destination,'INTERNAL-SOURCE-NOTICE.md')));
+ const mediaEngineSearch=JSON.parse(txt(await client.callTool({name:'mycomind_library_search',arguments:{query:'Media Download Engine',limit:10}})));
+ assert(mediaEngineSearch.items.some(item=>item.name==='@mycomind/media-download-engine'));
+ for (const [query,name] of [['Document Security Engine','@mycomind/document-security-engine'],['Document Packet Engine','@mycomind/document-packet-engine'],['Book Studio','@mycomind/book-studio']]) {
+  const result=JSON.parse(txt(await client.callTool({name:'mycomind_library_search',arguments:{query,limit:10}})));
+  assert(result.items.some(item=>item.name===name),`Expected ${name} to be discoverable.`);
+ }
+ console.log('PASS: all six newly surfaced Prompt Pack/document/media/book packages are discoverable; MIT upstream notices are inspectable and preserved during staging.');
  const incompatible=JSON.parse(txt(await client.callTool({name:'mycomind_library_search',arguments:{query:'Advanced Data Grid',limit:10}})));
  const advancedGrid=incompatible.items.find(item=>item.name==='Advanced Data Grid');
  assert(advancedGrid,'Expected the incompatible advanced grid source reference to be discoverable.');

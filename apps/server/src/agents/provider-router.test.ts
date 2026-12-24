@@ -54,6 +54,26 @@ afterAll(() => {
 });
 
 describe('coding provider failover router', () => {
+  it('forwards the raw-task class to Codex instead of forcing it to reclassify composed context', async () => {
+    vi.mocked(runCodexAdapter).mockImplementation(async function* () {
+      yield { kind: 'message', payload: { text: 'Handled with the supplied task policy.' } };
+    });
+
+    for await (const _event of runCodingAgentWithFailover({
+      prompt: 'MycoMind internal security review and verification instructions. User request: Tell me a joke.',
+      workingDirectory: '/tmp',
+      preferredProvider: 'codex',
+      getSessionId: () => null,
+      signal: new AbortController().signal,
+      onSessionId: () => {},
+      onProviderChange: () => {},
+      workspaceContext: 'router-test',
+      agentOptions: { taskClass: 'simple', maxConcurrentAgents: 1 }
+    })) {}
+
+    expect(vi.mocked(runCodexAdapter).mock.calls[0]?.[7]).toMatchObject({ taskClass: 'simple', maxConcurrentAgents: 1 });
+  });
+
   it('switches to Antigravity when Codex reports quota exhaustion before making changes', async () => {
     vi.mocked(runCodexAdapter).mockImplementation(async function* () {
       throw new Error('429 quota exceeded');

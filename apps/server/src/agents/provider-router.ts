@@ -16,8 +16,11 @@ import {
   type CodingProvider
 } from './provider-health';
 
+import type { AgentTaskClass } from './agent-runtime';
+
 export type CodingAgentOptions = {
   maxConcurrentAgents?: number;
+  taskClass?: AgentTaskClass;
   taskHandoffId?: string;
   researchMode?: boolean;
   allowLocalFallback?: boolean;

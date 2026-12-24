@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { mapCodexEvent, resolveSubagentModel } from './codex';
+import { mapCodexEvent, resolveCodexTaskClass, resolveSubagentModel } from './codex';
 import type { ThreadEvent } from '@openai/codex-sdk';
 
 describe('Codex specialist runtime', () => {
+  it('uses the raw coordinator task class instead of words in its composed context', () => {
+    const composedPrompt = 'MycoMind internal security review and verification instructions. User request: Tell me a joke.';
+    expect(resolveCodexTaskClass(composedPrompt, { taskClass: 'simple' })).toBe('simple');
+    expect(resolveCodexTaskClass('Audit the project security controls')).toBe('review');
+    expect(resolveCodexTaskClass('Research competitors', { researchMode: true })).toBe('deep-research');
+  });
+
   it('defaults routine specialists to the current efficient model and honors explicit overrides', () => {
     expect(resolveSubagentModel(undefined)).toBe('gpt-6-luna');
     expect(resolveSubagentModel('  ')).toBe('gpt-6-luna');

@@ -15,6 +15,7 @@ import { buildAgentTriadContext } from './agent-triad';
 import { buildAgentEvolutionContext } from './agent-evolution';
 import { buildCognitionContext, createCognitionNode, linkCognitionNodes } from './agent-cognition';
 import { buildWorldModelContext, recordProjectRunOutcome, recordProjectRunStarted } from './agent-world-model';
+import { classifyAgentTask, resolveAgentModelProfile } from './agents/agent-runtime';
 import { runBoundedRepairLoop } from './repair-loop';
 import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
 import { prepareAgentTeam } from './agent-team-bridge';
@@ -92,7 +93,9 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
   let activeProvider: CodingProvider = ['codex', 'antigravity', 'gemini-cli'].includes(project.agent_runtime || '')
     ? project.agent_runtime as CodingProvider
     : 'antigravity';
-  let maxConcurrentAgents = 6;
+  const researchMode = /\b(deep research|comprehensive research|research report)\b/i.test(prompt);
+  const taskClass = classifyAgentTask(prompt, researchMode);
+  let maxConcurrentAgents = resolveAgentModelProfile({ taskClass, configuredModel: model }).maxConcurrentAgents;
   const getSessionId = (provider: CodingProvider): string | null => {
     const sessionProvider = provider === 'antigravity' ? antigravitySessionProvider : provider;
     const saved = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id = ? AND provider = ?').get(project.id, sessionProvider) as { session_id: string } | undefined;
@@ -117,13 +120,13 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     record(id, 'message', { text: reason ? `Switching coding engine to ${provider}: ${reason}` : `Coding engine selected: ${provider}.` });
     if (reason) record(id, 'agent.integration.warning', { message: `${reason} MycoMind selected ${provider} as the next available free coding agent.` });
   };
-  const getAgentOptions = (): CodingAgentOptions => ({ maxConcurrentAgents, taskHandoffId: taskHandoffByRun.get(id), researchMode: /\b(deep research|comprehensive research|research report)\b/i.test(prompt) });
+  const getAgentOptions = (): CodingAgentOptions => ({ maxConcurrentAgents, taskClass, taskHandoffId: taskHandoffByRun.get(id), researchMode });
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
     try { record(id, 'world-model.project-state', recordProjectRunStarted(project.id,id)); } catch (error) { record(id, 'world-model.warning', { message: error instanceof Error ? error.message : 'Could not update project world state.' }); }
     let coordinatedPrompt = prompt;
-    const agentWorkspaceContext = await loadAgentWorkspaceContext();
+    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
     const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
@@ -140,7 +143,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     if (mode === 'codex' && activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
         const team = await prepareAgentTeam(project.path, prompt);
-        maxConcurrentAgents = Math.min(6, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
+        maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         record(id, 'agent.roster', { backend: team.roster.backend, agents: team.roster.agents.map(agent => ({ name: agent.name, title: agent.title })), maxConcurrentSpecialists: team.roster.max_concurrent_specialists });
         record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
         coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${taskHandoffByRun.get(id)}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;

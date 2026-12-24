@@ -247,3 +247,44 @@ export async function copyApprovedFile(rootId: string, fromPath: string, toPath:
     await destinationHandle?.close().catch(() => {});
   }
 }
+
+
+/** Read a bounded binary file through the same owner-approved root and symlink checks as text files. */
+export async function readApprovedBinaryFile(rootId: string, relativePath: string, maxBytes = 50 * 1024 * 1024) {
+  const root = rootById(rootId);
+  const target = relativeTarget(root, relativePath);
+  const { actual, info } = await assertExistingInside(root, target);
+  if (!info.isFile()) throw new Error("Only regular files can be read.");
+  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 100 * 1024 * 1024) throw new Error("Binary read limit must be between 1 byte and 100 MB.");
+  if (info.size > maxBytes) throw new Error("File exceeds the configured binary-read limit.");
+  const handle = await open(actual, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  try {
+    const bytes = await handle.readFile();
+    if (bytes.byteLength > maxBytes) throw new Error("File grew beyond the configured binary-read limit.");
+    return { bytes: new Uint8Array(bytes), sizeBytes: bytes.byteLength, fileName: relativePath.split(/[\\/]/).pop() || "document", path: relativePath };
+  } finally { await handle.close(); }
+}
+
+/** Create a binary output in an owner-approved read-write root without ever overwriting an existing file. */
+export async function createApprovedBinaryFile(rootId: string, relativePath: string, bytes: Uint8Array, maxBytes = 50 * 1024 * 1024) {
+  const root = rootById(rootId, true);
+  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 100 * 1024 * 1024) throw new Error("Binary write limit must be between 1 byte and 100 MB.");
+  if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > maxBytes) throw new Error("Binary output is empty or exceeds the configured write limit.");
+  const target = relativeTarget(root, relativePath);
+  await assertParentInside(root, target);
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  let created = false;
+  try {
+    handle = await open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
+    created = true;
+    await handle.writeFile(bytes);
+    return { created: relativePath, bytes: bytes.byteLength };
+  } catch (error) {
+    await handle?.close().catch(() => {});
+    handle = undefined;
+    if (created) await unlink(target).catch(() => {});
+    throw error;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}

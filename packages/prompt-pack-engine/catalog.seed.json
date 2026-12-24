@@ -1,0 +1,1292 @@
+{
+  "schemaVersion": 1,
+  "name": "MycoMind Prompt Pack Capability Library",
+  "description": "Source-grounded catalog of the owner's prompt-pack systems, their recovery status and installable MycoMind skills.",
+  "archiveBaseline": {
+    "originalSourceFolders": 31,
+    "consolidatedFiles": 739,
+    "nonemptyGoogleDocPointers": 515,
+    "buildSpecFiles": 31,
+    "buildSpecProductsAndEditions": 24,
+    "dossierIndexVersion": "2.6"
+  },
+  "packs": [
+    {
+      "id": "deal-closer-os",
+      "name": "Deal Closer OS",
+      "domain": "Sales / negotiation",
+      "status": "recovered",
+      "description": "Deal Closer OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Use evidence-based negotiation preparation. Do not use deception, coercion, false urgency or pressure tactics.",
+      "workflow": [
+        "Five phases: power mapping, counterparty intelligence, negotiation architecture, closing mechanics, post-deal extraction."
+      ],
+      "safety": [
+        "Use evidence-based negotiation preparation. Do not use deception, coercion, false urgency or pressure tactics."
+      ],
+      "promptCount": 25,
+      "specFile": "DEAL-CLOSER-OS-BUILD-SPEC.md",
+      "dossierFile": "Deal-Closer-OS-Complete-Prompt-Pack-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "emotional-edge-os",
+      "name": "Emotional Edge OS",
+      "domain": "Communication / emotional intelligence",
+      "status": "source_bounded",
+      "description": "Emotional Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Use consent-respecting communication. No covert profiling, exploitation of vulnerabilities, coercion or diagnosis; supplemental alternate source material remains under reconciliation.",
+      "workflow": [
+        "Five phases: situation awareness, perspective, honest conversation, regulation/de-escalation, agreement and learning."
+      ],
+      "safety": [
+        "Use consent-respecting communication. No covert profiling, exploitation of vulnerabilities, coercion or diagnosis; supplemental alternate source material remains under reconciliation."
+      ],
+      "promptCount": 25,
+      "specFile": "EMOTIONAL-EDGE-OS-BUILD-SPEC.md",
+      "dossierFile": "Emotional-Edge-OS-Core-Prompt-Pack-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "master-edge-os",
+      "name": "Master Edge OS",
+      "domain": "Operator execution / decision support",
+      "status": "recovered",
+      "description": "Master Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Capital content is informational only. No investment recommendations, auto-transactions or prescriptive position sizing; keep actions reversible and stop-safe.",
+      "workflow": [
+        "Five modules: Execution Edge, Capital Edge, Momentum Edge, Ruthless Problem Solver, Market Reality Engine."
+      ],
+      "safety": [
+        "Capital content is informational only. No investment recommendations, auto-transactions or prescriptive position sizing; keep actions reversible and stop-safe."
+      ],
+      "promptCount": 25,
+      "specFile": "MASTER-EDGE-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Master-Edge-OS-Expanded-Recovered-Source-and-Build-Dossier-v1.1.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "cash-forecast",
+        "business-capacity"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_cash_forecast",
+        "mycomind_business_capacity"
+      ]
+    },
+    {
+      "id": "self-employed-edge-os",
+      "name": "Self-Employed Edge OS / Solo Business OS",
+      "domain": "Small business operations",
+      "status": "source_bounded",
+      "description": "Self-Employed Edge OS / Solo Business OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Use recovered ZIP and 30-prompt module map as source. The build spec has an older recovery-status note; reconcile against the later verified ZIP before claiming source-complete.",
+      "workflow": [
+        "Six modules: CEO, CFO, Salesperson, Operator, Marketer, Owner."
+      ],
+      "safety": [
+        "Use recovered ZIP and 30-prompt module map as source. The build spec has an older recovery-status note; reconcile against the later verified ZIP before claiming source-complete."
+      ],
+      "promptCount": 30,
+      "specFile": "SELF-EMPLOYED-EDGE-OS-BUILD-SPEC.md",
+      "dossierFile": "Self-Employed-Edge-OS-Complete-Prompt-Pack-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "business-capacity",
+        "true-rate",
+        "offer-margin",
+        "pipeline-forecast",
+        "cash-forecast"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_business_capacity",
+        "mycomind_true_rate_calculator",
+        "mycomind_offer_margin_calculator",
+        "mycomind_pipeline_forecast",
+        "mycomind_cash_forecast"
+      ]
+    },
+    {
+      "id": "day-trader-edge-os",
+      "name": "Day Trader Edge OS",
+      "domain": "Trading process / journaling",
+      "status": "source_bounded",
+      "description": "Day Trader Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Educational/process only. No buy/sell/hold calls, price targets, individualized sizing, leverage advice, brokerage orders or profit claims. GAP132 remains a separate source; cumulative versions are not additive.",
+      "workflow": [
+        "Preparation, market context, watchlist research, in-session observation, journaling, behavioral discipline and process review."
+      ],
+      "safety": [
+        "Educational/process only. No buy/sell/hold calls, price targets, individualized sizing, leverage advice, brokerage orders or profit claims. GAP132 remains a separate source; cumulative versions are not additive."
+      ],
+      "promptCount": 158,
+      "specFile": "DAY-TRADER-EDGE-OS-BUILD-SPEC.md",
+      "dossierFile": "Day-Trader-Edge-OS-Expanded-Recovered-Source-and-Build-Dossier-v1.2.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "marketing-edge-os",
+      "name": "Marketing Edge OS",
+      "domain": "Marketing / growth operations",
+      "status": "source_bounded",
+      "description": "Marketing Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Creator 60 is a newly authored replacement, not recovered original text. Preserve the 45-prompt Researcher edition as historical; Scaler prompt 29 has source corruption. No autonomous publishing, ad spend or customer outreach.",
+      "workflow": [
+        "Researcher 46, Strategist 40, Creator 60, Optimizer 35, Scaler 30",
+        "use the latest Researcher edition."
+      ],
+      "safety": [
+        "Creator 60 is a newly authored replacement, not recovered original text. Preserve the 45-prompt Researcher edition as historical; Scaler prompt 29 has source corruption. No autonomous publishing, ad spend or customer outreach."
+      ],
+      "promptCount": 211,
+      "specFile": "MARKETING-EDGE-OS-BUILD-SPEC.md",
+      "dossierFile": "Marketing-Edge-OS-Expanded-Recovered-Source-and-Build-Dossier-v1.1.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "emergent-edge-os",
+      "name": "Emergent Edge OS",
+      "domain": "Operator / adaptive execution",
+      "status": "source_bounded",
+      "description": "Emergent Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Prompt 21 needs source review and its relationship to Emotional Edge remains unresolved. Do not merge the systems or infer missing relationships.",
+      "workflow": [
+        "Forty source prompts organized as a modular operating workflow."
+      ],
+      "safety": [
+        "Prompt 21 needs source review and its relationship to Emotional Edge remains unresolved. Do not merge the systems or infer missing relationships."
+      ],
+      "promptCount": 40,
+      "specFile": "EMERGENT-EDGE-OS-BUILD-SPEC.md",
+      "dossierFile": "Emergent-Edge-OS-Complete-40-Prompt-and-Build-Dossier-v1.1.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "creative-financing-edge-os",
+      "name": "Creative Financing Edge OS",
+      "domain": "Real-estate deal engineering",
+      "status": "source_bounded",
+      "description": "Creative Financing Edge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "134 canonical prompt records, 124 operational. Layers 3–5 remain incomplete and product identity/legal-IP review remains open. No legal/tax/lending/investment advice or transaction execution.",
+      "workflow": [
+        "Phase 0 intake, Phase 1 core gate, Phase 2 structure modules, seller communication, risk containment, capital/portfolio, completion certification."
+      ],
+      "safety": [
+        "134 canonical prompt records, 124 operational. Layers 3–5 remain incomplete and product identity/legal-IP review remains open. No legal/tax/lending/investment advice or transaction execution."
+      ],
+      "promptCount": 134,
+      "specFile": "CREATIVE-FINANCING-EDGE-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Creative-Financing-Edge-OS-Recovered-Kernel-and-Build-Dossier-v1.1.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "loan-amortization"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_creative_finance_amortization"
+      ]
+    },
+    {
+      "id": "creative-finance-os",
+      "name": "Creative Finance OS",
+      "domain": "Real-estate deal analysis",
+      "status": "source_bounded",
+      "description": "Creative Finance OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "28 unique source documents were recovered. Use deterministic arithmetic, preserve unknowns, and require professional review for legal/tax/lending questions. No deal commitment or external contact without approval.",
+      "workflow": [
+        "Nine-stage workflow: deal intake, seller communication, structure selection, terms stress test, compliance review, capital/liquidity, exit design, execution handoff, final go/no-go."
+      ],
+      "safety": [
+        "28 unique source documents were recovered. Use deterministic arithmetic, preserve unknowns, and require professional review for legal/tax/lending questions. No deal commitment or external contact without approval."
+      ],
+      "promptCount": 9,
+      "specFile": "CREATIVE-FINANCE-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Creative-Finance-OS-Complete-28-Source-Document-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "loan-amortization"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_creative_finance_amortization"
+      ]
+    },
+    {
+      "id": "affiliate-kernel-os",
+      "name": "Affiliate Kernel OS",
+      "domain": "Affiliate business operations",
+      "status": "recovered",
+      "description": "Affiliate Kernel OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Market and earnings outputs are hypotheses, not verified facts or guarantees. Do not auto-publish or make unsupported income claims.",
+      "workflow": [
+        "Seven specialized prompt packs share a governed Affiliate Signal Kernel",
+        "validate niche economics, offers, traffic, content, retention and scaling."
+      ],
+      "safety": [
+        "Market and earnings outputs are hypotheses, not verified facts or guarantees. Do not auto-publish or make unsupported income claims."
+      ],
+      "promptCount": null,
+      "specFile": "AFFILIATE-KERNEL-OS-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Affiliate-Kernel-OS-Complete-4-Source-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "decision-os",
+      "name": "Decision OS",
+      "domain": "Decision intelligence",
+      "status": "source_bounded",
+      "description": "Decision OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "38 recovered DOCX files / 36 unique text bodies. Three vertical source bodies remain missing and competing nine-stage maps are preserved; do not collapse them without owner decision.",
+      "workflow": [
+        "Opportunity intake, constraint locking, expected value, execution feasibility, downside/risk, decision record and post-mortem."
+      ],
+      "safety": [
+        "38 recovered DOCX files / 36 unique text bodies. Three vertical source bodies remain missing and competing nine-stage maps are preserved; do not collapse them without owner decision."
+      ],
+      "promptCount": null,
+      "specFile": "DECISION-OS-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Decision-OS-Complete-38-Recovered-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "brokers-transaction-os",
+      "name": "Brokers Transaction OS",
+      "domain": "Main Street business transactions",
+      "status": "recovered",
+      "description": "Brokers Transaction OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Keep buyer/seller confidential information separated. Legal, tax, valuation and transaction conclusions require qualified professionals; no external commitments without approval.",
+      "workflow": [
+        "Seller, buyer and broker/mediator tracks coordinate qualification, deal evaluation, diligence, negotiation, closing and transition."
+      ],
+      "safety": [
+        "Keep buyer/seller confidential information separated. Legal, tax, valuation and transaction conclusions require qualified professionals; no external commitments without approval."
+      ],
+      "promptCount": null,
+      "specFile": "BROKERS-TRANSACTION-OS-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Brokers-Transaction-OS-Complete-11-Source-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "offer-margin"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_offer_margin_calculator"
+      ]
+    },
+    {
+      "id": "creative-finance-broker-edition",
+      "name": "Creative Finance OS — Broker Edition",
+      "domain": "Licensed real-estate professionals",
+      "status": "recovered",
+      "description": "Creative Finance OS — Broker Edition: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Licensed-professional workflow. No automated legal approval or transaction execution; preserve distinction from general Creative Finance OS and Brokers Transaction OS.",
+      "workflow": [
+        "Seven prompts for client triage, alternatives, agency/compliance, fees, investor partnering, closing coordination and broker decision certificate."
+      ],
+      "safety": [
+        "Licensed-professional workflow. No automated legal approval or transaction execution; preserve distinction from general Creative Finance OS and Brokers Transaction OS."
+      ],
+      "promptCount": 7,
+      "specFile": "CREATIVE-FINANCE-OS-BROKER-EDITION-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Creative-Finance-OS-Broker-Edition-Complete-7-Prompt-Pack-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "loan-amortization"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_creative_finance_amortization"
+      ]
+    },
+    {
+      "id": "acquireflow",
+      "name": "Main Street Business Acquisition OS / AcquireFlow",
+      "domain": "Business acquisition",
+      "status": "source_bounded",
+      "description": "Main Street Business Acquisition OS / AcquireFlow: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Nine files / eight unique texts. Six-prompt and eight-step maps remain distinct pending owner decision. Do not merge with Brokers Transaction OS.",
+      "workflow": [
+        "Buyer-side acquisition chain: sourcing, SDE normalization, deal structure, diligence, integration and scaling."
+      ],
+      "safety": [
+        "Nine files / eight unique texts. Six-prompt and eight-step maps remain distinct pending owner decision. Do not merge with Brokers Transaction OS."
+      ],
+      "promptCount": null,
+      "specFile": "MAIN-STREET-BUSINESS-ACQUISITION-OS-ACQUIREFLOW-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Main-Street-Business-Acquisition-OS-AcquireFlow-Complete-9-Source-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "proof-or-kill",
+      "name": "Proof or Kill / Constraint Forge OS",
+      "domain": "Founder execution / validation",
+      "status": "recovered",
+      "description": "Proof or Kill / Constraint Forge OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Private proof is valid; public proof and deadlines are optional. Missing proof defaults to HOLD/NEEDS-EVIDENCE. No forced irreversible actions, unsafe spending, coercion or shaming.",
+      "workflow": [
+        "Three cycles: Compression & Forge, Binding Commitment Gate, Reality Verdict (HOLD / PIVOT / KILL)."
+      ],
+      "safety": [
+        "Private proof is valid; public proof and deadlines are optional. Missing proof defaults to HOLD/NEEDS-EVIDENCE. No forced irreversible actions, unsafe spending, coercion or shaming."
+      ],
+      "promptCount": null,
+      "specFile": "PROOF-OR-KILL-CONSTRAINT-FORGE-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Proof-or-Kill-Constraint-Forge-OS-Complete-5-Source-Documents-and-Build-Dossier-v1.1.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "proof-or-kill-verdict"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "ai-roofing-construction-os",
+      "name": "AI Roofing & Construction Operations OS",
+      "domain": "Roofing / construction operations",
+      "status": "source_bounded",
+      "description": "AI Roofing & Construction Operations OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Workflow 5 remains missing. The file called Workflow 2 Full Build is a Smart Material Management template for Workflow 4; generic Workflow 6 is a separate artifact. Human contractor/estimator review required.",
+      "workflow": [
+        "Four modules: roof inspection/estimation, lead scoring/routing, project scheduling, smart material management."
+      ],
+      "safety": [
+        "Workflow 5 remains missing. The file called Workflow 2 Full Build is a Smart Material Management template for Workflow 4; generic Workflow 6 is a separate artifact. Human contractor/estimator review required."
+      ],
+      "promptCount": 4,
+      "specFile": "AI-ROOFING-CONSTRUCTION-OPERATIONS-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "AI-Roofing-Construction-Workflow-Suite-Complete-5-Source-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "municipal-building-department-os",
+      "name": "Municipal Building Department OS",
+      "domain": "Municipal permitting / inspections",
+      "status": "source_bounded",
+      "description": "Municipal Building Department OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Separate from County Code Enforcement OS. AI may organize evidence and draft; authorized officials make determinations, issue notices and impose penalties.",
+      "workflow": [
+        "Permitting, plan review, inspections, code compliance, contractor portal, field operations and department analytics."
+      ],
+      "safety": [
+        "Separate from County Code Enforcement OS. AI may organize evidence and draft; authorized officials make determinations, issue notices and impose penalties."
+      ],
+      "promptCount": 18,
+      "specFile": "MUNICIPAL-BUILDING-DEPARTMENT-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Municipal-Building-Department-Code-Enforcement-18-Workflow-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "county-code-enforcement-os",
+      "name": "County Code Enforcement OS",
+      "domain": "Public-sector case management",
+      "status": "source_bounded",
+      "description": "County Code Enforcement OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Human officials determine violations and enforcement actions. Imagery is an investigative lead, not proof; jurisdiction-specific code review is required.",
+      "workflow": [
+        "Fifteen workflows across complaint intake, triage, case management, notices, inspections, appeals, education and analytics."
+      ],
+      "safety": [
+        "Human officials determine violations and enforcement actions. Imagery is an investigative lead, not proof; jurisdiction-specific code review is required."
+      ],
+      "promptCount": 15,
+      "specFile": "COUNTY-CODE-ENFORCEMENT-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "County-Code-Enforcement-15-Workflow-Source-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "home-services-workflow-os",
+      "name": "Home Services Workflow OS",
+      "domain": "HVAC / plumbing / electrical operations",
+      "status": "source_bounded",
+      "description": "Home Services Workflow OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Do not represent AI estimates as professional inspection. External customer communication, pricing commitments and dispatch changes require approval.",
+      "workflow": [
+        "Fifteen workflows for home-service lead handling, scheduling, field operations, estimates, customer communication and business controls."
+      ],
+      "safety": [
+        "Do not represent AI estimates as professional inspection. External customer communication, pricing commitments and dispatch changes require approval."
+      ],
+      "promptCount": 15,
+      "specFile": "HOME-SERVICES-OPERATIONS-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Home-Services-15-Workflow-Prompt-Pack-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "prompt-pack-creator-seller-success",
+      "name": "Prompt Pack Creator & Seller Success",
+      "domain": "Digital product creation",
+      "status": "recovered",
+      "description": "Prompt Pack Creator & Seller Success: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Preserve IP provenance. Do not fabricate testimonials, market demand, earnings, prompt counts or recovered source text.",
+      "workflow": [
+        "Twelve stages from market research and niche selection through pack creation, QA, pricing, packaging, launch, support and iteration."
+      ],
+      "safety": [
+        "Preserve IP provenance. Do not fabricate testimonials, market demand, earnings, prompt counts or recovered source text."
+      ],
+      "promptCount": 12,
+      "specFile": "PROMPT-PACK-CREATOR-SELLER-SUCCESS-OS-BUILD-SPEC-v1.1.md",
+      "dossierFile": "Prompt-Pack-Creator-Seller-Success-12-Workflow-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "lovable-advanced-feature-library",
+      "name": "Lovable Advanced Feature Prompt Library",
+      "domain": "App building / prompt library",
+      "status": "recovered",
+      "description": "Lovable Advanced Feature Prompt Library: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Treat prompts as design references, not proof of implementation. Inspect existing code, dependencies and security before generating or executing changes.",
+      "workflow": [
+        "Reusable advanced feature prompts for app architecture, integrations, data, UI, automation and quality."
+      ],
+      "safety": [
+        "Treat prompts as design references, not proof of implementation. Inspect existing code, dependencies and security before generating or executing changes."
+      ],
+      "promptCount": null,
+      "specFile": "LOVABLE-ADVANCED-FEATURE-PROMPT-LIBRARY-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Lovable-Advanced-Feature-Prompt-Library-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "lovable-workflow-platform-library",
+      "name": "Lovable Workflow Platform Prompt Library",
+      "domain": "App building / workflow systems",
+      "status": "recovered",
+      "description": "Lovable Workflow Platform Prompt Library: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Regulated-domain prompts require jurisdiction-specific review, evidence and human approval; no generated app is complete until tested.",
+      "workflow": [
+        "Reusable prompts for building internal tools and vertical workflow applications."
+      ],
+      "safety": [
+        "Regulated-domain prompts require jurisdiction-specific review, evidence and human approval; no generated app is complete until tested."
+      ],
+      "promptCount": null,
+      "specFile": "LOVABLE-WORKFLOW-PLATFORM-PROMPT-LIBRARY-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Lovable-Workflow-Platform-Prompt-Library-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "deathbed-regret-predictor-os",
+      "name": "Deathbed Regret Predictor / Life Trajectory Reflection OS",
+      "domain": "Life reflection / decision support",
+      "status": "source_bounded",
+      "description": "Deathbed Regret Predictor / Life Trajectory Reflection OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Non-clinical reflective tool, not a predictor or diagnosis. No deterministic regret score, mental-health treatment, coercive urgency or crisis handling claims.",
+      "workflow": [
+        "Private adult life reflection, values clarification, scenario exploration and user-authored next steps."
+      ],
+      "safety": [
+        "Non-clinical reflective tool, not a predictor or diagnosis. No deterministic regret score, mental-health treatment, coercive urgency or crisis handling claims."
+      ],
+      "promptCount": null,
+      "specFile": "LIFE-TRAJECTORY-REFLECTION-OS-SAFE-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Deathbed-Regret-Predictor-OS-Complete-4-Source-Documents-and-Safe-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "fundflow-grant-writing-os",
+      "name": "FundFlow Grant Writing & Nonprofit Fundraising OS",
+      "domain": "Nonprofit / grant operations",
+      "status": "partial",
+      "description": "FundFlow Grant Writing & Nonprofit Fundraising OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Only the Funder Intake & Alignment Scorer prompt is recovered. Prompt 2 and Prompt 3 are missing; never invent their original prompt text.",
+      "workflow": [
+        "Funder intake and alignment scoring",
+        "proposal project management and donor cultivation are referenced future modules."
+      ],
+      "safety": [
+        "Only the Funder Intake & Alignment Scorer prompt is recovered. Prompt 2 and Prompt 3 are missing; never invent their original prompt text."
+      ],
+      "promptCount": null,
+      "specFile": "FUNDFLOW-GRANT-WRITING-NONPROFIT-FUNDRAISING-OS-SOURCE-RECOVERY-BUILD-SPEC-v1.0.md",
+      "dossierFile": "FundFlow-Grant-Writing-Nonprofit-Fundraising-OS-Source-Recovery-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "fundflow-opportunity-score"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source",
+        "mycomind_fundflow_opportunity_score"
+      ]
+    },
+    {
+      "id": "ruthless-problem-solver-os",
+      "name": "Ruthless Problem Solver OS",
+      "domain": "Problem solving / operations",
+      "status": "source_bounded",
+      "description": "Ruthless Problem Solver OS: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Existing application requires separate integration audit. Priority score is a four-factor arithmetic mean; solution weights are configurable and heuristic. Default kill-switch behavior is pause, not delete or terminate.",
+      "workflow": [
+        "Problem intake/root-cause analysis, solution generation/scoring, execution planning/monitoring, red-team review and safe kill-switch proposals."
+      ],
+      "safety": [
+        "Existing application requires separate integration audit. Priority score is a four-factor arithmetic mean; solution weights are configurable and heuristic. Default kill-switch behavior is pause, not delete or terminate."
+      ],
+      "promptCount": null,
+      "specFile": "RUTHLESS-PROBLEM-SOLVER-OS-BUILD-SPEC-v1.0.md",
+      "dossierFile": "Ruthless-Problem-Solver-OS-Complete-5-Source-Documents-and-Build-Dossier-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [
+        "problem-priority-score"
+      ],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "bookforge-ai",
+      "name": "BookForge AI Publishing Readiness Engine",
+      "domain": "Book publishing / editorial QA",
+      "status": "source_bounded",
+      "description": "BookForge AI Publishing Readiness Engine: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Only one product design specification is identified in the archive; original prompt bodies and rubric completeness require recovery. Never mark a manuscript publish-ready without actual editorial checks.",
+      "workflow": [
+        "Publishing readiness and manuscript-quality assessment handoff."
+      ],
+      "safety": [
+        "Only one product design specification is identified in the archive; original prompt bodies and rubric completeness require recovery. Never mark a manuscript publish-ready without actual editorial checks."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": "BookForge-AI-Source-and-Build-Handoff-v1.0.pdf",
+      "skillInstalled": true,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_pack_inspect",
+        "mycomind_prompt_pack_read_spec",
+        "mycomind_prompt_pack_read_dossier",
+        "mycomind_prompt_pack_search_source"
+      ]
+    },
+    {
+      "id": "distressed-property-discovery-os",
+      "name": "Distressed Property Discovery System",
+      "domain": "Property research / discovery",
+      "status": "review_required",
+      "description": "Distressed Property Discovery System: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Three source documents recovered; canonical scope and compliance remain unresolved. No scraping access violations, discriminatory targeting, trespass or unsupported property/legal claims.",
+      "workflow": [
+        "Source-based property discovery and verification workflow with alternate modes and execution-director concepts."
+      ],
+      "safety": [
+        "Three source documents recovered; canonical scope and compliance remain unresolved. No scraping access violations, discriminatory targeting, trespass or unsupported property/legal claims."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": "Distressed-Property-Discovery-OS-Source-and-Build-Handoff-v1.0.pdf",
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "optilife-ai",
+      "name": "OptiLife AI",
+      "domain": "Personal planning / life systems",
+      "status": "review_required",
+      "description": "OptiLife AI: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Do not merge divergent concepts or make health/clinical recommendations. Professional review and source identity decisions remain open.",
+      "workflow": [
+        "Two source documents contain divergent life-optimization concepts",
+        "scope needs reconciliation."
+      ],
+      "safety": [
+        "Do not merge divergent concepts or make health/clinical recommendations. Professional review and source identity decisions remain open."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": "OptiLife-AI-Source-and-Build-Handoff-v1.0.pdf",
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "ai-wealth-optimization-engine",
+      "name": "AI Wealth Optimization Engine",
+      "domain": "Wealth planning",
+      "status": "pointer_only",
+      "description": "AI Wealth Optimization Engine: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies are not present in the local consolidation; no financial recommendation or engine should be inferred from titles.",
+      "workflow": [
+        "Thirty-two Google Docs pointers identify a modular prompt archive."
+      ],
+      "safety": [
+        "Source bodies are not present in the local consolidation; no financial recommendation or engine should be inferred from titles."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "optitax-ai",
+      "name": "OptiTax AI",
+      "domain": "Tax planning",
+      "status": "pointer_only",
+      "description": "OptiTax AI: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Prompt bodies not recovered. No tax conclusions, filing instructions or fabricated prompts; professional review required.",
+      "workflow": [
+        "Twenty-five Google Docs pointers identify a tax optimization archive."
+      ],
+      "safety": [
+        "Prompt bodies not recovered. No tax conclusions, filing instructions or fabricated prompts; professional review required."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "light-asset-creation-engine",
+      "name": "Light Asset Creation Engine",
+      "domain": "Digital asset creation",
+      "status": "pointer_only",
+      "description": "Light Asset Creation Engine: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies not recovered; keep uninstalled pending export.",
+      "workflow": [
+        "Five Google Docs pointers identify the source folder."
+      ],
+      "safety": [
+        "Source bodies not recovered; keep uninstalled pending export."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "dsr-service-business-prompt-pack",
+      "name": "DSR Prompt Pack — Service Businesses",
+      "domain": "Service business operations",
+      "status": "pointer_only",
+      "description": "DSR Prompt Pack — Service Businesses: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered; do not infer the workflow from its title.",
+      "workflow": [
+        "One Google Docs pointer identifies the source document."
+      ],
+      "safety": [
+        "Source body not recovered; do not infer the workflow from its title."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "prompt-pack-infrastructure-suite",
+      "name": "Prompt Pack Infrastructure Suite",
+      "domain": "Prompt system infrastructure",
+      "status": "pointer_only",
+      "description": "Prompt Pack Infrastructure Suite: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies not recovered. Do not treat this as the same thing as the MycoMind prompt-pack runtime being built here.",
+      "workflow": [
+        "Eleven Google Docs pointers identify a reusable infrastructure archive."
+      ],
+      "safety": [
+        "Source bodies not recovered. Do not treat this as the same thing as the MycoMind prompt-pack runtime being built here."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "ip-mint",
+      "name": "IP Mint",
+      "domain": "IP / asset provenance",
+      "status": "pointer_only",
+      "description": "IP Mint: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies not recovered; no minting, ownership or legal status claims.",
+      "workflow": [
+        "Seven Google Docs pointers identify the archive."
+      ],
+      "safety": [
+        "Source bodies not recovered; no minting, ownership or legal status claims."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "novaforge-token-mechanics",
+      "name": "NovaForge IP Token Mechanics",
+      "domain": "Token / IP mechanics",
+      "status": "review_required",
+      "description": "NovaForge IP Token Mechanics: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Archive contents and legal/financial claims require inspection; no token issuance, investment or payout engine is enabled.",
+      "workflow": [
+        "Ten Google Docs pointers plus a local ZIP archive were identified."
+      ],
+      "safety": [
+        "Archive contents and legal/financial claims require inspection; no token issuance, investment or payout engine is enabled."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "prompt-forge",
+      "name": "Prompt Forge",
+      "domain": "Prompt engineering / governance",
+      "status": "pointer_only",
+      "description": "Prompt Forge: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies not recovered; do not reconstruct the doctrine from filenames.",
+      "workflow": [
+        "Ten Google Docs pointers identify the source archive."
+      ],
+      "safety": [
+        "Source bodies not recovered; do not reconstruct the doctrine from filenames."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "prompt-packs-collection",
+      "name": "Prompt Packs Collection",
+      "domain": "General prompt packs",
+      "status": "pointer_only",
+      "description": "Prompt Packs Collection: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Underlying prompt bodies are not in the consolidation. Individual collection entries are catalogued separately below.",
+      "workflow": [
+        "Fifteen Google Docs pointers identify a collection of named packs and sales assets."
+      ],
+      "safety": [
+        "Underlying prompt bodies are not in the consolidation. Individual collection entries are catalogued separately below."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "ai-ip-holding-company-assets",
+      "name": "AI IP Holding Company Companion Assets",
+      "domain": "IP operations",
+      "status": "pointer_only",
+      "description": "AI IP Holding Company Companion Assets: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source bodies not recovered; not yet an installable skill.",
+      "workflow": [
+        "Twenty Google Docs pointers identify companion materials."
+      ],
+      "safety": [
+        "Source bodies not recovered; not yet an installable skill."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "niche-validation-prompt-pack",
+      "name": "Advanced Niche Validation Prompt Pack",
+      "domain": "Market validation",
+      "status": "pointer_only",
+      "description": "Advanced Niche Validation Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "lead-generation-prompt-pack",
+      "name": "Unlimited Lead Generation Prompt Pack",
+      "domain": "Lead generation",
+      "status": "pointer_only",
+      "description": "Unlimited Lead Generation Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "lovable-prototype-mastery-pack",
+      "name": "Lovable Prototype Mastery & Template Pack",
+      "domain": "App prototyping",
+      "status": "pointer_only",
+      "description": "Lovable Prototype Mastery & Template Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "multichannel-cold-outreach-pack",
+      "name": "Multi-Channel Cold Outreach Prompt Pack",
+      "domain": "Sales outreach",
+      "status": "pointer_only",
+      "description": "Multi-Channel Cold Outreach Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "high-ticket-sales-closing-pack",
+      "name": "High-Ticket Sales & Closing Prompt Pack",
+      "domain": "Sales",
+      "status": "pointer_only",
+      "description": "High-Ticket Sales & Closing Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "flawless-delivery-handover-pack",
+      "name": "Flawless Delivery & Handover Prompt Pack",
+      "domain": "Client delivery",
+      "status": "pointer_only",
+      "description": "Flawless Delivery & Handover Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "recurring-revenue-upsell-pack",
+      "name": "Recurring Revenue & Upsell Prompt Pack",
+      "domain": "Revenue operations",
+      "status": "pointer_only",
+      "description": "Recurring Revenue & Upsell Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "analytics-tracking-optimization-pack",
+      "name": "Analytics, Tracking & Optimization Prompt Pack",
+      "domain": "Analytics",
+      "status": "pointer_only",
+      "description": "Analytics, Tracking & Optimization Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "ai-cofounder-launch-suite",
+      "name": "AI Co-Founder Launch Suite",
+      "domain": "Startup launch",
+      "status": "pointer_only",
+      "description": "AI Co-Founder Launch Suite: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "billion-dollar-ai-profit-engine",
+      "name": "AI Profit Engine Prompt Pack",
+      "domain": "Business ideation",
+      "status": "pointer_only",
+      "description": "AI Profit Engine Prompt Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "prompt-pack-niche-research",
+      "name": "2026 Prompt Pack Niches Ideation & Research Pack",
+      "domain": "Niche research",
+      "status": "pointer_only",
+      "description": "2026 Prompt Pack Niches Ideation & Research Pack: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "lovable-website-flipping-mastery",
+      "name": "Lovable Website Flipping Mastery",
+      "domain": "Website flipping",
+      "status": "pointer_only",
+      "description": "Lovable Website Flipping Mastery: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    },
+    {
+      "id": "extreme-value-single-input-packs",
+      "name": "Extreme-Value Single-Input Prompt Packs",
+      "domain": "Prompt products",
+      "status": "pointer_only",
+      "description": "Extreme-Value Single-Input Prompt Packs: source-grounded specialist capability for MycoMind.",
+      "sourceNotes": "Source body not recovered.",
+      "workflow": [
+        "Named inside Prompt Packs Collection",
+        "one Google Docs pointer."
+      ],
+      "safety": [
+        "Source body not recovered."
+      ],
+      "promptCount": null,
+      "specFile": null,
+      "dossierFile": null,
+      "skillInstalled": false,
+      "engineIds": [],
+      "toolNames": [
+        "mycomind_prompt_packs_list",
+        "mycomind_prompt_pack_inspect"
+      ]
+    }
+  ]
+}

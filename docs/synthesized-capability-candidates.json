@@ -1,0 +1,279 @@
+{
+  "schema_version": "1.0.0",
+  "status": "design_candidates_not_installed",
+  "target": "MycoMind Unified",
+  "capabilities": [
+    {
+      "id": "mycomind-evidence-fabric",
+      "priority": 0,
+      "category": "engine+tools+skills+workflow",
+      "status": "design-ready",
+      "sources": [
+        "MycoMind Document Intelligence Engine",
+        "MycoMind PDF Engine",
+        "MycoMind Search & Knowledge Engine",
+        "MycoMind Evidence Graph Engine",
+        "CivicSignal contracts",
+        "Veritio Evidence Engine",
+        "mycomind4-arch/advanced-search",
+        "jztan/pdf-mcp",
+        "juanceresa/sift-kg"
+      ],
+      "core": [
+        "page-selective retrieval",
+        "source hashes and page provenance",
+        "hidden-text warnings",
+        "hybrid retrieval",
+        "claim/entity linking",
+        "contradiction graph",
+        "human-approved entity merges",
+        "claim-level citations"
+      ],
+      "existing_packages": [
+        "document-intelligence-engine",
+        "pdf-engine",
+        "search-knowledge-engine",
+        "evidence-graph-engine",
+        "civicsignal-contracts",
+        "veritio-evidence-engine"
+      ],
+      "verification": [
+        "source-level tests",
+        "tenant isolation",
+        "citation/page integrity",
+        "untrusted-document injection tests",
+        "entity-merge approval tests"
+      ]
+    },
+    {
+      "id": "mycomind-safe-redaction-release",
+      "priority": 0,
+      "category": "engine+tools+skills+workflow",
+      "status": "blocked_until_renderer_verified",
+      "sources": [
+        "MyCoMind Document Security Engine",
+        "MyCoMind PDF Engine",
+        "mycomind4-arch/redact-desk"
+      ],
+      "core": [
+        "PII candidate detection",
+        "page-coordinate findings",
+        "explicit reviewer decisions",
+        "reviewer identity and reason",
+        "permanent sanitized rendering",
+        "source/output hash verification",
+        "release manifest",
+        "append-only audit"
+      ],
+      "verification": [
+        "text extraction after redaction",
+        "annotation/attachment/object inspection",
+        "rendered-page comparison",
+        "hash mismatch",
+        "atomic release",
+        "human review"
+      ],
+      "blocker": "Current MyCoMind document-security-engine has no real redaction renderer."
+    },
+    {
+      "id": "mycomind-omnisearch-evidence-fusion",
+      "priority": 0,
+      "category": "engine+tools+skills+workflow",
+      "status": "design-ready",
+      "sources": [
+        "mycomind4-arch/advanced-search",
+        "MyCoMind Search & Knowledge Engine",
+        "MyCoMind Web Ingestion Adapter",
+        "MyCoMind PDF Engine",
+        "MyCoMind Media Studio",
+        "MyCoMind Evidence Graph Engine"
+      ],
+      "core": [
+        "web/public records/document/image/video/archive search",
+        "normalized result contract",
+        "source metadata and license provenance",
+        "hash deduplication",
+        "entity resolution",
+        "cross-source corroboration",
+        "video keyframes/transcripts where supported",
+        "evidence graph export"
+      ],
+      "boundaries": [
+        "public/authorized sources only",
+        "no credential guessing or access bypass",
+        "visual/face matching only for lawfully collected or user-authorized corpora and only when policy permits"
+      ]
+    },
+    {
+      "id": "mycomind-document-accessibility-auditor",
+      "priority": 1,
+      "category": "engine+tools+skills+workflow",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/AccessForge",
+        "MyCoMind Document Intelligence Engine",
+        "MyCoMind Document Packet Engine"
+      ],
+      "core": [
+        "PDF/DOCX/PPTX/XLSX accessibility audit",
+        "WCAG/PDF-UA signal mapping",
+        "human review queue",
+        "supported remediation",
+        "regression gate",
+        "audit report"
+      ],
+      "boundaries": [
+        "no compliance certification claim",
+        "human and assistive-technology review remains necessary"
+      ]
+    },
+    {
+      "id": "mycomind-local-computer-agent",
+      "priority": 1,
+      "category": "engine+tools+skills+workflow",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/mycocommander",
+        "MyCoMind Studio Control Plane",
+        "native MycoMind filesystem/MCP tools"
+      ],
+      "core": [
+        "approved workspace scopes",
+        "read-only default",
+        "bounded filesystem operations",
+        "approval-gated write/terminal/network actions",
+        "process lifecycle",
+        "hash-chained audit"
+      ],
+      "boundaries": [
+        "no unrestricted terminal by default",
+        "no raw privileged tools exposed to every project without grants"
+      ]
+    },
+    {
+      "id": "mycomind-investigative-council",
+      "priority": 1,
+      "category": "agent+workflow+skills",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/ruthlessinvestigator",
+        "MycoMind Agent Team",
+        "Cognition/Memory",
+        "Evidence Fabric"
+      ],
+      "core": [
+        "role-based investigators",
+        "provider-neutral model assignment",
+        "structured dissent",
+        "evidence-linked assertions",
+        "task-specific model evaluation",
+        "conflict preservation"
+      ],
+      "boundaries": [
+        "consensus is not proof",
+        "no model assumed authoritative"
+      ]
+    },
+    {
+      "id": "mycomind-public-records-opportunity-monitor",
+      "priority": 1,
+      "category": "engine+tools+workflow",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/permitsignal",
+        "mycomind4-arch/civic-ledger",
+        "mycomind4-arch/ParcelProof",
+        "Humboldt Atlas",
+        "MyCoMind Search & Knowledge"
+      ],
+      "core": [
+        "source registry",
+        "safe public crawling",
+        "content hashing/change detection",
+        "entity extraction",
+        "source-linked opportunity signals",
+        "reviewable alerts"
+      ],
+      "boundaries": [
+        "public/authorized sources",
+        "heuristic relevance is not calibrated probability"
+      ]
+    },
+    {
+      "id": "mycomind-business-acquisition-ops",
+      "priority": 2,
+      "category": "engine+skills+workflow+agent",
+      "status": "source-reconciliation-required",
+      "sources": [
+        "mycomind4-arch/deal-intelligence-command-center",
+        "Creative Finance OS",
+        "Deal Closer OS",
+        "Self-Employed Edge",
+        "Master Edge",
+        "Proof or Kill"
+      ],
+      "core": [
+        "deal intake",
+        "power mapping",
+        "counterparty intelligence",
+        "financial models",
+        "risk gates",
+        "negotiation preparation",
+        "term-sheet/LOI drafting",
+        "pipeline stages",
+        "post-deal learning"
+      ],
+      "boundaries": [
+        "evidence-based negotiation only",
+        "no deception/coercion/false urgency",
+        "financial outputs are decision support"
+      ]
+    },
+    {
+      "id": "mycomind-publishing-content-foundry",
+      "priority": 2,
+      "category": "engine+tools+skills+workflow",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/perchreedsy",
+        "BookForge AI",
+        "mycomind4-arch/contentforge-ai",
+        "MyCoMind Document Packet Engine",
+        "Media Studio"
+      ],
+      "core": [
+        "manuscript intake",
+        "structural/developmental editing",
+        "fact/source checks",
+        "asset rights/provenance",
+        "layout",
+        "EPUB/PDF validation",
+        "publishing metadata",
+        "portfolio registration"
+      ]
+    },
+    {
+      "id": "mycomind-media-restoration-production",
+      "priority": 2,
+      "category": "engine+tools+skills+workflow",
+      "status": "source-review-required",
+      "sources": [
+        "mycomind4-arch/image-upscale",
+        "MyCoMind Image/Video/Soundscape Studio"
+      ],
+      "core": [
+        "provider-neutral media job contract",
+        "local-first model routing",
+        "image restoration/upscale",
+        "video keyframes/previews",
+        "audio cleanup",
+        "scene assembly",
+        "asset provenance"
+      ],
+      "boundaries": [
+        "optional isolated heavyweight adapters",
+        "preserve original media assets"
+      ]
+    }
+  ]
+}

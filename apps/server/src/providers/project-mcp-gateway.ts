@@ -18,6 +18,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { sqlite } from '../db';
 import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRuntimeConfiguration } from '../plugin-manager';
 import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile, searchApprovedFiles, copyApprovedFile } from './local-filesystem';
+import { documentTools, callDocumentTool } from './document-tools';
 import { createToolApproval } from '../approval-store';
 import { getWorkspaceCheckPlan } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
@@ -443,7 +444,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...memoryTools, ...webTools, ...reasoningTools, ...browserTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...reasoningTools, ...browserTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -527,6 +528,17 @@ async function main() {
       } catch (error) {
         audit('mycomind-browser', request.params.name, 'failed', Date.now() - started, 'BROWSER_OPERATION_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Browser operation failed.' }], isError: true };
+      }
+    }
+    if (request.params.name.startsWith('mycomind_document_')) {
+      const started = Date.now();
+      try {
+        const result = await callDocumentTool(request.params.name, (request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-document-engine', request.params.name, 'succeeded', Date.now() - started);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        audit('mycomind-document-engine', request.params.name, 'failed', Date.now() - started, 'DOCUMENT_OPERATION_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Document operation failed.' }], isError: true };
       }
     }
     if (request.params.name.startsWith('mycomind_filesystem_')) {

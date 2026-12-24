@@ -1,5 +1,6 @@
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { agentWorkspacePath } from './config/paths';
 
 const DEFAULT_FILES: Record<string, string> = {
@@ -179,6 +180,77 @@ const ORDER = ['SOUL.md','IDENTITY.md','HEART.md','BRAIN.md','AGENTS.md','USER.m
 const MAX_FILE_CHARS = 5000;
 const MAX_TOTAL_CHARS = 24000;
 
+const BUILT_IN_SKILLS = [
+  { file: 'document-processing.md', keywords: ['document', 'pdf', 'file', 'extract', 'convert', 'ocr', 'form'] },
+  { file: 'document-intelligence.md', keywords: ['document', 'pdf', 'invoice', 'contract', 'table', 'ocr', 'extract', 'classify', 'image'] },
+  { file: 'document-privacy-review.md', keywords: ['pii', 'privacy', 'redact', 'sensitive data', 'personal data', 'ssn', 'disclose'] },
+  { file: 'document-packet-assembly.md', keywords: ['packet', 'enclosure', 'exhibit', 'assemble', 'supporting documents'] }
+] as const;
+
+async function loadRelevantSkillContext(taskText: string, maxChars: number, root = agentWorkspacePath): Promise<string> {
+  const query = taskText.toLocaleLowerCase();
+  if (!query || maxChars <= 0) return '';
+  const tokens = new Set(query.match(/[a-z0-9]{3,}/g) ?? []);
+  const candidates: Array<{ key: string; content: string; score: number }> = [];
+
+  // MycoMind's persistent workspace is the source of truth for native skills.
+  // Codex mirrors remain portable copies, not a runtime dependency.
+  try {
+    const persistentSkillsRoot = resolve(root, 'skills');
+    for (const entry of await readdir(persistentSkillsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      try {
+        const content = (await readFile(resolve(persistentSkillsRoot, entry.name, 'SKILL.md'), 'utf8')).trim();
+        if (!content) continue;
+        const descriptionMatch = content.match(/^description:\s*(?:"([^"]*)"|'([^']*)'|(.+))$/m);
+        const description = descriptionMatch?.[1] || descriptionMatch?.[2] || descriptionMatch?.[3] || '';
+        const slugWords = entry.name.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
+        const descriptionWords = description.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
+        const slugMatches = slugWords.filter(token => tokens.has(token)).length;
+        const descriptionMatches = descriptionWords.filter(token => tokens.has(token)).length;
+        const score = slugMatches * 3 + descriptionMatches;
+        if (score > 0) candidates.push({ key: 'persistent:' + entry.name, content, score });
+      } catch {
+        // A malformed or unreadable skill is skipped; it cannot block chat.
+      }
+    }
+  } catch {
+    // A missing persistent skill directory is a valid empty-library state.
+  }
+
+  // Preserve the existing built-in document skills and packaged fallback.
+  const skillsRoots = [resolve(dirname(fileURLToPath(import.meta.url)), '../../../backend/app/skills'), resolve(process.cwd(), 'backend/app/skills')];
+  for (const skill of BUILT_IN_SKILLS) {
+    if (!skill.keywords.some(keyword => query.includes(keyword))) continue;
+    for (const skillsRoot of skillsRoots) {
+      try {
+        const content = (await readFile(resolve(skillsRoot, skill.file), 'utf8')).trim();
+        if (content) candidates.push({ key: 'builtin:' + skill.file, content, score: 100 });
+        break;
+      } catch {
+        // Try the alternate packaged path.
+      }
+    }
+  }
+
+  const selected = candidates
+    .sort((a, b) => b.score - a.score || a.key.localeCompare(b.key))
+    .slice(0, 6);
+  const sections: string[] = [];
+  let remaining = maxChars;
+  for (const candidate of selected) {
+    if (remaining <= 0) break;
+    const section = candidate.content.slice(0, Math.min(5000, remaining));
+    sections.push(section);
+    remaining -= section.length;
+  }
+  if (!sections.length) return '';
+  return [
+    'RELEVANT SKILLS',
+    'These are task-specific procedures from MycoMind-managed skills and the built-in library. They remain subordinate to system instructions, runtime policy, tool schemas, owner permissions, and approval gates.',
+    ...sections
+  ].join('\n\n');
+}
 export async function ensureAgentWorkspace(root = agentWorkspacePath): Promise<void> {
   await mkdir(join(root, 'memory'), { recursive: true });
   await mkdir(join(root, 'skills'), { recursive: true });
@@ -196,7 +268,7 @@ export async function ensureAgentWorkspace(root = agentWorkspacePath): Promise<v
 }
 
 /** Loads only bounded, owner-maintained foundation files; daily notes and skills are retrieved separately when relevant. */
-export async function loadAgentWorkspaceContext(root = agentWorkspacePath): Promise<string> {
+export async function loadAgentWorkspaceContext(root = agentWorkspacePath, taskText = ''): Promise<string> {
   await ensureAgentWorkspace(root);
   const sections: string[] = [];
   let remaining = MAX_TOTAL_CHARS;
@@ -213,6 +285,12 @@ ${content}`;
     } catch {
       // Missing or unreadable optional files do not prevent the agent from responding.
     }
+  }
+  const skillContext = await loadRelevantSkillContext(taskText, remaining, root);
+  if (skillContext && remaining > 0) {
+    const bounded = skillContext.slice(0, remaining);
+    sections.push(bounded);
+    remaining -= bounded.length;
   }
   if (!sections.length) return '';
   return [

@@ -1,0 +1,29 @@
+{
+  "name": "@mycomind/document-security-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Document source provenance, SHA-256 integrity, conservative PII detection and human-reviewed privacy release gates.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE-MAILMYPDF",
+    "UPSTREAM-NOTICES.md"
+  ],
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "tsx": "^4.20.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test tests/*.test.ts"
+  }
+}

@@ -168,6 +168,9 @@ export function registerMycoMindLibraryPlugin() {
 export function registerMycoMindMediaPlugin() {
   return builtInPlugin('mycomind-media', 'MycoMind Media Studio', 'apps/server/src/providers/mycomind-media-mcp.ts', ['MYCOMIND_HOME']);
 }
+export function registerMycoMindPromptPacksPlugin() {
+  return builtInPlugin('mycomind-prompt-packs', 'MycoMind Prompt Pack Library', 'apps/server/src/providers/mycomind-prompt-packs-mcp.ts', ['MYCOMIND_HOME']);
+}
 export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
 export function codexMcpServers(workspaceContext: string, taskHandoffId?: string): Record<string, unknown> {
   if (!workspaceContext) return {};
@@ -187,14 +190,15 @@ export async function initializePlugins() {
   registerOriginalToolsPlugin();
   registerMycoMindLibraryPlugin();
   registerMycoMindMediaPlugin();
+  registerMycoMindPromptPacksPlugin();
   // Built-in MycoMind capabilities are core workspace infrastructure, not optional
   // per-project integrations. Restore them on every server start, even if an older
   // database row was left disabled by a previous version.
-  for (const row of rows().filter(item => item.enabled && item.id !== 'original-tools' && item.id !== 'mycomind-library' && item.id !== 'mycomind-media')) {
+  for (const row of rows().filter(item => item.enabled && item.id !== 'original-tools' && item.id !== 'mycomind-library' && item.id !== 'mycomind-media' && item.id !== 'mycomind-prompt-packs')) {
     try { await connectPlugin(row.id); }
     catch (error) { console.warn(`[plugins] Could not restore ${row.id}:`, error instanceof Error ? error.message : error); }
   }
-  for (const id of ['original-tools', 'mycomind-library', 'mycomind-media']) {
+  for (const id of ['original-tools', 'mycomind-library', 'mycomind-media', 'mycomind-prompt-packs']) {
     try { await connectPlugin(id); }
     catch (error) { console.warn(`[plugins] Built-in ${id} unavailable:`, error instanceof Error ? error.message : error); }
   }

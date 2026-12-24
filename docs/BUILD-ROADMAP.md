@@ -51,6 +51,7 @@ Reuse Python roster/planner, swarm sizing policy, native Codex collaboration int
 - [x] Use the same agent-team preparation bridge for project runs and ordinary conversations.
 - [x] Enable the native subagent runtime in per-run Codex configuration; actual live spawn/completion remains blocked pending provider allowance.
 - [x] Add provider-independent task classification and specialist policy profiles; provider-specific execution adapters remain separate.
+- [x] Classify the original user request before context injection and pass its task class explicitly through chat/project provider routing; apply the same class-derived concurrency ceiling to both run types. Focused regression suites: 17/17; root typecheck passed on 2026-12-23.
 - [ ] Add per-task model routing based on task class, quality requirement, price and latency.
 - [x] Enforce task-class concurrency caps, total specialist assignment caps and hard run timeouts; per-agent token/cost metering is still pending.
 - [x] Supply scoped workspace context, relevant memory, shared MCP gateway and Adaptive Workspace activity context to both run types (live specialist use remains unverified).
@@ -193,7 +194,8 @@ Acceptance: one canonical, accessible navigation shell can be reused across Myco
 - [x] Load bounded identity context into both ordinary conversations and project coding runs.
 - [x] Add tests for initialization, owner-edit preservation, bounded context loading and chat/project routing.
 - [x] Add GitHub Actions CI for typecheck, automated tests, acceptance checks and production build.
-- [ ] Add structured, evidence-backed skill acquisition and retrieval; imported skills remain inert until reviewed.
+- [x] Add task-relevant retrieval from the persistent MycoMind skill directory; only a bounded top set of relevant SKILL.md files is injected per task.
+- [ ] Add structured, evidence-backed skill acquisition and lifecycle management; imported skills remain inert until reviewed.
 - [ ] Complete MycoCommander native terminal/browser control and approval-audited process execution.
 - [ ] Verify the full GitHub-hosted CI workflow after its first push.
 
@@ -226,3 +228,70 @@ Acceptance: the agent retains a stable identity across restarts/upgrades, applie
 - [x] Added durable SQLite `task_agent_assignments` linked to task handoffs. Specialist IDs, names, roles, model/reasoning metadata, normalized lifecycle state, last action and evidence survive backend restarts and appear in task continuity context and task API responses.
 - [x] TypeScript typecheck passed; focused regression suite passed 4 files / 16 tests; `git diff --check` passed.
 - [ ] Per-agent token/cost budgets, enforceable single-writer coordination and independently attributed reviewer evidence remain open. Live specialist spawn/completion also remains unverified because the authorized Codex account is currently usage-limited.
+
+
+## Prompt-pack capability library — 2026-12-23
+
+- [x] Audit the latest v2.6 dossier index and the separate recovered Prompt-Systems archive before importing.
+- [x] Create a 51-record source-status catalog; distinguish recovered content from pointer-only Google Docs.
+- [x] Copy 35 build-spec Markdown files, extract 28 dossier PDFs to local searchable text, and copy the recovered editable Prompt-Systems source tree into the private MycoMind data home.
+- [x] Install 26 source-aware specialist skills into the persistent MycoMind skill workspace and Codex user skill directory.
+- [x] Add the provider-independent `@mycomind/prompt-pack-engine` package with catalog validation/search, a reusable workflow gate, source-defined problem-priority and Proof or Kill logic, and fixed-rate amortization.
+- [x] Add a built-in MCP provider exposing catalog, spec and dossier retrieval plus deterministic tools.
+- [ ] Complete provider/plugin-manager integration tests and final monorepo typecheck/build.
+- [ ] Convert the remaining source-backed workflows into versioned prompt definitions, specialist tool schemas and domain-specific engines.
+- [ ] Recover the 22 pointer-only prompt-pack sources and review the three review-required archives before activation.
+- [ ] Add compact in-app skill discovery/install/update controls and portable installable bundles.
+
+Acceptance: MycoMind can discover a prompt-pack capability, load only its relevant source instructions, execute deterministic engines through callable tools, preserve provenance and source gaps, and keep proprietary prompt text in the user's local data home.
+
+Details: `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md`.
+
+
+## Phase 6 — Native document intelligence and processing — 2026-12-23
+
+- [x] Audit MailMyPDF's reusable document engines and exclude app/Supabase/billing/mailing dependencies.
+- [x] Reuse the existing PDF engine; do not introduce a competing editor.
+- [x] Add a provider-neutral document-intelligence engine with local PDF.js extraction, Docling conversion, Anthropic vision and structured source-evidence schemas.
+- [x] Add document-security primitives for SHA-256, source provenance, PII candidate detection and human-reviewed release decisions.
+- [x] Add storage-injected PDF packet assembly with integrity manifests and exhibit indexes.
+- [x] Extract the optional ClamAV service with Docker Compose; do not start or deploy it automatically.
+- [x] Add nine native document MCP tools and four built-in document skills. Docling/Anthropic remote processing now requires a one-time owner approval bound to file and provider fingerprints.
+- [x] Extend owner-approved filesystem roots with bounded binary reads and no-overwrite binary output creation.
+- [x] Verify 63 focused engine/service/integration tests, all three package builds, monorepo typecheck and root production build; the Vite large-chunk warning remains.
+- [ ] Add local/server-side OCR and representative scanned-document evaluation.
+- [ ] Implement a real PDF redaction renderer with pixel/content-level verification.
+- [ ] Configure and certify ClamAV with current definitions; scanner service tests are mocked.
+- [ ] Add a native encrypted/quarantine vault and retention model only if justified by future workflows.
+- [ ] Test remote Docling/Anthropic calls with explicit owner consent and sanitized fixtures.
+- [ ] Complete browser-driven end-to-end document workflows and update the capability inventory with evidence.
+
+Acceptance: the agent can inspect, extract, transform, privacy-review and assemble documents through local, owner-approved tools; remote processing is explicit, no original is overwritten, and unsupported/unverified capabilities are reported honestly.
+
+Details: docs/DOCUMENT-CAPABILITY-TOOLKIT.md.
+
+## Phase 7 — Unified capability exchange and acquisition
+
+- [x] Surface the Prompt Pack engine, three extracted document engines, Media Download Engine and Book Studio in the existing component-foundry library index.
+- [x] Normalize library search/inspection matching for scoped and hyphenated package names.
+- [x] Recognize and preserve `LICENSE-MAILMYPDF` and `UPSTREAM-NOTICES.md` during inspection and staging; mark unlicensed first-party packages internal-only.
+- [x] Extend the live library composition acceptance with discovery, license-preservation, staging, build and browser checks.
+- [ ] Federate package manifests, component-foundry entries, skills, Prompt Pack catalog, active MCP tool schemas and verified capabilities into a common read-only metadata view.
+- [ ] Add source provenance, license/authority status, runtime compatibility, dependencies, permissions, verification results, versions and lifecycle status to each capability descriptor.
+- [x] Add dynamic relevance-based retrieval of persistent specialist skills into MycoMind's native conversation/project context; do not load every skill into every prompt.
+- [ ] Add explicit skill-to-engine/tool dependency mapping and federated metadata over the separate source-of-truth catalogs.
+- [ ] Add review, stage, test, activate, disable, update and rollback lifecycle operations with source pinning and explicit permissions.
+
+Acceptance: the agent can discover a capability from one coherent index, inspect its trust/compatibility contract, reuse it safely and prove it works without duplicating its source of truth or installing unreviewed code.
+
+### Capability Exchange and document-safety compatibility checkpoint - 2026-12-23
+
+- [x] Incorporate both desktop source conversations (skills.pdf and systems.pdf) into the project handoff. Their canonical continuation plan is ~/Desktop/plan.pdf; future audits are directed to read it when present.
+- [x] Connect the 26 installed prompt-pack skills to MycoMind's native task-context loader. Retrieval reads from the persistent MycoMind skill directory, ranks task matches, and injects at most six bounded skill files; Codex mirrors remain optional.
+- [x] Make the prompt-pack installer non-destructive: it no longer overwrites any existing skill file on reinstall, including files with generated markers.
+- [x] Replace Docling/Anthropic allowRemoteProcessing booleans with the native one-time high-risk owner approval queue. Approval is bound to exact document hash/path/MIME and provider/model/credential fingerprints; no bytes leave before owner approval. Execution rechecks approval state, expiry and current file/provider.
+- [x] Fix the ClamAV response contract: consume the scanner's documented status field, tolerate a legacy verdict only when consistent, and reject contradictory/inconclusive results.
+- [x] Prevent scanned/image-only or text-empty PDFs from appearing as zero-finding privacy scans or privacy clearance.
+- [x] Focused tests: 14/14 passed across agent-workspace.test.ts and document-tools.test.ts. Monorepo TypeScript check passed after source fixes and again after the final test-only additions.
+- [ ] Still open: live ClamAV/Docling/Anthropic certification, OCR, actual redaction renderer, full browser journeys, complete Capability Exchange lifecycle manager and tool/engine factory with immutable verifier/sandbox/policy boundaries.
+- [ ] No full monorepo test suite or root production build was run in this checkpoint. No commit, push, merge or deployment was performed.

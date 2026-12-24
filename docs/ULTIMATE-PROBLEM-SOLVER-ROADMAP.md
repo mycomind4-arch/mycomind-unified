@@ -55,22 +55,22 @@ The following is a repository-level inventory, not a claim that every component 
 | Cognition and learning | Soul/Heart/Brain model, cognitive records, world model, causal relationships, experiments, proposals and capability compiler | Foundation implemented; end-to-end learning loop incomplete |
 | Proactive monitoring | Heartbeat, stalled/blocked/failed task detection and notifications | Implemented; operational certification remains |
 | Local workspace | Project workspaces and owner-approved folder access | Implemented; native MycoCommander remains a priority |
-| MCP/tool ecosystem | Local MCP gateway, plugin manager and 149 imported tool definitions | Catalog exists; actual availability and execution must be reconciled and tested |
+| MCP/tool ecosystem | Local MCP gateway, plugin manager, 149 imported tool definitions and native document tools | Catalog exists; actual availability and execution must be reconciled and tested |
 | Browser/search | Playwright adapter, GhostDesk wrapper, live search, Deep Research and SearXNG integration | Partial; SearXNG requires Docker and browser journeys need certification |
 | Media | Image/video search, yt-dlp, FFmpeg, thumbnails, conversion and trimming | Implemented in parts; end-to-end media workflow needs verification |
 | Book Studio | Native editor, import/export, PDF tooling and manuscript workflows | Implemented; continue quality and publishing validation |
 | Other studios | Marketing, Soundscape, Video, Image and adaptive workspaces | Existing; verify each complete workflow |
 | App building | Project builder, templates, previews and verification | Implemented; broaden end-to-end certification |
 | Git/deployment | Checkpoints, guarded rollback and GitHub integration | Implemented; validate full release path |
-| Document intelligence | PDF engine and document-processing adapters | Implemented; broaden format and quality coverage |
+| Document intelligence | Existing PDF engine plus extracted document-intelligence, security and packet engines; eight native MCP tools and four task-specific skills | Core local PDF/text and packet workflows integrated and focused-tested; OCR, redaction, live providers and deployment remain incomplete |
 | Component/engine library | 31 first-party package directories; component-foundry catalog reported 44 reusable entries | Existing; reconcile catalog metadata and actual integration status |
 | Geospatial/evidence | Geospatial packages, evidence graph, CivicSignal contracts and legal component library | Existing specialist foundations; verify current use cases |
 
 ### Skills baseline
 
-At the audit, only one actual reusable skill file was found in the inspected skill locations: build-an-app.md. Skill guidance/README files and the capability compiler are infrastructure, not a populated specialist skill library.
+The initial 2026-12-23 baseline found only one actual reusable skill file (build-an-app.md). Since then, four document-specific skills have been added under backend/app/skills and are dynamically loaded into chat/project task context only when relevant. This is the first domain slice, not a complete specialist skill catalog.
 
-This is a major gap. The objective is not to import hundreds of generic prompts indiscriminately. Build a curated, tested, searchable skill catalog whose skills call existing MycoMind engines and tools.
+Continue building a curated, tested, searchable skill catalog whose skills call existing MycoMind engines and tools; do not import generic prompts indiscriminately.
 
 ### Existing integrations that should not be duplicated
 
@@ -103,6 +103,25 @@ This is a major gap. The objective is not to import hundreds of generic prompts 
 - [ ] Add skill-level test fixtures and acceptance criteria. Skills become trusted only after independent tests pass.
 - [ ] Enable the coordinator to select and combine multiple skills dynamically; do not load the entire catalog into every prompt.
 - [ ] Turn verified task procedures into candidate skills through the existing learning/compiler foundation, then require validation and owner policy before activation.
+
+
+### P1 — Document intelligence and secure processing
+
+- [x] Reuse the existing PDF engine rather than importing a competing editor.
+- [x] Extract provider-neutral Docling and Anthropic vision adapters with structured extraction schemas and source-evidence validation.
+- [x] Extract SHA-256/provenance, conservative PII candidate detection and human-reviewed privacy-release contracts without MailMyPDF's Supabase vault.
+- [x] Extract storage-injected packet assembly, enclosure manifests and exhibit-index helpers.
+- [x] Expose local document extraction, PDF transformations, mail-ready PDF validation, form inspection, privacy scanning, packet assembly, optional malware scanning and gated remote vision through the native MCP gateway.
+- [x] Add four document skills and task-relevant skill retrieval for chat and project runs.
+- [x] Preserve MailMyPDF MIT notices and record exact source provenance.
+- [ ] Integrate server-side OCR or a fully local OCR provider; keep scanned PDFs explicitly marked OCR-required until then.
+- [ ] Implement and independently test a real PDF redaction renderer; privacy-review contracts alone do not redact bytes.
+- [ ] Configure and certify the optional ClamAV service with current signatures; scanner code/tests are not proof of a live scanner.
+- [ ] Add a native encrypted/quarantine vault, ownership lifecycle and retention controls if future workflows require them; MailMyPDF's Supabase-specific vault was intentionally not copied.
+- [ ] Exercise live Docling/Anthropic provider calls only with explicit remote-processing authorization and real document fixtures.
+- [ ] Complete browser-driven acceptance journeys for extraction, privacy review, PDF transformation and packet assembly.
+
+Details: docs/DOCUMENT-CAPABILITY-TOOLKIT.md.
 
 ### P1 — Strengthen memory and learning
 
@@ -205,3 +224,56 @@ Otherwise use **Implemented — unverified**, **Partially complete**, **Blocked*
 ### Next checkpoint
 
 Start with the P0 work: investigate the known test failures, reconcile the tool registry, and certify real specialist delegation and local computer operations. Do not start by importing another orchestration framework.
+
+### 2026-12-23 — MailMyPDF document capability extraction
+
+- Extracted selected code from the owner's local MailMyPDF repository at commit d10dac47e831060bd2437306b4bd30271f67a994; preserved MIT license notices and source provenance.
+- Added packages/document-intelligence-engine, packages/document-security-engine and packages/document-packet-engine. Reused the existing packages/pdf-engine rather than importing a duplicate PDF editor.
+- Added the optional services/document-malware-scanner ClamAV service with a local-only Docker Compose port binding. It was not started or deployed.
+- Added eight native MCP document tools and four task-specific skills. Relevant skill content is loaded on demand for chat and project tasks.
+- Added bounded binary read/create functions to the existing approved-root filesystem provider; file writes require a read-write grant and exclusive no-overwrite creation.
+- Focused tests: 44 engine/service tests passed; 17 agent-workspace/filesystem/document-tool tests passed. Final monorepo typecheck is tracked separately in the current change audit.
+- Not verified: live ClamAV/definitions, Docling, Anthropic, OCR, real redaction, hosted deployment, or complete browser-driven document journeys.
+- Known limitations and environment variables are recorded in docs/DOCUMENT-CAPABILITY-TOOLKIT.md.
+
+### 2026-12-23 — Autonomous-agent architecture optimization pass
+
+- Re-read the root engineering instructions, owner-approved architecture decisions, capability inventory, build roadmap and this operating roadmap. Rechecked the active MycoMind Unified source path, runtime entry points, provider adapters, skills, MCP registry, engine/package catalogs, local private Prompt Pack catalog and live process state.
+- Preserved the existing dirty worktree. At inspection start, branch was `main`, local HEAD and `origin/main` both resolved to `7cec846`; 14 tracked files were modified and 22 paths were untracked. No existing user edits were discarded. No commit, push or deployment was performed.
+- Confirmed that task classification was being performed inside the Codex adapter against the fully composed prompt. Reproduced a simple request (`Tell me a joke`) being reclassified as `review` when internal security/verification instructions were prefixed. Fixed both conversation and project paths to classify the raw user request first, propagate `taskClass` explicitly through provider routing, and derive default concurrency from that task class before context injection. Team-plan concurrency is now clamped by the task-class ceiling.
+- Verification: focused suites `agent-runtime.test.ts`, `codex.test.ts` and `provider-router.test.ts` passed **17/17**; `npm run typecheck` passed. No full monorepo suite/root production build or live specialist delegation was run in that pass; the separate generated-app library/browser acceptance is recorded below.
+- Confirmed architecture work still needed before scaling capability acquisition: federated capability metadata over existing catalogs; one budgeted context assembler; provider-independent task/role planning with provider-specific adapters; independent task acceptance contracts; explicit local Git checkpoint policy; task-aware cost/latency routing; measured MCP process overhead; and associative-memory retrieval benchmarks.
+- Do not replace the current architecture with LangGraph/CrewAI or another framework. The next capability layer should compose the existing Python planner, TypeScript coordinator, Codex adapter, SQLite memory, MCP gateway, skill sources and independent verifier.
+- Next execution sequence: (1) design acceptance contracts outside generated project folders and strengthen feature verification; (2) implement the federated Capability Exchange without moving source-of-truth catalogs; (3) centralize context selection/budgets for both run types; (4) fix provider-failover delegation preparation and certify actual specialist lifecycle; (5) review checkpoint snapshots and tool process cost; then resume deeper local/public source extraction with compatibility tests.
+
+### 2026-12-23 — Reusable-library discovery compatibility
+
+- Refreshed the existing `packages/component-foundry/library-index.json` from 44 to 50 package/engine/studio records by surfacing the Prompt Pack engine, three extracted document engines, Media Download Engine and Book Studio. Existing source-of-truth package folders remain unchanged.
+- Normalized search and item matching so ordinary phrases find scoped package names and hyphenated paths.
+- Updated inspection and staging to recognize `LICENSE-MAILMYPDF` and `UPSTREAM-NOTICES.md`. MIT document-engine notices are copied unchanged; packages without a verified redistribution license remain `internal-only` and receive an internal-source notice when staged.
+- Extended and ran `node scripts/component-composition-acceptance.mjs`. It passed library discovery, inspection, license preservation, internal-only staging, traversal rejection, duplicate staging protection, generated React typecheck/build, Chrome interaction, runtime-error and desktop/mobile overflow checks.
+- The library is still a curated index, not yet a unified capability registry. Skills, prompt catalog records, MCP tools and agent capability records remain federated work for Phase 7.
+
+### 2026-12-23 - Cross-conversation capability acquisition and compatibility continuation
+
+- Read both desktop source archives: skills.pdf (46 pages) and systems.pdf (6 pages). Consolidated them into ~/Desktop/plan.pdf and added a root AGENTS.md instruction to read the handoff when present. This roadmap remains the canonical live status.
+- Reconciled the prompt-pack conversion model: skills are on-demand procedures, engines are reusable logic/services, tools are callable operations, and agents/workflows coordinate them. Do not bulk-install prompts or create a parallel runtime.
+- Confirmed current library baseline: 51 prompt-pack records, 26 installed specialist skills, 15 Prompt Pack MCP tools, 50 component-foundry entries, nine document MCP tools, four built-in document skills and the existing engine/tool architecture.
+- Fixed native task-context retrieval so the persistent MycoMind workspace dynamically selects relevant installed skills (bounded to six skill files per task). Codex mirrors remain optional.
+- Changed the Prompt Pack installer to preserve every existing skill file on reinstall; generated markers no longer authorize overwriting owner edits.
+- Replaced the remote document-processing boolean with one-time high-risk approvals in the existing approval store. Requests bind exact file hash/path/MIME, provider endpoint/model and credential fingerprint; execution checks approval state/expiry and revalidates the file/provider before any bytes are sent.
+- Corrected ClamAV parsing to accept the documented status field, accept a legacy verdict only if consistent, and fail closed on conflicting/inconclusive responses.
+- Changed privacy scan behavior so image-only/text-empty PDFs report an inconclusive OCR-required state, null finding count and no privacy clearance.
+- Verification: focused agent-workspace/document-tool tests passed 14/14; monorepo TypeScript typecheck passed after source fixes and again after the final test additions. The full monorepo suite, root production build, live providers and browser-driven document journey were not run. No commit, push, merge or deployment was performed.
+- Reconciled docs/capability-acquisition-manifest.json: the three acquisition automations are disabled pending explicit owner resumption; prompt-pack tool count is 15, library index count 50 and native document tool count nine.
+- Next: rerun git diff --check; complete owner-approval UX acceptance, installer owner-edit preservation acceptance, cross-domain skill retrieval evaluation, and the federated Capability Exchange metadata/dependency/lifecycle contracts. Continue tool-factory/sandbox/immutable-verifier prerequisites before autonomous self-extension.
+
+### 2026-12-23 — Capability Exchange: first metadata slice
+- Read Desktop plan.pdf and repository instructions; preserved existing dirty worktree on main (7cec846). No commit, push or deployment.
+- Added read-only capability descriptors and search in apps/server/src/providers/capability-exchange.ts, exposed as mycomind_capability_search through the existing prompt-pack MCP server. Federates the existing library index and private prompt-pack catalog without copying source content or creating a second registry. Carries declared engine/tool references; pointer-only and review-required sources are blocked. Other records are not assessed for activation.
+- Verification: capability-exchange.test.ts 2/2 passed; npm run typecheck -- --pretty false and git diff --check passed.
+- Partial only: live MCP invocation, dependency resolution, skill/tool/agent federation, provenance enrichment and lifecycle operations remain unverified or unimplemented. No activation or installation is performed by this search.
+
+### 2026-12-23 — Capability reference inspection
+- Added metadata-only reference resolution and mycomind_capability_references to the prompt-pack MCP server. Tool names are checked against this server's declared definitions, not live availability. Engine registry is not yet connected; engine references remain unresolved. Restricted source status is never promoted by matching references.
+- Verification: capability-exchange.test.ts 4/4 passed; npm run typecheck -- --pretty false and git diff --check passed. Live MCP invocation and authoritative engine resolution remain pending. No commit, push or deployment.

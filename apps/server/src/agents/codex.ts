@@ -1,7 +1,12 @@
 import { Codex, type ThreadEvent } from '@openai/codex-sdk';
 import type { AdapterEvent } from './fake';
 import { codexMcpServers } from '../plugin-manager';
-import { classifyAgentTask, registerAgentSpawn, resolveAgentModelProfile } from './agent-runtime';
+import { classifyAgentTask, registerAgentSpawn, resolveAgentModelProfile, type AgentTaskClass } from './agent-runtime';
+
+/** Resolve policy from the raw task class supplied by the coordinator, not injected context prose. */
+export function resolveCodexTaskClass(prompt: string, options: { taskClass?: AgentTaskClass; researchMode?: boolean } = {}): AgentTaskClass {
+  return options.taskClass ?? classifyAgentTask(prompt, options.researchMode);
+}
 
 /** Keep routine specialists on the current efficient model unless explicitly overridden. */
 export function resolveSubagentModel(configured = process.env.MYCOMIND_SUBAGENT_MODEL): string {
@@ -16,10 +21,12 @@ export async function* runCodexAdapter(
   onThreadId: (threadId: string) => void,
   selectedModel: string | undefined,
   workspaceContext: string,
-  agentOptions: { maxConcurrentAgents?: number; taskHandoffId?: string; researchMode?: boolean } = {}
+  agentOptions: { maxConcurrentAgents?: number; taskClass?: AgentTaskClass; taskHandoffId?: string; researchMode?: boolean } = {}
 ): AsyncGenerator<AdapterEvent> {
   const mcpServers = codexMcpServers(workspaceContext, agentOptions.taskHandoffId);
-  const taskClass = classifyAgentTask(prompt, agentOptions.researchMode);
+  // Prefer the class derived from the raw user request; the composed prompt also
+  // contains internal instructions whose words must not change task policy.
+  const taskClass = resolveCodexTaskClass(prompt, agentOptions);
   const configuredTimeout = Number(process.env.MYCOMIND_AGENT_TIMEOUT_MS);
   const profile = resolveAgentModelProfile({ taskClass, configuredModel: resolveSubagentModel(), requestedConcurrency: agentOptions.maxConcurrentAgents, configuredTimeoutMs: configuredTimeout });
   const maxConcurrentAgents = profile.maxConcurrentAgents;

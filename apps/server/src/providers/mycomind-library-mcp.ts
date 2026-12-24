@@ -41,9 +41,9 @@ const components: Component[] = [
 ];
 
 function matchItem(value: string) {
-  const needle = value.trim().toLowerCase();
-  return items.find(item => item.name.toLowerCase() === needle || item.path.toLowerCase() === needle)
-    || items.find(item => item.name.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle));
+  const needle = searchable(value.trim());
+  return items.find(item => searchable(item.name) === needle || searchable(item.path) === needle)
+    || items.find(item => searchable(item.name).includes(needle) || searchable(item.path).includes(needle));
 }
 function searchable(value: string) { return value.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_/]+/g, ' ').toLowerCase(); }
 function matchComponent(value: string) {
@@ -73,11 +73,10 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   const args = (request.params.arguments || {}) as Record<string, unknown>;
   if (name === 'mycomind_library_search') {
     const rawQuery = String(args.query || '').trim();
-    const query = rawQuery.toLowerCase();
     const normalizedQuery = searchable(rawQuery);
     const category = String(args.category || '').toLowerCase();
     const limit = Math.max(1, Math.min(30, Number(args.limit || 15)));
-    const foundItems = items.filter(item => (!category || (item.category || '').toLowerCase().includes(category)) && [item.name,item.description,item.category,item.path].join(' ').toLowerCase().includes(query));
+    const foundItems = items.filter(item => (!category || searchable(item.category || '').includes(searchable(category))) && searchable([item.name,item.description,item.category,item.path].join(' ')).includes(normalizedQuery));
     const foundComponents = components.filter(component => (!category || component.category.toLowerCase().includes(category)) && searchable([component.name,component.package,component.category,component.notes,component.runtime].join(' ')).includes(normalizedQuery));
     const results = [
       ...foundComponents.map(component => ({ type:'component', name:component.name, package:component.package, category:component.category, import:component.import, runtime:component.runtime, license:component.license, status:component.status, stage_allowed:true, notes:component.notes, sourcePath:component.sourcePath, sourceFile:component.sourceFile })),
@@ -102,7 +101,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   if (name === 'mycomind_library_inspect') {
     const files: Record<string,string> = {};
     const manifest = component?.manifestFile || 'package.json';
-    const candidates = ['README.md',manifest,'LICENSE','LICENSE.md','LICENSE-STATUS.md','ENGINE-STATUS.md','STATUS.md'];
+    const candidates = ['README.md',manifest,'LICENSE','LICENSE.md','LICENSE-MAILMYPDF','LICENSE-STATUS.md','UPSTREAM-NOTICES.md','ENGINE-STATUS.md','STATUS.md'];
     for (const file of candidates) { try { files[file] = (await readFile(join(dir,file),'utf8')).slice(0,12000); } catch {} }
     const tree: string[] = [];
     async function walk(folder: string, prefix = '', depth = 0) {
@@ -153,11 +152,11 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
     const destination = resolve(destinationRoot,slug(component ? component.name : item.name));
     if (!destination.startsWith(destinationRoot + sep)) throw new Error('Invalid staging destination.');
     if (await stat(destination).then(()=>true).catch(()=>false)) return { content: [{ type:'text',text:JSON.stringify({ staged:false, alreadyStaged:true, destination:relative(project,destination) }) }] };
-    const licenseCandidates = ['LICENSE','LICENSE.md','LICENSE.txt','LICENSE-STATUS.md'];
+    const licenseCandidates = ['LICENSE','LICENSE.md','LICENSE.txt','LICENSE-MAILMYPDF','LICENSE-STATUS.md'];
     let license = '';
     for (const candidate of licenseCandidates) { try { license = await readFile(join(dir,candidate),'utf8'); break; } catch {} }
     let licenseStatus = '';
-    for (const candidate of ['LICENSE-STATUS.md','ENGINE-STATUS.md','STATUS.md']) { try { licenseStatus += '\n' + await readFile(join(dir,candidate),'utf8'); } catch {} }
+    for (const candidate of ['LICENSE-STATUS.md','UPSTREAM-NOTICES.md','ENGINE-STATUS.md','STATUS.md']) { try { licenseStatus += '\n' + await readFile(join(dir,candidate),'utf8'); } catch {} }
     const foundryLicense = item.path.includes('packages/component-foundry');
     const internalOnly = item.license_status === 'internal-only';
     if (item.stage_allowed === false) throw new Error('This item is marked as pending source/authority review and cannot be staged automatically.');

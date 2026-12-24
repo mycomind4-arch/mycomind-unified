@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -209,4 +209,78 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(names).toContain('read_file_content');
     } finally { await manager.removePlugin(id); }
   }, 30000);
+
+  it('exposes the source-grounded prompt-pack catalog and deterministic engines through the shared plugin manager', async () => {
+    const dataRoot = join(process.env.MYCOMIND_HOME!, 'prompt-packs');
+    const specsRoot = join(dataRoot, 'specs');
+    const dossiersRoot = join(dataRoot, 'dossiers');
+    mkdirSync(specsRoot, { recursive: true });
+    mkdirSync(dossiersRoot, { recursive: true });
+    writeFileSync(join(specsRoot, 'sample-pack.md'), '# Sample Pack Spec\nVerified test source.\n', 'utf8');
+    writeFileSync(join(dossiersRoot, 'sample-pack.txt'), 'Sample Pack\nPower Mapping — Prompt 1\nVerified source phrase.\n', 'utf8');
+    writeFileSync(join(dataRoot, 'catalog.json'), JSON.stringify({
+      name: 'Prompt Pack Test Catalog',
+      packs: [{
+        id: 'sample-pack', name: 'Sample Pack', domain: 'operations', status: 'recovered',
+        description: 'A source-grounded test capability.', sourceNotes: 'Test provenance.',
+        workflow: ['intake','review'], safety: ['human approval'], skillInstalled: false,
+        specFile: 'sample-pack.md', dossierFile: 'sample-pack.pdf', engineIds: ['problem-priority-score']
+      }]
+    }), 'utf8');
+    manager.registerMycoMindPromptPacksPlugin();
+    try {
+      const connected = await manager.connectPlugin('mycomind-prompt-packs');
+      const names = connected.tools.map(tool => tool.name);
+      expect(names).toContain('mycomind_prompt_packs_list');
+      expect(names).toContain('mycomind_prompt_pack_read_spec');
+      expect(names).toContain('mycomind_prompt_pack_search_source');
+      expect(names).toContain('mycomind_prompt_pack_evaluate_gate');
+      expect(names).toContain('mycomind_problem_priority_score');
+      expect(names).toContain('mycomind_proof_or_kill_verdict');
+      expect(names).toContain('mycomind_creative_finance_amortization');
+      expect(names).toContain('mycomind_fundflow_opportunity_score');
+      expect(names).toContain('mycomind_business_capacity');
+      expect(names).toContain('mycomind_true_rate_calculator');
+      expect(names).toContain('mycomind_offer_margin_calculator');
+      expect(names).toContain('mycomind_pipeline_forecast');
+      expect(names).toContain('mycomind_cash_forecast');
+
+      const listed = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_prompt_packs_list', { limit: 20 });
+      expect(listed.isError).not.toBe(true);
+      expect(JSON.stringify(listed)).toContain('sample-pack');
+
+      const spec = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_prompt_pack_read_spec', { packId: 'sample-pack' });
+      expect(spec.isError).not.toBe(true);
+      expect(JSON.stringify(spec)).toContain('Verified test source');
+
+      const sourceSearch = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_prompt_pack_search_source', { packId: 'sample-pack', query: 'Power Mapping' });
+      expect(sourceSearch.isError).not.toBe(true);
+      expect(JSON.stringify(sourceSearch)).toContain('Power Mapping');
+      expect(JSON.stringify(sourceSearch)).toContain('lineNumber');
+
+      const priority = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_problem_priority_score', { urgency: 8, severity: 6, costOfInaction: 9, leveragePotential: 5 });
+      expect(JSON.stringify(priority)).toContain('7');
+
+      const verdict = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_proof_or_kill_verdict', { evidenceComplete: false, winConditionMet: null, completedAction: false });
+      expect(JSON.stringify(verdict)).toContain('needs-evidence');
+      expect(JSON.stringify(verdict)).toContain('HOLD');
+      const trueRate = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_true_rate_calculator', { annualOwnerCompensation: 60000, annualOperatingCosts: 12000, annualReserveTarget: 6000, workingHoursPerWeek: 40, nonBillableHoursPerWeek: 15, workingWeeksPerYear: 48 });
+      expect(JSON.stringify(trueRate)).toContain('65');
+
+      const fundflow = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_fundflow_opportunity_score', {
+        category:'aligned-foundation',
+        factors:{missionFit:3,relationshipAccess:2,organizationalCapacity:3,financialEfficiency:2,strategicImportance:3},
+        evidenceRefs:{missionFit:'rfp:p1',relationshipAccess:'note:2',organizationalCapacity:'capacity:3',financialEfficiency:'cost:4',strategicImportance:'plan:5'},
+        humanConfirmed:true
+      });
+      expect(JSON.stringify(fundflow)).toContain('PURSUE_REVIEW');
+      expect(JSON.stringify(fundflow)).toContain('13');
+
+      const pipeline = await manager.callPluginTool('mycomind-prompt-packs', 'mycomind_pipeline_forecast', { opportunities:[{id:'a',value:10000,probabilityPct:25,probabilityBasis:'user-entered'}] });
+      expect(JSON.stringify(pipeline)).toContain('2500');
+    } finally {
+      await manager.removePlugin('mycomind-prompt-packs');
+    }
+  }, 30000);
+
 });
