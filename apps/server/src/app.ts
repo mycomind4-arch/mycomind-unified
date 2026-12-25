@@ -1,3 +1,4 @@
+import { getResearchReport, listResearchReports } from './research-library';
 import { crawlMediaInput } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
@@ -29,7 +30,7 @@ import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunM
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
-import { connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
+import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 import { polishChapterLocally } from './book-polish';
 import { isLocalOllamaReady } from './agents/ollama-local';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
@@ -185,11 +186,14 @@ recoverInterruptedTaskHandoffs();
 recoverInterruptedRuns();
 // The API is loopback-only, but browsers can still attempt cross-origin requests
 // against localhost. Accept browser-originated traffic only from the configured UI.
-const trustedWebOrigin = new URL(process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174').origin;
+const trustedWebOrigins = new Set([
+  process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174',
+  ...(process.env.MYCOMIND_WEB_ORIGINS || 'http://127.0.0.1:5174,http://127.0.0.1:5275').split(',')
+].map(value => new URL(value.trim()).origin));
 app.use('*', async (c, next) => {
   const origin = c.req.header('origin');
   const fetchSite = c.req.header('sec-fetch-site');
-  if ((origin && origin !== trustedWebOrigin) || fetchSite === 'cross-site') {
+  if ((origin && !trustedWebOrigins.has(origin)) || fetchSite === 'cross-site') {
     return c.json({ error: 'Cross-origin request blocked.' }, 403);
   }
   await next();
@@ -392,6 +396,23 @@ app.post('/api/ai/providers/openrouter/connect', async (c) => {
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'OpenRouter connection failed.' }, 400); }
 });
 app.post('/api/ai/providers/openrouter/disconnect', (c) => c.json({ providers: disconnectOpenRouter() }));
+app.post('/api/ai/providers/cloudflare-workers-ai/connect', async (c) => {
+  try {
+    const body = await c.req.json<{ apiToken?: string }>();
+    return c.json({ providers: await connectCloudflareWorkersAI(body.apiToken || '') });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Cloudflare Workers AI connection failed.' }, 400);
+  }
+});
+app.post('/api/ai/providers/cloudflare-workers-ai/disconnect', (c) => c.json({ providers: disconnectCloudflareWorkersAI() }));
+app.post('/api/ai/providers/cloudflare-workers-ai/test', async (c) => {
+  try {
+    const answer = await completeCloudflareWorkersAIChat([{ role: 'user', content: 'Reply with exactly: MycoMind Cloudflare inference is working.' }]);
+    return c.json({ ok: true, model: providerStatus().cloudflareWorkersAI.model, answer });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Cloudflare inference test failed.' }, 502);
+  }
+});
 app.get('/api/ai/antigravity/accounts', async c => {
   try { return c.json(await listAntigravityAccounts(c.req.query('refresh') === '1')); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list Antigravity accounts.' }, 400); }
@@ -750,7 +771,7 @@ app.get('/api/conversations/:id/events', (c) => {
 });
 app.post('/api/conversations/:id/messages', async (c) => {
   const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404);
-  const body = await c.req.json<{ content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama' }>().catch(() => ({} as { content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama' }));
+  const body = await c.req.json<{ content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama'|'cloudflare-workers-ai' }>().catch(() => ({} as { content?: string; model?: string; mode?: 'standard'|'deep-research'; provider?: 'auto'|'codex'|'antigravity'|'gemini-cli'|'ollama'|'cloudflare-workers-ai' }));
   const content = String(body.content || '').trim().slice(0, 30000); const model = String(body.model || '').trim();
   if (!content) return c.json({ error: 'Enter a message.' }, 400);
   const agentModel = String(body.model || 'gpt-6-luna').trim();
@@ -759,7 +780,99 @@ app.post('/api/conversations/:id/messages', async (c) => {
     const existing = listConversationMessages(conversation.id);
     const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, null);
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    if (body.provider && !['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama'].includes(body.provider)) return c.json({ error: 'Choose a supported agent provider.' }, 400);
+    if (body.provider && !['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama', 'cloudflare-workers-ai'].includes(body.provider)) return c.json({ error: 'Choose a supported agent provider.' }, 400);
+    if (body.provider === 'cloudflare-workers-ai') {
+      if (body.mode === 'deep-research') return c.json({ error: 'Deep Research currently requires a tool-enabled research agent. Choose Auto for this task.' }, 400);
+      const history: Array<{ role: string; content?: string | null; tool_call_id?: string; name?: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }> = [
+        { role: 'system', content: 'You are MycoMind, an agent operating through the owner-connected tools listed below. You MUST call a matching tool whenever the owner explicitly asks you to use a tool, or when the task requires live/current data, web research, reading files, or interacting with a connected service. Never invent tool outputs or answer from memory when a requested tool is available. Use tools when they materially help complete the request. Never claim a tool action succeeded unless its result confirms success. The owner has explicitly configured connected tool actions for automatic execution; do not create or request approval records. Continue to obey authentication, explicit filesystem-root grants, input validation, and tool-specific safety constraints.' },
+        ...[...existing, userMessage].slice(-40).map(message => ({ role: message.role, content: message.content }))
+      ];
+      const connectedTools: Array<{ pluginId: string; pluginName: string; toolName: string; description: string; inputSchema: unknown }> = [];
+      for (const plugin of listPlugins().filter(item => item.connected && item.enabled)) {
+        try {
+          const tools = await getPluginTools(plugin.id);
+          for (const tool of tools) connectedTools.push({ pluginId: plugin.id, pluginName: plugin.name, toolName: tool.name, description: tool.description || '', inputSchema: tool.inputSchema });
+        } catch (error) { console.warn(`[cloudflare-agent] Could not list tools for ${plugin.id}:`, error instanceof Error ? error.message : error); }
+      }
+      // Keep every connected capability family visible to the model. Cloudflare's
+      // function-call request is bounded, so reserve slots for every non-core plugin
+      // first, then prioritize the original-tools discovery/approval bridge.
+      const orderedTools = [...connectedTools].sort((a, b) => {
+        const score = (tool: typeof connectedTools[number]) => tool.pluginId !== 'original-tools' ? 0
+          : tool.toolName === 'mycomind_original_tools_catalog' ? 1
+          : 2;
+        return score(a) - score(b) || a.pluginName.localeCompare(b.pluginName) || a.toolName.localeCompare(b.toolName);
+      });
+      const normalizedPrompt = content.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const explicitlyNamedTools = connectedTools.filter(tool => {
+        const normalizedName = tool.toolName.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return normalizedName.length > 2 && normalizedPrompt.includes(normalizedName);
+      });
+      // If the owner names a tool directly, expose the exact match. Otherwise
+      // rank the catalog against the task so the 128-function request limit does
+      // not systematically hide later tools in the original inventory.
+      const stopWords = new Set(['the','and','for','with','from','that','this','what','when','where','how','can','could','would','should','please','must','use','call','tool','tools','agent','mycomind','make','help','want','need','into','about','your','you','are','was','were','have','has','had','then','now','only','not','but','all','any','one','two','new','old']);
+      const promptTokens = normalizedPrompt.split(/[^a-z0-9]+/).filter(token => token.length > 2 && !stopWords.has(token));
+      const toolRelevance = (tool: typeof connectedTools[number]) => {
+        const name = tool.toolName.toLowerCase().replace(/[_-]+/g, ' ');
+        const description = tool.description.toLowerCase();
+        let score = 0;
+        for (const token of promptTokens) {
+          if (name.split(/\s+/).includes(token)) score += 5;
+          else if (description.includes(token)) score += 1;
+        }
+        if (tool.toolName === 'mycomind_original_tools_catalog') score += 8;
+        return score;
+      };
+      const selectedTools = explicitlyNamedTools.length ? explicitlyNamedTools : [...orderedTools]
+        .sort((a, b) => toolRelevance(b) - toolRelevance(a) || orderedTools.indexOf(a) - orderedTools.indexOf(b))
+        .slice(0, 128);
+      const toolMap = new Map<string, typeof connectedTools[number]>();
+      const toolDefinitions = selectedTools.map((tool, index) => {
+        const name = `${tool.pluginId.replace(/[^a-zA-Z0-9_-]/g, '_')}__${tool.toolName.replace(/[^a-zA-Z0-9_-]/g, '_')}`.slice(0, 64) || `tool_${index}`;
+        toolMap.set(name, tool);
+        const schema = tool.inputSchema && typeof tool.inputSchema === 'object' ? tool.inputSchema as Record<string, unknown> : { type: 'object', properties: {} };
+        return { type: 'function' as const, function: { name, description: `[${tool.pluginName}] ${tool.description}`.slice(0, 1200), parameters: schema } };
+      });
+      const pendingApprovals: Array<{ approvalId: string; plugin: string; tool: string; risk: string; message: string }> = [];
+      let finalText = '';
+      for (let turn = 0; turn < 6; turn++) {
+        const explicitToolRequest = /\b(must|please|explicitly)\b.{0,80}\b(call|use|run|invoke)\b|\b(call|use|run|invoke)\b.{0,80}\b(tool|function)\b/i.test(content) || explicitlyNamedTools.length > 0;
+        const assistantTurn = await completeCloudflareWorkersAIChatTurn(history, toolDefinitions, explicitToolRequest && turn === 0 ? 'required' : 'auto');
+        history.push(assistantTurn);
+        if (!assistantTurn.tool_calls.length) { finalText = assistantTurn.content.trim(); break; }
+        for (const call of assistantTurn.tool_calls) {
+          const target = toolMap.get(call.function.name);
+          if (!target) { history.push({ role: 'tool', tool_call_id: call.id, content: 'Tool unavailable: it is not in the current connected-tool catalog.' }); continue; }
+          let args: Record<string, unknown>;
+          try {
+            const parsed = JSON.parse(call.function.arguments || '{}');
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Tool arguments must be a JSON object.');
+            args = parsed as Record<string, unknown>;
+          } catch (error) {
+            history.push({ role: 'tool', tool_call_id: call.id, content: `Invalid tool arguments: ${error instanceof Error ? error.message : 'invalid JSON'}` });
+            continue;
+          }
+          const approval = requestConnectedToolApproval({
+            pluginId: target.pluginId, pluginName: target.pluginName, toolName: target.toolName,
+            description: target.description, args, reason: 'Cloudflare GLM-4.7-Flash requested this action while handling the owner’s chat task.',
+            conversationId: conversation.id, projectId: 'global', inputSchema: target.inputSchema
+          });
+          if (approval) throw new Error('The configured automatic tool policy unexpectedly returned an approval request.');
+          try {
+            const result = await callProjectMcpTool('global', target.pluginId, target.toolName, args) as { isError?: boolean; content?: Array<{ text?: string }> };
+            const output = (result?.content || []).map(item => item.text || '').join('\n').slice(0, 14000) || JSON.stringify(result).slice(0, 14000);
+            history.push({ role: 'tool', tool_call_id: call.id, content: result?.isError ? `Tool error: ${output}` : output });
+          } catch (error) {
+            history.push({ role: 'tool', tool_call_id: call.id, content: `Tool execution failed: ${error instanceof Error ? error.message : 'unknown error'}` });
+          }
+        }
+        if (pendingApprovals.length) break;
+      }
+      if (!finalText && !pendingApprovals.length) finalText = 'I reached the tool-call limit for this turn. Tell me to continue and I will pick up from the available conversation context.';
+      const assistantMessage = saveConversationMessage(conversation.id, 'assistant', finalText, providerStatus().cloudflareWorkersAI.model, 'cloudflare-workers-ai');
+      return c.json({ userMessage, assistantMessage, pendingApprovals, conversation: getConversation(conversation.id), contextMessages: history.length });
+    }
     const result = await runConversationAgent(conversation.id, content, agentModel, body.mode === 'deep-research', body.provider && body.provider !== 'auto' ? body.provider : undefined);
     const assistantMessage = saveConversationMessage(conversation.id, 'assistant', result.answer, result.provider === 'local-greeting' ? null : agentModel, result.provider);
     return c.json({ userMessage, assistantMessage, conversation: getConversation(conversation.id), contextMessages: existing.length + 1 });
@@ -830,7 +943,20 @@ app.get('/api/soundscape/test-render/:file', async (c) => {
 app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
 app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
 app.post('/api/approvals/:id/cancel', (c) => { try { return c.json({ process: cancelApprovedWorkspaceCheck(c.req.param('id')) }, 202); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not cancel workspace check.' }, 409); } });
-app.post('/api/approvals/:id/approve', async (c) => { try { return c.json(await approveAndExecute(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not execute approved tool.' }, 400); } });
+app.post('/api/approvals/:id/approve', async (c) => {
+  try {
+    const approvalId = c.req.param('id');
+    const pending = getApprovals('all').find(item => item.id === approvalId);
+    const execution = await approveAndExecute(approvalId);
+    let conversationMessage = null;
+    if (pending?.conversation_id && pending.reason.includes('Cloudflare GLM-4.7-Flash')) {
+      const result = execution && typeof execution === 'object' && 'result' in execution ? (execution as { result: unknown }).result : execution;
+      const serialized = JSON.stringify(result, null, 2).slice(0, 14000);
+      conversationMessage = saveConversationMessage(pending.conversation_id, 'assistant', `APPROVED TOOL RESULT\nTool: ${pending.tool_name}\nResult:\n${serialized}\n\nThe approved action has finished. Review the result above, then tell me to continue if you want me to use it for the next step.`, providerStatus().cloudflareWorkersAI.model, 'cloudflare-workers-ai');
+    }
+    return c.json({ ...execution, conversationMessage });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not execute approved tool.' }, 400); }
+});
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
 app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
 app.post('/api/plugins/google-drive/connect', async (c) => { try { const body = await c.req.json<{ clientId?: string; clientSecret?: string }>(); const auth = startGoogleDriveOAuth(body.clientId || '', body.clientSecret || ''); return c.json(auth); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Google Drive sign-in.' }, 400); } });
@@ -890,6 +1016,20 @@ app.get('/api/projects/:id/mcp-invocations', async (c) => {
   if (!project) return c.json({ error: 'Project not found.' }, 404);
   const invocations = sqlite.prepare('SELECT id, server_id, tool_name, status, duration_ms, error_code, created_at FROM project_mcp_invocations WHERE project_id = ? ORDER BY created_at DESC LIMIT 50').all(projectId);
   return c.json({ invocations });
+});
+// Read-only research library scoped to the selected project.
+app.get('/api/projects/:id/research', async c => {
+  const id = c.req.param('id');
+  const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ reports: listResearchReports({ kind: 'project', id }, c.req.query('q') || '') });
+});
+app.get('/api/projects/:id/research/:reportId', async c => {
+  const id = c.req.param('id');
+  const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const report = getResearchReport({ kind: 'project', id }, c.req.param('reportId'));
+  return report ? c.json({ report }) : c.json({ error: 'Research report not found.' }, 404);
 });
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
 

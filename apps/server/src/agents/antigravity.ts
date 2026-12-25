@@ -43,7 +43,20 @@ export async function* runAntigravityAdapter(
     '--sandbox',
     '--print-timeout', `${Math.ceil(timeoutMs / 60_000)}m`
   ];
-  const model = agentOptions.model?.trim() || process.env.MYCOMIND_AGY_MODEL?.trim();
+  const supportedModels = new Set([
+    'Gemini Helium (High)', 'Gemini Helium (XHigh)', 'Gemini Helium (Medium)', 'Gemini Helium (Low)',
+    'Gemini Hydrogen (High)', 'Gemini Hydrogen (XHigh)', 'Gemini Hydrogen (Medium)', 'Gemini Hydrogen (Low)'
+  ]);
+  const requestedModel = agentOptions.model?.trim();
+  const configuredModel = process.env.MYCOMIND_AGY_MODEL?.trim();
+  // MycoMind's internal model IDs (for example gpt-6-luna) are not Antigravity
+  // CLI model names. Preserve supported explicit choices, then a supported
+  // Antigravity setting, and otherwise use its available high-capability model.
+  const model = requestedModel && supportedModels.has(requestedModel)
+    ? requestedModel
+    : configuredModel && supportedModels.has(configuredModel)
+      ? configuredModel
+      : requestedModel ? 'Gemini Helium (High)' : undefined;
   if (model) args.push('--model', model);
   if (existingConversationId) args.push('--conversation', existingConversationId);
   const selfWorkspace = process.env.MYCOMIND_SELF_WORKSPACE?.trim();
@@ -59,6 +72,13 @@ export async function* runAntigravityAdapter(
       'mycomind_memory_search',
       'mycomind_memory_save',
       'mycomind_web_search',
+      'mycomind_research_run',
+      'mycomind_research_resume',
+      'mycomind_research_get_job',
+      'mycomind_research_check_claim',
+      'mycomind_research_save_report',
+      'mycomind_research_search_reports',
+      'mycomind_research_get_report',
       'mycomind_workspace_request_check',
       // Library tools are first-party, project-scoped MCP capabilities. Keep
       // them explicitly allowlisted so Antigravity can inspect and stage

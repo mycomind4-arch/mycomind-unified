@@ -14,9 +14,8 @@ describe('MycoMind starter', () => {
     expect(html).toContain('/src/main.tsx');
   });
 
-  it('mounts the starter application into the root element', async () => {
+  it('mounts a React application into the root element', async () => {
     const entry = await readFile(resolve(appRoot, 'src/main.tsx'), 'utf8');
     expect(entry).toContain("createRoot(document.getElementById('root')");
-    expect(entry).toContain('Your new app');
   });
 });

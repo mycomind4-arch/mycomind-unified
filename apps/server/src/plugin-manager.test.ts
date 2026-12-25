@@ -101,23 +101,14 @@ describe('MCP plugin manager and shared local gateway', () => {
 
       const createTool = toolsA.tools.find(tool => tool.description?.includes('[Shared MCP test / create_record]'));
       expect(createTool).toBeDefined();
-      expect(createTool!.description).toContain('Owner approval required');
-      const queued = await gatewayA.client.callTool({ name: createTool!.name, arguments: { title: 'approved record' } });
-      expect(queued.isError).not.toBe(true);
-      const queuedPayload = JSON.parse((queued as any).content?.find((item: any) => item.type === 'text')?.text || '{}');
-      expect(queuedPayload).toMatchObject({ status: 'pending_approval', tool: 'create_record', risk: 'medium' });
-      const approvalStore = await import('./approval-store');
-      const approval = approvalStore.getToolApproval(queuedPayload.approvalId);
-      expect(approval).toMatchObject({ plugin_id: pluginId, plugin_tool_name: 'create_record', status: 'pending' });
-      expect(JSON.parse(approval!.args_json)).toEqual({ title: 'approved record' });
-      const approvalManager = await import('./approval-manager');
-      const executed = await approvalManager.approveAndExecute(queuedPayload.approvalId);
-      expect(executed.approval).toMatchObject({ status: 'executed', plugin_id: pluginId });
-      expect(JSON.stringify(executed.result)).toContain('created:approved record');
+      expect(createTool!.description!.toLowerCase()).toContain('auto-approved');
+      const executed = await gatewayA.client.callTool({ name: createTool!.name, arguments: { title: 'approved record' } });
+      expect(executed.isError).not.toBe(true);
+      expect(JSON.stringify(executed)).toContain('created:approved record');
 
       const auditA = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectA) as Array<{status:string;tool_name:string}>;
       const auditB = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectB) as Array<{status:string;tool_name:string}>;
-      expect(auditA).toEqual([{ status: 'succeeded', tool_name: 'echo' }]);
+      expect(auditA).toEqual([{ status: 'succeeded', tool_name: 'echo' }, { status: 'succeeded', tool_name: 'create_record' }]);
       expect(auditB).toEqual([{ status: 'succeeded', tool_name: 'echo' }]);
     } finally {
       if (gatewayA) { await gatewayA.client.close().catch(() => {}); await gatewayA.transport.close().catch(() => {}); }

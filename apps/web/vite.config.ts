@@ -15,5 +15,11 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': apiTarget, '/health': apiTarget },
   },
+  preview: {
+    host: '127.0.0.1',
+    port: Number(process.env.MYCOMIND_PREVIEW_PORT || 5275),
+    strictPort: true,
+    proxy: { '/api': apiTarget, '/health': apiTarget },
+  },
   build: { outDir: resolve(process.cwd(), 'dist/web'), emptyOutDir: true },
 });

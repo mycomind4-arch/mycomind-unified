@@ -28,6 +28,99 @@ const crossref: Provider = { name: 'Crossref', async search(q, signal) {
   const data = await json(u.toString(),signal);
   return (data.message?.items ?? []).filter((x:any)=>x.URL && x.title?.[0]).map((x:any)=>({title:clean(x.title[0]),url:x.URL,snippet:clean([x.publisher,x.type,x.published?.['date-parts']?.[0]?.[0]].filter(Boolean).join(' · ')),source:'Crossref'}));
 }};
+// Public, keyless research indexes. Each provider fails independently.
+const openAlex: Provider = { name:'OpenAlex', async search(q, signal) {
+  const u = new URL('https://api.openalex.org/works');
+  u.searchParams.set('search',q); u.searchParams.set('per-page','12');
+  const data = await json(u.toString(),signal);
+  return (data.results ?? []).filter((x:any)=>x.display_name && (x.doi || x.id)).map((x:any)=>({
+    title:clean(x.display_name), url:x.doi || x.id,
+    snippet:clean([x.publication_year,x.primary_location?.source?.display_name,x.type].filter(Boolean).join(' · ')), source:'OpenAlex'
+  }));
+}};
+const europePmc: Provider = { name:'Europe PMC', async search(q, signal) {
+  const u = new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
+  u.searchParams.set('query',q); u.searchParams.set('format','json'); u.searchParams.set('pageSize','12');
+  const data = await json(u.toString(),signal);
+  return (data.resultList?.result ?? []).filter((x:any)=>x.title && x.id && x.source).map((x:any)=>({
+    title:clean(x.title), url:'https://europepmc.org/article/'+encodeURIComponent(x.source)+'/'+encodeURIComponent(x.id),
+    snippet:clean([x.authorString,x.journalTitle,x.pubYear,x.doi].filter(Boolean).join(' · ')), source:'Europe PMC'
+  }));
+}};
+const dataCite: Provider = { name:'DataCite', async search(q, signal) {
+  const u = new URL('https://api.datacite.org/dois');
+  u.searchParams.set('query',q); u.searchParams.set('page[size]','12');
+  const data = await json(u.toString(),signal);
+  return (data.data ?? []).filter((x:any)=>x.attributes?.doi && x.attributes?.titles?.[0]?.title).map((x:any)=>{
+    const a=x.attributes;
+    return {title:clean(a.titles[0].title),url:'https://doi.org/'+a.doi,
+      snippet:clean([a.publisher,a.publicationYear,a.types?.resourceTypeGeneral].filter(Boolean).join(' · ')),source:'DataCite'};
+  });
+}};
+const openLibrary: Provider = { name:'Open Library', async search(q, signal) {
+  const u = new URL('https://openlibrary.org/search.json');
+  u.searchParams.set('q',q); u.searchParams.set('limit','12');
+  u.searchParams.set('fields','key,title,author_name,first_publish_year');
+  const data = await json(u.toString(),signal);
+  return (data.docs ?? []).filter((x:any)=>x.key && x.title).map((x:any)=>({
+    title:clean(x.title),url:'https://openlibrary.org'+x.key,
+    snippet:clean([x.author_name?.slice(0,3).join(', '),x.first_publish_year].filter(Boolean).join(' · ')),source:'Open Library'
+  }));
+}};
+const libraryOfCongress: Provider = { name:'Library of Congress', async search(q, signal) {
+  const u = new URL('https://www.loc.gov/search/');
+  u.searchParams.set('q',q); u.searchParams.set('fo','json'); u.searchParams.set('c','12');
+  const data = await json(u.toString(),signal);
+  return (data.results ?? []).filter((x:any)=>x.title && x.url).map((x:any)=>({
+    title:clean(x.title),url:x.url,
+    snippet:clean([Array.isArray(x.description)?x.description[0]:x.description,x.date].filter(Boolean).join(' · ')),source:'Library of Congress'
+  }));
+}};
+const pubmed: Provider = { name:'PubMed', async search(q, signal) {
+  const searchUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi');
+  searchUrl.searchParams.set('db','pubmed'); searchUrl.searchParams.set('term',q);
+  searchUrl.searchParams.set('retmode','json'); searchUrl.searchParams.set('retmax','12');
+  const searchData = await json(searchUrl.toString(),signal);
+  const ids: string[] = searchData.esearchresult?.idlist ?? [];
+  if (!ids.length) return [];
+  const summaryUrl = new URL('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi');
+  summaryUrl.searchParams.set('db','pubmed'); summaryUrl.searchParams.set('id',ids.join(',')); summaryUrl.searchParams.set('retmode','json');
+  const summaryData = await json(summaryUrl.toString(),signal);
+  return ids.map(id=>summaryData.result?.[id]).filter((x:any)=>x?.title).map((x:any)=>({
+    title:clean(x.title),url:'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(x.uid || x.id || '')+'/',
+    snippet:clean([x.fulljournalname,x.pubdate,x.authors?.slice(0,3).map((a:any)=>a.name).join(', ')].filter(Boolean).join(' · ')),source:'PubMed'
+  }));
+}};
+const nasaNtrs: Provider = { name:'NASA Technical Reports Server', async search(q, signal) {
+  const u = new URL('https://ntrs.nasa.gov/api/citations/search');
+  u.searchParams.set('keyword',q); u.searchParams.set('page.size','12');
+  const data = await json(u.toString(),signal);
+  return (data.results ?? []).filter((x:any)=>x.id && x.title).map((x:any)=>({
+    title:clean(x.title),url:'https://ntrs.nasa.gov/citations/'+encodeURIComponent(String(x.id)),
+    snippet:clean([x.center?.name,x.stiTypeDetails || x.stiType,x.distributionDate?.slice(0,10),x.abstract].filter(Boolean).join(' · ')),source:'NASA Technical Reports Server'
+  }));
+}};
+const internetArchive: Provider = { name:'Internet Archive', async search(q, signal) {
+  const u = new URL('https://archive.org/advancedsearch.php');
+  u.searchParams.set('q',q); u.searchParams.append('fl[]','identifier'); u.searchParams.append('fl[]','title');
+  u.searchParams.append('fl[]','description'); u.searchParams.append('fl[]','year'); u.searchParams.append('fl[]','mediatype');
+  u.searchParams.set('rows','12'); u.searchParams.set('page','1'); u.searchParams.set('output','json');
+  const data = await json(u.toString(),signal);
+  return (data.response?.docs ?? []).filter((x:any)=>x.identifier && x.title).map((x:any)=>({
+    title:clean(x.title),url:'https://archive.org/details/'+encodeURIComponent(x.identifier),
+    snippet:clean([x.year,x.mediatype,Array.isArray(x.description)?x.description[0]:x.description].filter(Boolean).join(' · ')),source:'Internet Archive'
+  }));
+}};
+const semanticScholar: Provider = { name:'Semantic Scholar', async search(q, signal) {
+  const u = new URL('https://api.semanticscholar.org/graph/v1/paper/search');
+  u.searchParams.set('query',q); u.searchParams.set('limit','12');
+  u.searchParams.set('fields','title,url,year,venue,authors,externalIds');
+  const data = await json(u.toString(),signal);
+  return (data.data ?? []).filter((x:any)=>x.title && x.url).map((x:any)=>({
+    title:clean(x.title),url:x.url,
+    snippet:clean([x.authors?.slice(0,3).map((a:any)=>a.name).join(', '),x.venue,x.year].filter(Boolean).join(' · ')),source:'Semantic Scholar'
+  }));
+}};
 function searx(base: string, category = 'general'): Provider {
   const u = new URL(base);
   if (!['127.0.0.1','localhost','[::1]'].includes(u.hostname) || !['http:','https:'].includes(u.protocol) || u.username || u.password) throw new Error('Search endpoint must be loopback');
@@ -54,13 +147,13 @@ export async function searchWeb(query: string, page = 1) {
   page = Math.max(1, Math.min(50, Math.floor(page) || 1));
   const q = query.trim().slice(0,500);
   if (!q) throw new Error('Enter a search query.');
-  const providers = page === 1 ? [wikipedia, crossref] : [];
+  const providers = page === 1 ? [wikipedia, crossref, openAlex, europePmc, pubmed, dataCite, openLibrary, internetArchive, nasaNtrs, libraryOfCongress, semanticScholar] : [];
   providers.unshift(searx(process.env.MYCOMIND_SEARXNG_URL || 'http://127.0.0.1:8888'));
   const outcomes = await Promise.all(providers.map(async p => {
-    try { return {name:p.name, hits:await p.search(q,AbortSignal.timeout(12000),page), error:false}; }
-    catch { return {name:p.name,hits:[] as RawHit[],error:true}; }
+    try { return {name:p.name, hits:await p.search(q,AbortSignal.timeout(12000),page), error:null as string|null}; }
+    catch (error) { return {name:p.name,hits:[] as RawHit[],error:(error instanceof Error ? error.message : 'Provider request failed').slice(0,180)}; }
   }));
-  return { results:fuseWebResults(outcomes.map(x=>x.hits)), providers:outcomes.map(x=>({name:x.name,count:x.hits.length,status:x.error?'unavailable':'ok'})) };
+  return { results:fuseWebResults(outcomes.map(x=>x.hits)), providers:outcomes.map(x=>({name:x.name,count:x.hits.length,status:x.error?'unavailable':x.hits.length?'ok':'no_results',...(x.error?{error:x.error}:{})})) };
 }
 
 export type MediaHit = { title: string; url: string; preview: string; source: string; duration?: string; published?: string; provider?: string; downloadUrl?: string; license?: string; licenseUrl?: string; creator?: string; creatorUrl?: string; attribution?: string };

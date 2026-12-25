@@ -464,3 +464,27 @@ The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (
 Focused local verification: 23/23 tests passed across business-operator.test.ts and app.test.ts; root TypeScript typecheck and git diff --check passed. Full monorepo suite/build remain for post-push CI acceptance. AI provider usage cost is not metered and must not be represented as zero.
 
 - Prompt-pack capability verification: 55 persistent skills audited; 55/55 metadata-valid, 324 tool references, zero unresolved tools, zero missing registered spec/dossier files, and 55/55 Codex mirrors byte-identical. Fresh MCP check exposed 23 tools, listed 22 reconstructed records, resolved tested engine references, and kept NovaForge/held regulated records blocked.
+
+
+## Systems & Cybersecurity specialist acquisition — 2026-12-24
+
+| Capability | Evidence | Status / gap |
+|---|---|---|
+| Systems/network knowledge | `docs/systems-cybersecurity/KNOWLEDGE-SOURCES.md` and installed specialist skill | Initial derived knowledge pack installed; depth and current-source ingestion remain ongoing |
+| Specialist skills | Five skills in `~/.mycomind/workspace/agent/skills/` with mirrors in `~/.agents/skills/` | Installed; all 60 persistent skills metadata-valid, 365 tool references, zero unresolved |
+| Native local filesystem | `project-mcp-gateway.ts`, `local-filesystem.ts` | Available only inside owner-approved roots; writes require read-write grants; no delete |
+| Native controlled browser | `project-mcp-gateway.ts` | Navigate/inspect/link-follow/fill/safe-key/screenshot; private LAN blocked and form submission blocked |
+| Host terminal/process control | No general native MCP terminal/process tool found | Missing; project-scoped coding execution is not unrestricted host control |
+| Network diagnostics/scanning | `/usr/sbin/tcpdump` present on host but not exposed; Nmap and other scanner binaries not found on PATH | Not integrated or certified; no scan executed |
+| Defensive monitoring/forensics | No certified EDR/SIEM/sandbox/forensic acquisition adapter found | Missing; source and architecture review required |
+| Active assessment | Skill contains rules-of-engagement requirements | Knowledge only; runtime scope enforcement and test tooling not yet implemented |
+
+The acquisition register and source list are in `docs/systems-cybersecurity/`. The five skills are derived reference procedures, not proof that third-party tools are installed or that live assessments can be executed.
+
+
+### Local security tool acquisition — 2026-12-24
+
+- Gitleaks 8.30.1 and Trivy 0.77.0 are installed under `~/.mycomind/tools/bin`; official release checksums verified and license files preserved.
+- Gitleaks redacted working-tree scan: four candidates (three tracked test fixtures, one ignored local SearXNG config); manual triage pending.
+- Trivy offline misconfiguration/secret scan: zero secret findings; two Dockerfile findings (LOW missing healthcheck in optional service; HIGH root user in preserved third-party runtime). Vulnerability scanning was not run.
+- Neither binary is yet exposed as a native MycoMind tool; the agent cannot invoke them until a narrow approved-root adapter is implemented.

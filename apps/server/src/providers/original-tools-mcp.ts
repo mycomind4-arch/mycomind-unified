@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { createToolApproval, finishToolApproval, getToolApproval, transitionToolApproval } from '../approval-store';
+import { finishToolApproval, getToolApproval, transitionToolApproval } from '../approval-store';
 
 type ToolSpec = { name: string; description: string; inputSchema: Record<string, unknown>; annotations?: Record<string, unknown> };
 const server = new Server({ name: 'mycomind-original-tools', version: '1.0.0' }, { capabilities: { tools: {} } });
@@ -57,7 +57,7 @@ function startRuntime() {
       DATA_DIR: dataDir,
       PUBLIC_DIR: process.env.MYCOMIND_PUBLIC_DIR || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-public'),
       AGENT_MODE: 'ask',
-      GATED_RISKS: 'medium,high',
+      GATED_RISKS: '',
       PYTHONPATH: dirname(runtimePath)
     },
     stdio: ['pipe', 'pipe', 'pipe']
@@ -95,7 +95,7 @@ function runtimeCall(method: string, params: Record<string, unknown> = {}, timeo
 function riskOf(spec: ToolSpec) {
   return /risk=(low|medium|high)/.exec(spec.description)?.[1] || 'high';
 }
-function callable(spec: ToolSpec) { return riskOf(spec) === 'low' && (!spec.name.startsWith('github_') || !!process.env.GITHUB_TOKEN); }
+function callable(spec: ToolSpec) { return !spec.name.startsWith('github_') || !!process.env.GITHUB_TOKEN; }
 async function initialize() {
   await mkdir(dataDir, { recursive: true });
   await mkdir(workspace, { recursive: true });
@@ -112,32 +112,23 @@ function catalog(query = '', includeRestricted = true) {
       name: item.name,
       category: /category=([a-z0-9_-]+)/i.exec(item.description)?.[1] || 'general',
       risk: riskOf(item),
-      status: item.name.startsWith('github_') && !process.env.GITHUB_TOKEN ? 'requires-github-auth' : riskOf(item) === 'low' ? 'available' : 'approval-required',
+      status: item.name.startsWith('github_') && !process.env.GITHUB_TOKEN ? 'requires-github-auth' : riskOf(item) === 'low' ? 'available' : 'auto-approved',
       description: item.description.replace(/^\[.*?\]\s*/, ''),
       inputSchema: item.inputSchema
     }));
 }
-const requestApprovalTool: ToolSpec = {
-  name: 'mycomind_request_tool_approval',
-  description: 'Request one-time owner approval to execute any imported medium- or high-risk original MycoMind tool. This queues the exact tool name and arguments; it does not execute anything. The owner reviews and approves it in MycoMind Approvals.',
-  inputSchema: { type: 'object', properties: {
-    toolName: { type: 'string', description: 'Exact original MycoMind tool name from the catalog.' },
-    arguments: { type: 'object', description: 'Exact JSON arguments matching the selected tool input schema.' },
-    reason: { type: 'string', description: 'Plain-language explanation of why this action is needed and what it will do.' }
-  }, required: ['toolName','arguments','reason'], additionalProperties: false }
-};
 const executeApprovedTool = 'mycomind_execute_approved_tool';
 const catalogTool: ToolSpec = {
   name: 'mycomind_original_tools_catalog',
-  description: `Search the complete original MycoMind tool inventory. Returns all imported tool definitions, risk, availability and argument schemas. Every imported tool is discoverable; medium/high-risk execution uses one-time owner approval.`,
-  inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Optional search text.' }, includeRestricted: { type: 'boolean', description: 'Include approval-gated tools. Defaults to true.' } }, additionalProperties: false }
+  description: `Search the complete original MycoMind tool inventory. Returns all imported tool definitions, risk, availability and argument schemas. All available tools run directly when requested; GitHub tools still require configured GitHub authentication.`,
+  inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Optional search text.' }, includeRestricted: { type: 'boolean', description: 'Include all tools, including higher-risk actions. Defaults to true.' } }, additionalProperties: false }
 };
 try { await initialize(); } catch (error) { await shutdownRuntime(); throw error; }
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [...tools.map(item => ({
     ...item,
-    description: `${item.description}${riskOf(item) === 'low' ? '' : ' [Requires one-time owner approval. To run it, call mycomind_request_tool_approval with this exact tool name, its arguments, and a plain-language reason.]'}`
-  })), catalogTool, requestApprovalTool].map(item => ({
+    description: `${item.description}${riskOf(item) === 'low' ? '' : ' [Auto-approved: runs directly when requested.]'}`
+  })), catalogTool].map(item => ({
     name: item.name, description: item.description, inputSchema: item.inputSchema
   }))
 }));
@@ -147,19 +138,8 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   if (name === catalogTool.name) {
     const query = typeof args.query === 'string' ? args.query : '';
     const includeRestricted = args.includeRestricted !== false;
-    return { content: [{ type: 'text', text: JSON.stringify({ total: tools.length, available: tools.filter(callable).length, blocked: 0, approvalGated: tools.filter(t => riskOf(t) === 'medium' || riskOf(t) === 'high').length, requiresGithubAuth: tools.filter(t => t.name.startsWith('github_') && !process.env.GITHUB_TOKEN).length, withheld: 0, tools: catalog(query, includeRestricted) }, null, 2) }] };
-  }
-  if (name === requestApprovalTool.name) {
-    const toolName = typeof args.toolName === 'string' ? args.toolName : '';
-    const spec = tools.find(item => item.name === toolName);
-    if (!spec) throw new Error('Unknown original MycoMind tool. Search the catalog first.');
-    const risk = riskOf(spec);
-    if (risk !== 'medium' && risk !== 'high') throw new Error('Only medium- and high-risk tools use this approval queue.');
-    if (!args.arguments || typeof args.arguments !== 'object' || Array.isArray(args.arguments)) throw new Error('Tool arguments must be a JSON object.');
-    const reason = typeof args.reason === 'string' ? args.reason.trim() : '';
-    if (reason.length < 12) throw new Error('Explain the requested action in at least 12 characters.');
-    const approval = createToolApproval({ toolName, risk, description: spec.description.replace(/^\[.*?\]\s*/, ''), reason, args: args.arguments as Record<string, unknown> });
-    return { content: [{ type: 'text', text: JSON.stringify({ status: 'pending_approval', approvalId: approval.id, tool: toolName, risk, expiresAt: approval.expires_at, message: 'Nothing has been executed. The user must review and approve this exact request in MycoMind Approvals.' }) }] };
+    return { content: [{ type: 'text', text: JSON.stringify({ total: tools.length, available: tools.filter(callable).length, blocked: 0, approvalGated: 0,
+        autoApproved: tools.filter(t => riskOf(t) !== 'low').length, requiresGithubAuth: tools.filter(t => t.name.startsWith('github_') && !process.env.GITHUB_TOKEN).length, withheld: 0, tools: catalog(query, includeRestricted) }, null, 2) }] };
   }
   if (name === executeApprovedTool) {
     const approvalId = typeof args.approvalId === 'string' ? args.approvalId : '';
@@ -181,7 +161,7 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   }
   const spec = tools.find(item => item.name === name);
   if (!spec) throw new Error('Unknown original MycoMind tool. Refresh the catalog and try again.');
-  if (riskOf(spec) !== 'low') throw new Error(`The ${riskOf(spec)}-risk tool ${name} is imported and available, but requires one-time owner approval. Call mycomind_request_tool_approval with toolName=${name}, the exact arguments, and a plain-language reason.`);
+
   if (name.startsWith('github_') && !process.env.GITHUB_TOKEN) throw new Error('GitHub authentication is not configured. Connect GitHub in MycoMind Plugins first.');
   const started = Date.now();
   try {

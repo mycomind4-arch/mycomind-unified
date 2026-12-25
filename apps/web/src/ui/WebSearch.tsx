@@ -140,7 +140,7 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
     </div>}
     <small style={{opacity:.75}}>Search requests use SafeSearch off where supported. Providers may still restrict results.</small>
     {error && <p role="alert">{error}</p>}{downloadNotice && <p role="status">{downloadNotice}</p>}
-    {searched && <p>{results.length} results · {providers.map(p=>p.name+': '+(p.status==='ok'?p.count:'unavailable')).join(' · ')}</p>}
+    {searched && <p>{results.length} results · {providers.map(p=>p.name+': '+(p.status==='unavailable'?'unavailable':p.count ? p.count : 'no matches')).join(' · ')}</p>}
     {searched && !results.length && <p>No results returned. Try a different query or start the local search aggregator.</p>}
     <div style={kind==='web'?{}:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:18}}>
     {results.map(h=><article key={h.url} style={{padding:kind==='web'?'12px 0':10,borderBottom:kind==='web'?'1px solid #303038':undefined,border:'1px solid #343440',borderRadius:12,background:kind==='videos'?'linear-gradient(160deg,#1b1b24,#121218)':'transparent',overflow:'hidden',minWidth:0}}>

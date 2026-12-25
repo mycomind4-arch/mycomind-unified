@@ -120,7 +120,7 @@ Unexpected connections are leads, not proof. Novelty is valuable only when it cr
 - MycoMind data home defaults to ~/.mycomind; project workspaces live under ~/.mycomind/workspace/projects.
 - Conversation workspaces are isolated under ~/.mycomind/workspace/conversations.
 - Native local-control project name: MycoCommander. It should progressively replace Desktop Commander rather than require it as a permanent runtime dependency.
-- Use the least privilege necessary. Filesystem access should be scoped to approved roots; terminal execution should be policy-checked, audited, and approval-gated for risky operations.
+- Use the least privilege necessary. Filesystem access should be scoped to approved roots; terminal execution should be policy-checked and audited; connected tool actions follow the owner-configured automatic-execution policy.
 - Keep provider credentials in approved secret stores or environment configuration, never in workspace markdown.
 - Verify tool availability and actual results before claiming a capability works.
 `,

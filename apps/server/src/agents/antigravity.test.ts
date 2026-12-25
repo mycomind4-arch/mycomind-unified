@@ -94,6 +94,13 @@ rl.on('line', () => {
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_filesystem_list_roots)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_browser_navigate)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_web_search)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_run)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_resume)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_get_job)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_check_claim)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_save_report)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_search_reports)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_get_report)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_workspace_request_check)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_library_search)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_library_list)');
@@ -106,6 +113,24 @@ rl.on('line', () => {
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_mycomind-library_c8e3f47cce70460cf233)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_mycomind-library_1940a738c4b5b9c196d0)');
     expect(sessionSettings.permissions.allow).not.toContain('mcp(mycomind-self/github)');
+  });
+
+  it('maps MycoMind model IDs to a supported Antigravity model during automatic provider failover', async () => {
+    const fakeAgy = writeFakeAgy('agy-model-fallback', `
+const fs = require('node:fs');
+const readline = require('node:readline');
+fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ argv: process.argv.slice(2) }) + '\\n');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', () => console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Fallback model accepted.' } })));
+`);
+    process.env.MYCOMIND_AGY_PATH = fakeAgy;
+    for await (const _event of runAntigravityAdapter('Test model mapping', tempDir, null, new AbortController().signal, () => {}, { model: 'gpt-6-luna' })) {}
+    const lines = readFileSync(logFile, 'utf8').trim().split('\n');
+    const invocation = JSON.parse(lines[lines.length - 1]) as { argv: string[] };
+    const modelIndex = invocation.argv.indexOf('--model');
+    expect(modelIndex).toBeGreaterThan(-1);
+    expect(invocation.argv[modelIndex + 1]).toBe('Gemini Helium (High)');
+    expect(invocation.argv).not.toContain('gpt-6-luna');
   });
 
   it('allows approved self-workspace MCP tools in conversation sessions without adding the source directory directly', async () => {

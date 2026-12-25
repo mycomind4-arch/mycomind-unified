@@ -356,3 +356,22 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [ ] Certify real scheduled provider execution, cancellation, restart recovery and daylight-saving/timezone behavior.
 - [ ] Add an operator pause/kill switch for an active cycle and measure costs/outcomes; no autonomous spending, outreach or publishing is enabled.
 - Focused verification: 23/23 operator/API tests passed; root TypeScript typecheck passed. Full repository suite and production build remain for post-push CI.
+
+
+## Phase 6 — Systems & Cybersecurity specialist acquisition
+
+- [x] Install five task-relevant specialist skills covering systems/network engineering, defensive security/incident response, authorized assessment, local browser/filesystem operations and security architecture.
+- [x] Add a versioned capability manifest, authoritative knowledge-source registry and individual tool-acquisition register.
+- [x] Validate all 60 persistent skills and all declared tool references; zero unresolved references.
+- [ ] Add native scoped terminal/process execution and SSH/network diagnostics without unrestricted host access.
+- [ ] Acquire and certify first-wave code/security tools individually; prefer local, repo-scoped passive checks first.
+- [ ] Add security-specific acceptance fixtures, authorization scope enforcement, rate limits, sandboxing and independent verification before active testing.
+
+Acceptance: the specialist can safely inspect owner-authorized systems and applications, use the native browser/filesystem tools, perform evidence-backed defensive analysis, and only execute active tests within explicitly approved scope.
+
+
+### Phase 6 progress — local security tool acquisition
+
+- [x] Install checksum-verified Gitleaks 8.30.1 and Trivy 0.77.0 under the MycoMind tools directory without modifying Homebrew or the global PATH.
+- [x] Run one redacted Gitleaks scan and one offline Trivy misconfiguration/secret scan; preserve findings and limitations in the acquisition register.
+- [ ] Triage findings and expose the tools through narrow, read-only, approved-root MCP adapters with independent tests.

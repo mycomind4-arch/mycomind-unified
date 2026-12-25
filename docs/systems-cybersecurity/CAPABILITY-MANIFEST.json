@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0.0",
+  "id": "mycomind-systems-cybersecurity",
+  "name": "MycoMind Systems & Cybersecurity Specialist",
+  "version": "0.1.0",
+  "status": "initial_skills_and_tools_acquired_not_integrated",
+  "source_provenance": [
+    {
+      "type": "owner_archive",
+      "path": "~/Desktop/skills.pdf",
+      "pages": 46,
+      "role": "historical capability requirements and security toolkit proposal"
+    },
+    {
+      "type": "owner_archive",
+      "path": "~/Desktop/systems.pdf",
+      "pages": 6,
+      "role": "historical systems and capability acquisition context"
+    },
+    {
+      "type": "owner_archive",
+      "path": "~/Desktop/plan.pdf",
+      "pages": 14,
+      "role": "canonical development and architecture handoff"
+    },
+    {
+      "type": "repository",
+      "path": "docs/ULTIMATE-PROBLEM-SOLVER-ROADMAP.md",
+      "role": "current architecture and acquisition policy"
+    }
+  ],
+  "skills": [
+    "systems-administration-network-engineering",
+    "defensive-security-incident-response",
+    "authorized-security-assessment",
+    "local-computer-browser-filesystem-operations",
+    "security-architecture-cloud-application"
+  ],
+  "available_native_tools": [
+    "mycomind_filesystem_list_roots",
+    "mycomind_filesystem_list_directory",
+    "mycomind_filesystem_read_file",
+    "mycomind_filesystem_search",
+    "mycomind_filesystem_write_file",
+    "mycomind_filesystem_create_file",
+    "mycomind_filesystem_create_directory",
+    "mycomind_filesystem_move_file",
+    "mycomind_filesystem_copy_file",
+    "mycomind_browser_navigate",
+    "mycomind_browser_inspect",
+    "mycomind_browser_click",
+    "mycomind_browser_fill",
+    "mycomind_browser_press",
+    "mycomind_browser_back",
+    "mycomind_browser_screenshot"
+  ],
+  "missing_or_uncertified": [
+    "general_host_terminal_and_process_control",
+    "scoped_ssh_client",
+    "network_interface_and_configuration_tools",
+    "network_discovery_and_port_scanning",
+    "packet_capture_and_protocol_analysis",
+    "vulnerability_scanning_runtime",
+    "endpoint_detection_and_response",
+    "siem_and_log_correlation",
+    "isolated_malware_analysis_sandbox",
+    "forensic_acquisition_and_chain_of_custody",
+    "cloud_security_posture_adapters",
+    "active_assessment_rules_of_engagement_enforcement"
+  ],
+  "permissions": {
+    "default": "read_only",
+    "filesystem": "owner_approved_roots_only",
+    "browser": "controlled_browser_public_and_configured_local_urls",
+    "active_assessment": "explicit_owner_authorization_and_exact_scope_required",
+    "configuration_changes": "owner_approval_required",
+    "production_changes": "explicit_owner_approval_required",
+    "destructive_actions": "not_enabled"
+  },
+  "tool_acquisition": {
+    "installation_performed": true,
+    "installed_tools": [
+      "gitleaks@8.30.1",
+      "trivy@0.77.0"
+    ],
+    "installation_method": "official upstream release archives, SHA-256 verified, isolated under ~/.mycomind/tools/bin; Homebrew/system PATH unchanged",
+    "active_scans_performed": true,
+    "external_services_started": false,
+    "paid_services_added": false,
+    "native_mcp_integration": "pending; binaries are not yet callable by the MycoMind agent"
+  },
+  "verification": {
+    "skill_frontmatter_validation": "passed: 60 persistent skills metadata-valid, including 5 new specialist skills",
+    "native_tool_reference_validation": "passed: 365 references across all skills, zero unresolved; 41 references in this pack",
+    "codex_mirror_validation": "passed: all 5 skill mirrors byte-identical",
+    "live_browser_journey": "not_run",
+    "filesystem_acceptance": "existing provider tests only; no new live destructive operations",
+    "security_tool_execution": "not_available; no security scanners installed or executed",
+    "gitleaks": "passed execution; 4 redacted candidates (3 tracked test fixtures, 1 ignored local SearXNG config); manual triage remains",
+    "trivy": "passed execution offline with misconfig+secret scanners; 0 secret findings; 2 Dockerfile misconfigurations (1 LOW, 1 HIGH) requiring triage",
+    "vulnerability_database_scan": "not run; no database download or network scanner activity"
+  }
+}

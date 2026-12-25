@@ -7,9 +7,11 @@ describe('connected tool risk classification', () => {
     expect(classifyConnectedToolRisk('search_messages', 'Search message history.')).toBe('low');
     expect(classifyConnectedToolRisk('unknown_operation', 'A tool with an ambiguous description.')).toBe('medium');
   });
-  it('queues writes and changes for approval', () => {
+  it('auto-approves medium-risk writes and changes', () => {
     expect(classifyConnectedToolRisk('create_record', 'Create a record.')).toBe('medium');
     expect(classifyConnectedToolRisk('update_settings', 'Update service settings.')).toBe('medium');
+    expect(requestConnectedToolApproval({ pluginId: 'test', pluginName: 'Test', toolName: 'create_record', description: 'Create a record.', args: { title: 'hello' } })).toBeNull();
+    expect(requestConnectedToolApproval({ pluginId: 'test', pluginName: 'Test', toolName: 'send_email', description: 'Send email.', args: { to: 'person@example.com' } })).toBeNull();
   });
   it('requires higher-risk approval for irreversible or external actions', () => {
     expect(classifyConnectedToolRisk('delete_account', 'Delete the account.')).toBe('high');

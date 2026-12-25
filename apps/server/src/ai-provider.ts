@@ -3,6 +3,11 @@ import { sqlite } from './db';
 import { deleteKeychainCredential, readKeychainCredential, writeKeychainCredential } from './credential-store';
 
 const OPENROUTER_KEYCHAIN_SERVICE = 'MycoMind-OpenRouter';
+const CLOUDFLARE_KEYCHAIN_SERVICE = 'MycoMind-Cloudflare-Workers-AI';
+const CLOUDFLARE_KEYCHAIN_ACCOUNT = 'api-token';
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || 'bacc6e3e5bd085ab2370c988b35fce3c';
+const CLOUDFLARE_MODEL_ID = '@cf/zai-org/glm-4.7-flash';
+const CLOUDFLARE_CATALOG_MODEL_ID = 'z-ai/glm-4.7-flash';
 const OPENROUTER_KEYCHAIN_ACCOUNT = 'api-key';
 const environmentOpenRouterKey = process.env.OPENROUTER_API_KEY?.trim() || '';
 let openRouterKey = environmentOpenRouterKey || readKeychainCredential(OPENROUTER_KEYCHAIN_SERVICE, OPENROUTER_KEYCHAIN_ACCOUNT) || '';
@@ -13,7 +18,76 @@ let modelCache: { expiresAt: number; models: ModelInfo[] } | null = null;
 export type ModelInfo = { id: string; name: string; contextLength: number; promptPrice?: string; completionPrice?: string; outputModalities?: string[] };
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
-export function providerStatus() { return { openrouter: { connected: Boolean(openRouterKey), credentialSource: openRouterKey ? openRouterCredentialSource : null } }; }
+let cloudflareWorkersAIToken = readKeychainCredential(CLOUDFLARE_KEYCHAIN_SERVICE, CLOUDFLARE_KEYCHAIN_ACCOUNT) || '';
+export function providerStatus() {
+  return {
+    openrouter: { connected: Boolean(openRouterKey), credentialSource: openRouterKey ? openRouterCredentialSource : null },
+    cloudflareWorkersAI: { connected: Boolean(cloudflareWorkersAIToken), accountId: CLOUDFLARE_ACCOUNT_ID, model: CLOUDFLARE_MODEL_ID, credentialSource: cloudflareWorkersAIToken ? 'keychain' : null, inferenceEnabled: Boolean(cloudflareWorkersAIToken) }
+  };
+}
+
+export async function connectCloudflareWorkersAI(token: string) {
+  const candidate = token.trim();
+  if (!candidate || candidate.length > 500) throw new Error('Enter a valid Cloudflare API token.');
+  const url = new URL('https://api.cloudflare.com/client/v4/accounts/' + CLOUDFLARE_ACCOUNT_ID + '/ai/models');
+  url.searchParams.set('search', 'glm');
+  url.searchParams.set('per_page', '100');
+  const response = await fetch(url, { headers: { Authorization: 'Bearer ' + candidate }, signal: AbortSignal.timeout(15000) });
+  const payload = await response.json().catch(() => ({})) as { success?: boolean; errors?: Array<{ message?: string }>; result?: Array<{ model_id?: string; modality?: string; model_providers?: Array<{ provider?: string }> }> };
+  if (response.status === 401) throw new Error('Cloudflare rejected that token. Check that it is valid and has Workers AI Read permission.');
+  if (response.status === 403) throw new Error('Cloudflare denied access. The token needs Account → Workers AI → Read permission for this account.');
+  if (!response.ok || payload.success !== true) throw new Error(payload.errors?.[0]?.message || 'Cloudflare token validation failed (' + response.status + ').');
+  const model = (payload.result || []).find(item => item.model_id === CLOUDFLARE_CATALOG_MODEL_ID);
+  if (!model) throw new Error('The token is valid, but GLM-4.7-Flash was not found in this account catalog. No inference request was sent.');
+  if (model.modality && model.modality !== 'text-generation') throw new Error('The selected model is not listed as a text-generation model.');
+  if (!model.model_providers?.some(provider => provider.provider === 'workers-ai')) throw new Error('GLM-4.7-Flash is not listed as available through Workers AI for this account.');
+  writeKeychainCredential(CLOUDFLARE_KEYCHAIN_SERVICE, CLOUDFLARE_KEYCHAIN_ACCOUNT, candidate);
+  cloudflareWorkersAIToken = candidate;
+  return providerStatus();
+}
+
+export function disconnectCloudflareWorkersAI() {
+  deleteKeychainCredential(CLOUDFLARE_KEYCHAIN_SERVICE, CLOUDFLARE_KEYCHAIN_ACCOUNT);
+  cloudflareWorkersAIToken = '';
+  return providerStatus();
+}
+
+export type CloudflareToolDefinition = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } };
+export type CloudflareChatTurnMessage = { role: string; content?: string | null; tool_call_id?: string; name?: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> };
+
+export async function completeCloudflareWorkersAIChatTurn(messages: CloudflareChatTurnMessage[], tools: CloudflareToolDefinition[] = [], toolChoice: 'auto' | 'required' = 'auto') {
+  if (!cloudflareWorkersAIToken) throw new Error('Connect Cloudflare Workers AI in Plugins before sending a model request.');
+  if (!messages.length || messages.length > 60) throw new Error('Send between 1 and 60 chat messages.');
+  const cleanMessages = messages.map(message => ({
+    ...message,
+    content: typeof message.content === 'string' ? message.content.slice(0, 30000) : message.content
+  }));
+  const url = `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run/${CLOUDFLARE_MODEL_ID}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cloudflareWorkersAIToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: cleanMessages, ...(tools.length ? { tools, tool_choice: toolChoice } : {}), max_tokens: 1800, stream: false }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    success?: boolean; errors?: Array<{ message?: string }>;
+    result?: { choices?: Array<{ message?: { role?: string; content?: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> } }> };
+  };
+  if (!response.ok || payload.success === false) {
+    const detail = payload.errors?.[0]?.message;
+    throw new Error(detail || `Cloudflare Workers AI inference failed (${response.status}).`);
+  }
+  const message = payload.result?.choices?.[0]?.message;
+  if (!message || (!message.content?.trim() && !message.tool_calls?.length)) throw new Error('Cloudflare returned no assistant response.');
+  return { role: 'assistant' as const, content: message.content || '', tool_calls: message.tool_calls || [] };
+}
+
+export async function completeCloudflareWorkersAIChat(messages: ChatMessage[]) {
+  const message = await completeCloudflareWorkersAIChatTurn(messages);
+  const answer = message.content?.trim();
+  if (!answer) throw new Error('Cloudflare returned no assistant text.');
+  return answer;
+}
 
 export async function connectOpenRouter(key: string) {
   const candidate = key.trim();

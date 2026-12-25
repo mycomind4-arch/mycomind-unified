@@ -296,6 +296,36 @@
         "mycomind4-arch/QuoteCheck"
       ],
       "integration_rule": "Extend existing packages and MCP gateway; do not create a parallel search/document/graph runtime or add heavyweight dependencies by default."
+    },
+    {
+      "id": "mycomind-systems-cybersecurity-specialist",
+      "status": "skills_and_local_tools_acquired_native_integration_pending",
+      "description": "Systems, networking, defensive security, incident response, authorized security assessment, cloud/application security, and local browser/filesystem operation specialist.",
+      "skills": [
+        "systems-administration-network-engineering",
+        "defensive-security-incident-response",
+        "authorized-security-assessment",
+        "local-computer-browser-filesystem-operations",
+        "security-architecture-cloud-application"
+      ],
+      "existing_tools": [
+        "native approved-root filesystem MCP tools",
+        "native controlled-browser MCP tools"
+      ],
+      "gaps": [
+        "native host terminal/process control",
+        "SSH/network configuration",
+        "scanner/packet capture",
+        "EDR/SIEM",
+        "isolated malware analysis",
+        "forensic acquisition",
+        "active assessment scope enforcement"
+      ],
+      "integration_rule": "Tools are locally installed and checksum-verified, but are not callable by agents until narrow approved-root MCP adapters and tests are added.",
+      "acquired_tools": [
+        "gitleaks@8.30.1",
+        "trivy@0.77.0"
+      ]
     }
   ],
   "next_actions": [
@@ -308,6 +338,10 @@
     "Certify native persistent skill retrieval across multiple installed prompt-pack domains and prove owner edits survive repeated installation.",
     "Add explicit skill-to-engine/tool dependency contracts and the federated Capability Exchange metadata view.",
     "Verify remote document approval UX end-to-end and certify ClamAV, Docling and Anthropic only after the owner configures those services.",
-    "Implement the tool factory, isolated default-deny sandbox, dependency/license/SBOM lock, reversible snapshots, external acceptance harness and immutable verifier/sandbox/policy boundary before autonomous self-extension."
+    "Implement the tool factory, isolated default-deny sandbox, dependency/license/SBOM lock, reversible snapshots, external acceptance harness and immutable verifier/sandbox/policy boundary before autonomous self-extension.",
+    "Continue the Systems & Cybersecurity acquisition: inspect and pin first-wave code/security tools individually, then build native scoped terminal/network adapters and independent acceptance tests before active assessment capability.",
+    "Triage the four redacted Gitleaks candidates; retain test fixtures as evidence and confirm the ignored SearXNG secret remains local-only.",
+    "Review the two Trivy Dockerfile findings; do not modify the preserved third-party runtime without a separate decision.",
+    "Integrate Gitleaks and Trivy as narrow read-only approved-root MCP tools with redacted bounded output and explicit offline/online modes."
   ]
 }

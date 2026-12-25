@@ -21,6 +21,13 @@ describe('MycoMind local API', () => {
     const trustedOrigin = process.env.MYCOMIND_WEB_ORIGIN || 'http://127.0.0.1:5174';
     const allowed = await app.request('/health', { headers: { origin: trustedOrigin } });
     expect(allowed.status).toBe(200);
+    for (const localOrigin of ['http://127.0.0.1:5174', 'http://127.0.0.1:5275']) {
+      const previewAllowed = await app.request('/api/conversations', {
+        method: 'POST', headers: { origin: localOrigin, 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Trusted local UI origin test' })
+      });
+      expect(previewAllowed.status).toBe(201);
+    }
   });
   it('streams buffered ordinary-conversation agent activity as server-sent events', async () => {
     const conversation = createConversation('Conversation SSE test');

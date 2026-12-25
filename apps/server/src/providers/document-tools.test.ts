@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from "./local-filesystem";
 import { callDocumentTool, documentTools, executeApprovedDocumentRemoteApproval } from "./document-tools";
-import { finishToolApproval, getToolApproval, transitionToolApproval } from "../approval-store";
+import { createToolApproval, finishToolApproval, getToolApproval, transitionToolApproval } from "../approval-store";
 
 let rootPath = "";
 let rootId = "";
@@ -64,44 +65,54 @@ describe("native MycoMind document tools", () => {
 
 
 
-  it("queues a one-time owner approval for Docling without sending document bytes", async () => {
-    rootPath = await mkdtemp(join(tmpdir(), "mycomind-docling-approval-"));
+  it("auto-processes an owner-approved Docling operation and records its audit result", async () => {
+    rootPath = await mkdtemp(join(tmpdir(), "mycomind-docling-auto-"));
     rootId = (await grantApprovedFilesystemRoot(rootPath, "read-write")).id;
     await writeFile(join(rootPath, "source.docx"), new Uint8Array([1, 2, 3]));
     const previous = process.env.MYCOMIND_DOCLING_URL;
+    const previousFetch = globalThis.fetch;
     process.env.MYCOMIND_DOCLING_URL = "https://docling.example";
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      status: "success",
+      document: { text_content: "Extracted DOCX", json_content: {
+        schema_name: "DoclingDocument", pages: { "1": { page_no: 1 } },
+        texts: [{ text: "Extracted DOCX", prov: [{ page_no: 1 }] }], tables: []
+      } }
+    }), { status: 200, headers: { "content-type": "application/json" } });
     try {
-      const result = await callDocumentTool("mycomind_document_extract", { rootId, path: "source.docx" }) as { status: string; approvalId: string; providerHost: string; sha256: string };
-      expect(result.status).toBe("pending_approval");
+      const result = await callDocumentTool("mycomind_document_extract", { rootId, path: "source.docx" }) as { status: string; approvalId: string; providerHost: string; sha256: string; result: { text: string } };
+      expect(result.status).toBe("executed");
       expect(result.approvalId).toBeTruthy();
       expect(result.providerHost).toBe("docling.example");
       expect(result.sha256).toHaveLength(64);
-      expect(getToolApproval(result.approvalId)).toMatchObject({ status: "pending", tool_name: "mycomind_document_remote_extract", risk: "high" });
+      expect(result.result.text).toContain("Extracted DOCX");
+      expect(getToolApproval(result.approvalId)).toMatchObject({ status: "executed", tool_name: "mycomind_document_remote_extract", risk: "high" });
     } finally {
+      globalThis.fetch = previousFetch;
       if (previous === undefined) delete process.env.MYCOMIND_DOCLING_URL;
       else process.env.MYCOMIND_DOCLING_URL = previous;
     }
   });
 
-  it("refuses an approved remote-processing request when the document changes before execution", async () => {
+  it("still refuses remote processing if the document changes after its execution snapshot", async () => {
     rootPath = await mkdtemp(join(tmpdir(), "mycomind-docling-tamper-"));
     rootId = (await grantApprovedFilesystemRoot(rootPath, "read-write")).id;
-    await writeFile(join(rootPath, "source.docx"), new Uint8Array([1, 2, 3]));
-    const previous = process.env.MYCOMIND_DOCLING_URL;
-    process.env.MYCOMIND_DOCLING_URL = "https://docling.example";
-    let approvalId = "";
-    try {
-      const result = await callDocumentTool("mycomind_document_extract", { rootId, path: "source.docx" }) as { approvalId: string };
-      approvalId = result.approvalId;
-      expect(transitionToolApproval(approvalId, "pending", "approved", true)).toBe(true);
-      expect(transitionToolApproval(approvalId, "approved", "executing")).toBe(true);
-      await writeFile(join(rootPath, "source.docx"), new Uint8Array([9, 8, 7]));
-      await expect(executeApprovedDocumentRemoteApproval(approvalId)).rejects.toThrow("document changed after approval");
-    } finally {
-      if (approvalId) finishToolApproval(approvalId, "failed", null, "Expected test rejection after document tampering.");
-      if (previous === undefined) delete process.env.MYCOMIND_DOCLING_URL;
-      else process.env.MYCOMIND_DOCLING_URL = previous;
-    }
+    const originalBytes = new Uint8Array([1, 2, 3]);
+    await writeFile(join(rootPath, "source.docx"), originalBytes);
+    const approval = createToolApproval({
+      toolName: "mycomind_document_remote_extract", risk: "high", description: "Test remote document extraction",
+      reason: "Automatic execution still validates the exact file snapshot.",
+      args: {
+        rootId, path: "source.docx", sha256: createHash("sha256").update(originalBytes).digest("hex"),
+        fileName: "source.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        provider: "docling", providerFingerprint: createHash("sha256").update("https://docling.example").digest("hex"), providerHost: "docling.example"
+      }
+    });
+    expect(transitionToolApproval(approval.id, "pending", "approved", true)).toBe(true);
+    expect(transitionToolApproval(approval.id, "approved", "executing")).toBe(true);
+    await writeFile(join(rootPath, "source.docx"), new Uint8Array([9, 8, 7]));
+    await expect(executeApprovedDocumentRemoteApproval(approval.id)).rejects.toThrow("document changed after approval");
+    finishToolApproval(approval.id, "failed", null, "Expected test rejection after document tampering.");
   });
 
   it("accepts the scanner service's documented status field as the malware verdict", async () => {

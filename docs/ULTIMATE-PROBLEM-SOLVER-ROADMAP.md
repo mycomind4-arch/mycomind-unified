@@ -512,3 +512,27 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Local focused tests passed 23/23 across the operator service/API suites, covering disabled-by-default settings, explicit opt-in, schedule validation including DST boundaries, due-schedule no-op while disabled, objective CRUD, one-cycle-per-local-date, asynchronous cycle start, dedicated journal, proposal deduplication/default statuses and owner-only promotion. Root TypeScript typecheck and git diff --check passed.
 - The local root TypeScript typecheck completed successfully. The full repository suite and production build were not run locally due host load; check GitHub CI after push.
 - Still open: exercise the timer and operator against an actual provider, verify restart behavior, add cancellation/kill switch for active cycles, meter provider cost and measure outcomes. No revenue or independent business outcome is claimed.
+
+
+### 2026-12-24 — Systems & Cybersecurity initial skill acquisition
+
+- [x] Re-read the owner-provided `skills.pdf`, `systems.pdf` and `plan.pdf` archives and reconciled their original security-toolkit proposal with the current Unified architecture.
+- [x] Add five derived, versioned skills: Systems Administration & Network Engineering; Defensive Security & Incident Response; Authorized Security Assessment; Local Computer, Browser & Filesystem Operations; Security Architecture: Cloud & Applications.
+- [x] Install canonical skills into `~/.mycomind/workspace/agent/skills/` and identical Codex mirrors into `~/.agents/skills/`.
+- [x] Register the specialist in the synthesized capability candidate and acquisition manifests.
+- [x] Validate all 60 persistent skill files: 60 metadata-valid, 365 tool references, zero unresolved references; all five new mirrors byte-identical.
+- [ ] Add skill-specific acceptance fixtures and certify live browser/filesystem workflows for this specialist.
+- [ ] Acquire first-wave scanners individually after source/license/dependency/security review; no scanner was installed or executed in this pass.
+- [ ] Build native scoped terminal/process, SSH and network diagnostic adapters. Current MCP gateway has approved-root filesystem and controlled-browser tools, but no general host terminal, SSH or network-scanning tools.
+- [ ] Implement enforceable rules-of-engagement/scope, rate limits, stop conditions, sandbox and independent verification before active security testing.
+- Host presence check only: `/usr/sbin/tcpdump` exists; it is not exposed to MycoMind and was not executed. Nmap, Wireshark/TShark, Zeek, Suricata, ZAP, Nuclei, Trivy, Semgrep, Gitleaks, Grype, Checkov, Lynis and Prowler were not found on PATH.
+- No external services started, no paid services added, no active scans run, no commits/pushes/deployments.
+
+
+### Systems & Cybersecurity tool acquisition update — 2026-12-24
+
+- [x] Acquire Gitleaks 8.30.1 (MIT) and Trivy 0.77.0 (Apache-2.0) from official release archives for macOS x86_64. Verify both SHA-256 checksums against upstream release checksum files.
+- [x] Install binaries and license files under `~/.mycomind/tools/`; no global PATH change, Homebrew installation, Go upgrade or paid service.
+- [x] Run a redacted Gitleaks working-tree scan (no Git history): four candidates, three in tracked test/fixture files and one in an ignored local SearXNG settings file; no values emitted. Manual triage remains.
+- [x] Run Trivy offline with misconfiguration and secret scanners only: zero secret findings; two Dockerfile misconfigurations (LOW missing HEALTHCHECK in optional document scanner; HIGH root user in preserved third-party Manus runtime). No vulnerability database update.
+- [ ] Triage findings and integrate both binaries as bounded, read-only native MCP tools with approved-root scope, output redaction and tests.

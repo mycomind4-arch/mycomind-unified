@@ -14,6 +14,7 @@ const bus = new EventEmitter();
 const PORT_START = 5180;
 const PORT_END = 5280;
 const MAX_LOGS = 160;
+const reservedPorts = new Set<number>();
 
 function push(preview: LivePreview, line: string) {
   preview.logs.push(line);
@@ -35,8 +36,18 @@ async function portIsFree(port: number): Promise<boolean> {
   });
 }
 async function allocatePort(): Promise<number> {
-  for (let port = PORT_START; port <= PORT_END; port++) if (await portIsFree(port)) return port;
+  for (let port = PORT_START; port <= PORT_END; port++) {
+    if (reservedPorts.has(port)) continue;
+    // Reserve synchronously before awaiting the OS check so concurrent starts
+    // cannot both claim the same currently-free port.
+    reservedPorts.add(port);
+    if (await portIsFree(port)) return port;
+    reservedPorts.delete(port);
+  }
   throw new Error('No free preview ports are available (5180–5280). Stop an unused preview and retry.');
+}
+function releasePort(preview: LivePreview) {
+  if (preview.port !== null) reservedPorts.delete(preview.port);
 }
 function runCommand(command: string, args: string[], cwd: string, onLine: (line: string) => void, timeoutMs: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolvePromise, reject) => {
@@ -136,6 +147,7 @@ async function launch(preview: LivePreview, projectPath: string, port: number, s
       if (previews.get(preview.projectId) !== preview || preview.status === 'stopping' || preview.status === 'stopped') return;
       if (preview.status !== 'failed') {
         preview.status = 'failed'; preview.error = 'Preview server exited' + (code === null ? '.' : ' with code ' + code + '.');
+        releasePort(preview);
         push(preview, preview.error);
       }
     });
@@ -159,13 +171,14 @@ async function launch(preview: LivePreview, projectPath: string, port: number, s
 }
 function fail(preview: LivePreview, message: string) {
   if (preview.status === 'stopping' || preview.status === 'stopped') return;
-  preview.status = 'failed'; preview.error = message; push(preview, message);
+  preview.status = 'failed'; preview.error = message; releasePort(preview); push(preview, message);
 }
 export function stopPreview(projectId: string): PreviewSnapshot {
   const preview = previews.get(projectId);
   if (!preview) return getPreview(projectId);
   preview.status = 'stopping'; push(preview, 'Stopping preview process.');
   preview.controller.abort();
+  releasePort(preview);
   terminate(preview.child);
   preview.child = null;
   preview.status = 'stopped'; preview.url = null;

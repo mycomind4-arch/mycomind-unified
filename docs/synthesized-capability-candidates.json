@@ -274,6 +274,89 @@
         "optional isolated heavyweight adapters",
         "preserve original media assets"
       ]
+    },
+    {
+      "id": "mycomind-systems-cybersecurity-specialist",
+      "priority": 1,
+      "category": "agent+skills+tools+knowledge",
+      "status": "skills_and_local_tools_acquired_native_integration_pending",
+      "sources": [
+        "owner-provided skills.pdf",
+        "owner-provided systems.pdf",
+        "owner-provided plan.pdf",
+        "NIST CSF 2.0",
+        "CIS Controls v8.1",
+        "OWASP Top 10 2025",
+        "OWASP ASVS",
+        "MITRE ATT&CK",
+        "CISA KEV",
+        "NIST SP 800-115",
+        "NIST SP 800-61 Rev. 3"
+      ],
+      "installed_skills": [
+        "systems-administration-network-engineering",
+        "defensive-security-incident-response",
+        "authorized-security-assessment",
+        "local-computer-browser-filesystem-operations",
+        "security-architecture-cloud-application"
+      ],
+      "existing_native_tools": [
+        "mycomind_filesystem_list_roots",
+        "mycomind_filesystem_list_directory",
+        "mycomind_filesystem_read_file",
+        "mycomind_filesystem_search",
+        "mycomind_filesystem_write_file",
+        "mycomind_filesystem_create_file",
+        "mycomind_filesystem_create_directory",
+        "mycomind_filesystem_move_file",
+        "mycomind_filesystem_copy_file",
+        "mycomind_browser_navigate",
+        "mycomind_browser_inspect",
+        "mycomind_browser_click",
+        "mycomind_browser_fill",
+        "mycomind_browser_press",
+        "mycomind_browser_back",
+        "mycomind_browser_screenshot"
+      ],
+      "core": [
+        "macOS/Windows/Linux administration",
+        "TCP/IP/DNS/DHCP/routing/firewalls/VPN/Wi-Fi",
+        "defensive security and incident response",
+        "vulnerability and configuration management",
+        "authorized web/API/infrastructure assessment",
+        "cloud/application/container security",
+        "local browser and approved-root filesystem operations",
+        "evidence preservation and security reporting"
+      ],
+      "gaps": [
+        "native scoped terminal/process control",
+        "SSH and network configuration adapters",
+        "network discovery and packet capture",
+        "vulnerability scanner adapters",
+        "EDR/SIEM and malware sandbox",
+        "forensic acquisition",
+        "active assessment scope/ROE enforcement"
+      ],
+      "verification": [
+        "60 persistent skills metadata-valid",
+        "365 tool references checked with zero unresolved",
+        "all five skill mirrors byte-identical",
+        "live tool journeys and security scanner execution remain pending",
+        "Gitleaks initial redacted local scan completed; four candidates require triage",
+        "Trivy offline misconfiguration/secret scan completed; two Dockerfile findings require triage"
+      ],
+      "boundaries": [
+        "read-only by default",
+        "approved filesystem roots only",
+        "controlled browser private-LAN restrictions remain enforced",
+        "active tests require explicit authorization and exact scope",
+        "no credential theft, stealth, persistence, exfiltration or destructive testing",
+        "no autonomous installation of external tools before source/license/security review"
+      ],
+      "acquired_tools": [
+        "gitleaks@8.30.1 (MIT)",
+        "trivy@0.77.0 (Apache-2.0)"
+      ]
     }
   ]
 }

@@ -71,6 +71,9 @@ describe('provider-independent main chat', () => {
     expect(response.status).toBe(200);
     const body = await response.json() as { providers: Record<string, Record<string, unknown>> };
     expect(body.providers).toHaveProperty('openrouter');
+    expect(body.providers.cloudflareWorkersAI).toMatchObject({ model: '@cf/zai-org/glm-4.7-flash' });
+    expect(typeof body.providers.cloudflareWorkersAI.inferenceEnabled).toBe('boolean');
+    expect(typeof body.providers.cloudflareWorkersAI.connected).toBe('boolean');
     expect(body.providers.codex).toMatchObject({ available: true, kind: 'cli' });
     expect(body.providers.antigravity).toMatchObject({ kind: 'cli' });
     expect(typeof body.providers.antigravity.binaryFound).toBe('boolean');
