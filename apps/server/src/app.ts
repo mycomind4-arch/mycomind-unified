@@ -38,7 +38,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
-import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle } from './business-operator';
+import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle, cancelBusinessOperatorCycle, emergencyStopBusinessOperator } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -580,7 +580,8 @@ app.get('/api/agents/:id/operator', (c) => {
       objectives: listBusinessObjectives(agentId),
       opportunities: listBusinessOpportunities(agentId),
       experiments: listBusinessExperiments(agentId),
-      cycles: listBusinessOperatorCycles(agentId, Number(c.req.query('limit') || 20))
+      cycles: listBusinessOperatorCycles(agentId, Number(c.req.query('limit') || 20)),
+      providerUsage: { status: 'unknown_unmetered', message: 'Provider usage and charges are not metered by MycoMind.' }
     });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load operator state.' }, 404); }
 });
@@ -592,6 +593,16 @@ app.patch('/api/agents/:id/operator', async (c) => {
       maxCycleMinutes: body.maxCycleMinutes, confirmEnable: body.confirmEnable === true
     }) });
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update operator settings.' }, 400); }
+});
+app.post('/api/agents/:id/operator/stop', (c) => {
+  try { return c.json(emergencyStopBusinessOperator(c.req.param('id'))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not stop the operator.' }, 400); }
+});
+app.post('/api/agents/:id/operator/cycles/:cycleId/cancel', (c) => {
+  try {
+    const result = cancelBusinessOperatorCycle(c.req.param('id'),c.req.param('cycleId'));
+    return result.cancelled ? c.json(result,202) : c.json(result,404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not cancel the operator cycle.' }, 400); }
 });
 app.post('/api/agents/:id/operator/run', (c) => {
   try {

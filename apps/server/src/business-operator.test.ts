@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./agents/chat-agent', () => ({
+  cancelConversationAgent: vi.fn(() => true),
   runConversationAgent: vi.fn(async () => ({
     answer: [
       '## Daily operating report',
@@ -35,6 +36,8 @@ vi.mock('./agents/chat-agent', () => ({
 import { sqlite } from './db';
 import { runConversationAgent } from './agents/chat-agent';
 import {
+  cancelBusinessOperatorCycle,
+  emergencyStopBusinessOperator,
   createBusinessObjective,
   getBusinessOperatorSettings,
   listBusinessObjectives,
@@ -158,6 +161,23 @@ describe('Autonomous Entrepreneur operating loop', () => {
       expect(row.status).toBe('succeeded');
     });
     expect(listBusinessOperatorCycles(agentId)).toHaveLength(1);
+  });
+
+  it('supports an owner emergency stop that pauses the schedule and requests active-cycle cancellation', async () => {
+    const settings = updateBusinessOperatorSettings(agentId,{ enabled: true, confirmEnable: true });
+    expect(settings.enabled).toBe(1);
+    vi.mocked(runConversationAgent).mockImplementationOnce(() => new Promise(() => {}));
+    const started = startBusinessOperatorCycle(agentId,'manual',new Date('2027-05-15T17:00:00.000Z'));
+    expect(started.started).toBe(true);
+    if (!started.started) throw new Error('Cycle did not start.');
+    await vi.waitFor(() => expect(vi.mocked(runConversationAgent)).toHaveBeenCalled());
+    const stopped = emergencyStopBusinessOperator(agentId);
+    expect(stopped.settings.enabled).toBe(0);
+    expect(stopped.settings.next_run_at).toBeNull();
+    expect(stopped.cancellation.cancelled).toBe(true);
+    const cycle = sqlite.prepare('SELECT cancel_requested_at FROM business_operator_cycles WHERE id=?').get(started.cycle.id) as {cancel_requested_at:string|null};
+    expect(cycle.cancel_requested_at).toBeTruthy();
+    expect(cancelBusinessOperatorCycle(agentId,started.cycle.id).cancelled).toBe(false);
   });
 
   it('requires explicit owner review to promote an opportunity or approve an experiment', async () => {

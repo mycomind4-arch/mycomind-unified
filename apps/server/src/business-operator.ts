@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { sqlite } from './db';
 import { createConversation, getConversation, saveConversationMessage } from './ai-provider';
 import { getAgentProfile } from './agents/agent-config';
-import { runConversationAgent } from './agents/chat-agent';
+import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
 
 const DEFAULT_AGENT_ID = 'autonomous-entrepreneur';
 const DEFAULT_TIMEZONE = 'America/Los_Angeles';
@@ -20,6 +20,13 @@ sqlite.exec([
   'CREATE INDEX IF NOT EXISTS idx_business_operator_experiments_agent ON business_operator_experiments(agent_id,status,updated_at DESC)'
 ].join(';\n') + ';');
 
+function ensureOperatorColumn(name: string, definition: string) {
+  const columns = sqlite.prepare('PRAGMA table_info(business_operator_cycles)').all() as Array<{name:string}>;
+  if (!columns.some(column => column.name === name)) sqlite.exec('ALTER TABLE business_operator_cycles ADD COLUMN ' + definition);
+}
+ensureOperatorColumn('cancel_requested_at', 'cancel_requested_at TEXT');
+ensureOperatorColumn('provider_usage_status', "provider_usage_status TEXT NOT NULL DEFAULT 'unknown_unmetered'");
+
 export type BusinessOperatorSettings = {
   agent_id: string; enabled: number; timezone: string; run_hour_local: number;
   max_cycle_minutes: number; conversation_id: string | null; next_run_at: string | null;
@@ -30,6 +37,7 @@ export type BusinessOperatorCycle = {
   status: 'running'|'succeeded'|'failed'|'cancelled'; conversation_id: string|null;
   prompt: string; report: string; proposals_created: number; started_at: string;
   finished_at: string|null; duration_ms: number|null; error: string|null; created_at: string;
+  cancel_requested_at: string|null; provider_usage_status: 'unknown_unmetered';
 };
 
 export type BusinessOperatorObjective = {
@@ -307,6 +315,8 @@ async function executeClaimedCycle(claimed: BusinessOperatorCycle, maxCycleMinut
     conversationId = ensureJournal(agentId);
     sqlite.prepare('UPDATE business_operator_cycles SET conversation_id=? WHERE id=?').run(conversationId,claimed.id);
     saveConversationMessage(conversationId,'user',claimed.prompt,'gpt-6-luna',null);
+    const cancellation = sqlite.prepare('SELECT cancel_requested_at FROM business_operator_cycles WHERE id=?').get(claimed.id) as {cancel_requested_at:string|null};
+    if (cancellation?.cancel_requested_at) throw new Error('Operator cycle cancelled by owner.');
     const result = await runConversationAgent(conversationId,claimed.prompt,'gpt-6-luna',false,undefined,{
       timeoutMs: maxCycleMinutes * 60_000,
       maxConcurrentAgents: 1,
@@ -317,9 +327,11 @@ async function executeClaimedCycle(claimed: BusinessOperatorCycle, maxCycleMinut
     finishCycle(claimed.id,'succeeded',{report:result.answer,proposalsCreated,startedAt});
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Business operator cycle failed.';
-    finishCycle(claimed.id,'failed',{error:message.slice(0,1000),startedAt});
+    const cancellation = sqlite.prepare('SELECT cancel_requested_at FROM business_operator_cycles WHERE id=?').get(claimed.id) as {cancel_requested_at:string|null}|undefined;
+    const cancelled = Boolean(cancellation?.cancel_requested_at);
+    finishCycle(claimed.id,cancelled?'cancelled':'failed',{error:message.slice(0,1000),startedAt});
     if (conversationId) {
-      try { saveConversationMessage(conversationId,'assistant','Operator cycle failed: ' + message.slice(0,700),null,'mycomind-operator'); } catch { /* retain the cycle error even if journaling fails */ }
+      try { saveConversationMessage(conversationId,'assistant',(cancelled?'Operator cycle cancelled: ':'Operator cycle failed: ') + message.slice(0,700),null,'mycomind-operator'); } catch { /* retain the cycle error even if journaling fails */ }
     }
   }
 }
@@ -337,6 +349,24 @@ export async function runBusinessOperatorCycle(agentId = DEFAULT_AGENT_ID, trigg
   await executeClaimedCycle(claimed,settings.max_cycle_minutes);
   return { started: true as const, cycle: sqlite.prepare('SELECT * FROM business_operator_cycles WHERE id=?').get(claimed.id) as BusinessOperatorCycle };
 }
+
+export function cancelBusinessOperatorCycle(agentId: string, cycleId: string) {
+  assertBusinessAgent(agentId);
+  const cycle = sqlite.prepare('SELECT * FROM business_operator_cycles WHERE id=? AND agent_id=? AND status=\'running\'').get(cycleId,agentId) as BusinessOperatorCycle|undefined;
+  if (!cycle) return { cancelled: false as const, reason: 'No active cycle was found.' };
+  if (cycle.cancel_requested_at) return { cancelled: false as const, reason: 'Cancellation was already requested.' };
+  const now = new Date().toISOString();
+  sqlite.prepare('UPDATE business_operator_cycles SET cancel_requested_at=? WHERE id=? AND status=\'running\' AND cancel_requested_at IS NULL').run(now,cycleId);
+  if (cycle.conversation_id) cancelConversationAgent(cycle.conversation_id);
+  return { cancelled: true as const, requestedAt: now };
+}
+export function emergencyStopBusinessOperator(agentId = DEFAULT_AGENT_ID) {
+  const settings = updateBusinessOperatorSettings(agentId,{ enabled: false });
+  const active = sqlite.prepare('SELECT id FROM business_operator_cycles WHERE agent_id=? AND status=\'running\' ORDER BY started_at DESC LIMIT 1').get(agentId) as {id:string}|undefined;
+  const cancellation = active ? cancelBusinessOperatorCycle(agentId,active.id) : { cancelled: false as const, reason: 'No active cycle was found.' };
+  return { settings, cancellation };
+}
+
 export async function runDueBusinessOperatorCycle(now = new Date()) {
   const due = sqlite.prepare('SELECT agent_id FROM business_operator_settings WHERE enabled=1 AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at LIMIT 1')
     .get(now.toISOString()) as {agent_id:string}|undefined;
