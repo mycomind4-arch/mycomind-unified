@@ -84,7 +84,6 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       maxSpecialists: agentRuntimeProfile.maxSpecialists
     });
     runStartedAt = Date.now();
-    let coordinatedPrompt = prompt;
     const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
     const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, agentId: agentProfile?.id, limit: 8 });
@@ -103,26 +102,37 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     // Explicit remember/save requests and topic-avoidance instructions become
     // confirmed global preferences, so they remain available in later chats.
     saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
-    if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT USER TASK\n${prompt}`;
-    if (agentProfile) {
-      coordinatedPrompt = [
-        `ACTIVE AGENT IDENTITY: ${agentProfile.name} (profile v${agentProfile.version})`,
-        `ROLE: ${agentProfile.role}. PREFERRED MODEL: ${agentRuntimeProfile.model}. REASONING: ${agentRuntimeProfile.reasoningEffort}. MAX SPECIALISTS: ${agentRuntimeProfile.maxSpecialists}. TIME BUDGET: ${Math.round(agentRuntimeProfile.timeoutMs / 60000)} minutes.`,
-        agentProfile.description,
-        `ASSIGNED SKILLS: ${agentProfile.skills.join(', ') || 'task-selected from the shared skill library'}.`,
-        `ASSIGNED ENGINES: ${agentProfile.engines.join(', ') || 'select from the verified shared engine catalog'}.`,
-        'AGENT OPERATING MANDATE (apply throughout this conversation):',
-        agentProfile.systemPrompt,
-        'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.',
-        coordinatedPrompt
-      ].join('\n\n');
-    }
+    const agentProfileContext = agentProfile ? [
+      `ACTIVE AGENT IDENTITY: ${agentProfile.name} (profile v${agentProfile.version})`,
+      `ROLE: ${agentProfile.role}. PREFERRED MODEL: ${agentRuntimeProfile.model}. REASONING: ${agentRuntimeProfile.reasoningEffort}. MAX SPECIALISTS: ${agentRuntimeProfile.maxSpecialists}. TIME BUDGET: ${Math.round(agentRuntimeProfile.timeoutMs / 60000)} minutes.`,
+      agentProfile.description,
+      `ASSIGNED SKILLS: ${agentProfile.skills.join(', ') || 'task-selected from the shared skill library'}.`,
+      `ASSIGNED ENGINES: ${agentProfile.engines.join(', ') || 'select from the verified shared engine catalog'}.`,
+      'AGENT OPERATING MANDATE (apply throughout this conversation):',
+      agentProfile.systemPrompt,
+      'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.'
+    ].join('\n\n') : '';
+    let coordinatedPrompt = [
+      agentProfileContext,
+      continuityContext,
+      `CURRENT USER TASK\n${prompt}`
+    ].filter(Boolean).join('\n\n');
 
     if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
         const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
-        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nACTIVE PROFILE EXECUTION CEILING: ${agentRuntimeProfile.maxConcurrentAgents} concurrent specialist workers; ${agentRuntimeProfile.maxSpecialists} total assignments. The active profile budget overrides the general task plan.\n\nUSER TASK\n${prompt}`;
+        // Preserve the active coordinator profile as well as the team context.
+        // The Codex setup path must not replace the sidebar agent's identity/mandate.
+        coordinatedPrompt = [
+          team.architectureContext,
+          agentProfileContext,
+          continuityContext,
+          `ACTIVE TASK HANDOFF ID: ${handoff.id}`,
+          team.instructions,
+          `ACTIVE PROFILE EXECUTION CEILING: ${agentRuntimeProfile.maxConcurrentAgents} concurrent specialist workers; ${agentRuntimeProfile.maxSpecialists} total assignments. The active profile budget overrides the general task plan.`,
+          `USER TASK\n${prompt}`
+        ].filter(Boolean).join('\n\n');
       } catch (error) {
         console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
       }

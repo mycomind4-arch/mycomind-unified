@@ -41,6 +41,7 @@ import { runCodexAdapter } from './codex';
 import { runConversationAgent } from './chat-agent';
 import { createConversation } from '../ai-provider';
 import { createAgentProfile } from './agent-config';
+import { prepareAgentTeam } from '../agent-team-bridge';
 import { getRun, getRunEvents, startRun } from '../run-manager';
 
 vi.mock('./codex', () => ({ runCodexAdapter: vi.fn() }));
@@ -118,6 +119,44 @@ describe('Antigravity chat and project-run routing', () => {
     const runMetrics = sqlite.prepare('SELECT agent_id,provider,model,task_class,status,duration_ms FROM agent_runs WHERE conversation_id=?').get(conversation.id) as any;
     expect(runMetrics).toMatchObject({ agent_id: profile.id, provider: 'antigravity', model: 'gpt-5.6-luna', task_class: 'research', status: 'succeeded' });
     expect(runMetrics.duration_ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('preserves the active agent identity and mandate when Codex team setup succeeds', async () => {
+    const profile = createAgentProfile({
+      name: 'Legal Research Specialist',
+      description: 'Researches legal sources and distinguishes binding authority from commentary.',
+      systemPrompt: 'You are a careful legal research specialist. Cite primary authorities and state jurisdiction and effective dates.',
+      role: 'research',
+      preferredProvider: 'codex',
+      defaultModel: 'gpt-6-luna',
+      reasoningEffort: 'high',
+      maxConcurrentAgents: 2,
+      maxSpecialists: 1,
+      timeoutMs: 600000
+    });
+    const conversation = createConversation('Legal research agent', profile.id);
+    vi.mocked(prepareAgentTeam).mockResolvedValueOnce({
+      roster: { enabled: true, backend: 'codex', max_concurrent_specialists: 2, agents: [], coordination: 'test', permissions_note: 'Inherited permissions' },
+      plan: { mode: 'parallel', max_concurrent_agents: 2, suggested_workstreams: ['legal research'], bulk_work_detected: false, parallelism_reason: 'Independent sources', execution_performed: false, runtime: 'codex-native-subagents' },
+      instructions: 'TEAM COORDINATOR INSTRUCTIONS',
+      architectureContext: 'OWNER-APPROVED ARCHITECTURE CONTEXT',
+      customAgents: []
+    });
+
+    let capturedPrompt = '';
+    vi.mocked(runCodexAdapter).mockImplementation(async function* (agentPrompt) {
+      capturedPrompt = agentPrompt;
+      yield { kind: 'message', payload: { text: 'Codex response' } };
+    });
+
+    const result = await runConversationAgent(conversation.id, 'Research the legal requirements and cite controlling authorities.');
+    expect(result.provider).toBe('codex');
+    expect(capturedPrompt).toContain('ACTIVE AGENT IDENTITY: Legal Research Specialist (profile v1)');
+    expect(capturedPrompt).toContain('ROLE: research. PREFERRED MODEL: gpt-6-luna. REASONING: high.');
+    expect(capturedPrompt).toContain('You are a careful legal research specialist.');
+    expect(capturedPrompt).toContain('TEAM COORDINATOR INSTRUCTIONS');
+    expect(capturedPrompt).toContain('OWNER-APPROVED ARCHITECTURE CONTEXT');
+    expect(prepareAgentTeam).toHaveBeenCalledWith(expect.any(String), 'Research the legal requirements and cite controlling authorities.', { activeAgentId: profile.id });
   });
 
   it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {

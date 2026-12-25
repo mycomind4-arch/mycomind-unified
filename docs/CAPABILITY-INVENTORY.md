@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-24 (Capability Exchange skill dependency mapping, engine manifest federation and catalog-backed engine registry; focused tests and typecheck)
+**Last inspected:** 2026-12-24 (deep audit of published agent-profile, capability-bundle and performance work; Codex profile-context regression fixed and locally verified)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -17,7 +17,7 @@ Status meanings:
 | Component-foundry and Prompt Pack metadata search | `apps/server/src/providers/capability-exchange.ts` and existing catalog sources | Federated read-only search; no source catalog is copied or activated |
 | Built-in document skills | `BUILT_IN_SKILLS` in `apps/server/src/agent-workspace.ts` | Four definitions searchable; task-context retrieval remains relevance-bounded |
 | Persistent specialist skill metadata | `listPersistentSkillMetadata` reads bounded frontmatter from `~/.mycomind/workspace/agent/skills` | 26 installed skills discovered locally; symlink entries rejected, marked `installed_unreviewed`; no execution or trust promotion |
-| Specialist role metadata | `listAgentRoleMetadata` reads the canonical `roster()` from `backend/app/agent_team.py` | Seven role definitions searchable; read-only metadata bridge, no project configuration or agent spawn; execution remains separately unverified |
+| Specialist role metadata | `listAgentRoleMetadata` reads the canonical `roster()` from `backend/app/agent_team.py` | Eight role definitions searchable; read-only metadata bridge, no project configuration or agent spawn; execution remains separately unverified |
 | Live MCP tool schemas | `mycomind_live_tool_search` in `project-mcp-gateway.ts` calls `tools/list` on enabled MCP servers and includes native gateway schemas | Live discovery at query time; external schemas are bounded and marked `external-untrusted`; discovery does not invoke tools or certify execution |
 | Verified capability learnings | `searchCapabilityLearnings` and `describeVerifiedCapabilityLearnings` | Federates only records written after independent verification passed; includes passed checks and reusable asset paths; past success is not current proof |
 | MCP process lifecycle | `project-mcp-gateway.ts` and `original-tools-mcp.ts` | Explicit stdin-EOF shutdown now closes upstream MCP transports and the original Python worker; avoids orphaning stdio child processes when an agent disconnects |
@@ -34,7 +34,7 @@ Status meanings:
 | TypeScript bridge | `apps/server/src/agent-team-bridge.ts` calls the existing Python roster/planner and installs project-local role files | Implemented and covered by a focused test |
 | Project-run integration | `apps/server/src/run-manager.ts` invokes `prepareAgentTeam`, records roster/plan events and supplies adaptive instructions to Codex | Partially integrated; real specialist delegation has not been certified end-to-end |
 | Specialist activity events | Codex adapter maps sub_agent_activity lifecycle events into agent activity updates | Mapping covered by unit tests; live event behavior remains unverified |
-| Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace and calls prepareAgentTeam | Integrated in code; live native specialist execution remains unverified |
+| Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace and calls prepareAgentTeam | Integrated in code; active sidebar-agent identity/mandate is preserved when Codex team setup succeeds (regression test added); live native specialist execution remains unverified |
 | Task-specific agent creation | Adaptive instructions tell coordinator to create temporary task-specific specialists | Depends on actual native Codex subagent capability; not a MycoMind-owned general agent factory yet |
 | Independent QA/security | Role definitions and task-aware review profile exist | Reviewer identity/evidence attribution and separation from implementers still need runtime enforcement |
 | Model routing and execution budgets | `apps/server/src/agents/agent-runtime.ts`, Codex adapter, chat-agent and run-manager | Raw user task is classified before context composition; class is propagated explicitly through provider routing, and task-class concurrency ceilings apply to both conversation and project runs. Codex subagent model/timeout/budget controls are implemented; per-agent token/cost metering, least-cost multi-provider selection and live delegation remain open |
@@ -414,3 +414,12 @@ The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (
 | Main coordinator metrics | seeded MycoMind Main profile | Main chat runs are attributable without exposing a duplicate main-chat entry in the Agents sidebar |
 | Token/cost accounting | Future work | Provider usage is not consistent across adapters; no dollar cost or token totals claimed |
 | Project-run telemetry | Future work | Conversation-agent metrics are implemented; project execution runs are not yet unified into this dashboard |
+
+## Deep audit correction — 2026-12-24
+
+- The latest published agent-profile work had a prompt-composition defect: successful Codex team setup replaced the active sidebar agent's identity and system mandate with the generic team prompt. The fallback path hid the defect because the routing test mocked team setup to fail.
+- Corrected apps/server/src/agents/chat-agent.ts to compose profile identity/mandate, task context, architecture context, team instructions and user task without dropping any layer.
+- Added a success-path regression test in apps/server/src/agents/chat-and-run-routing.test.ts. Focused routing suite passed 6/6.
+- Local validation passed: capability compatibility 34 manifests / 90 dependency declarations / 5 workspace edges / 53 export targets / zero issues; capability bundle acceptance 4/4; root TypeScript typecheck; git diff --check.
+- Root test suite and production build were not rerun locally due high machine load and low disk headroom. The exact pre-correction published commit passed both GitHub Actions workflows, including the full root suite, browser/tool/component acceptance and production build. The corrective commit's CI result must be checked after push.
+- Further audit opportunities: de-duplicate tool/file telemetry events before counting; unify project-run and conversation-run telemetry; make skill/engine/tool dependency declarations authoritative and testable; task-rank custom specialist profiles instead of materializing the first six by sort order; add bundle registry transaction/rollback protection; and strengthen automated secret redaction/retention policies. These are recommendations, not completed changes.
