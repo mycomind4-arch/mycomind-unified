@@ -38,6 +38,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
+import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -571,6 +572,67 @@ app.get('/api/continuity/threads/:id', (c) => {
   const result = getMemoryThread(c.req.param('id'));
   return result ? c.json(result) : c.json({ error: 'Archived conversation not found.' }, 404);
 });
+app.get('/api/agents/:id/operator', (c) => {
+  try {
+    const agentId = c.req.param('id');
+    return c.json({
+      settings: getBusinessOperatorSettings(agentId),
+      objectives: listBusinessObjectives(agentId),
+      opportunities: listBusinessOpportunities(agentId),
+      experiments: listBusinessExperiments(agentId),
+      cycles: listBusinessOperatorCycles(agentId, Number(c.req.query('limit') || 20))
+    });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load operator state.' }, 404); }
+});
+app.patch('/api/agents/:id/operator', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    return c.json({ settings: updateBusinessOperatorSettings(c.req.param('id'), {
+      enabled: body.enabled, timezone: body.timezone, runHourLocal: body.runHourLocal,
+      maxCycleMinutes: body.maxCycleMinutes, confirmEnable: body.confirmEnable === true
+    }) });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update operator settings.' }, 400); }
+});
+app.post('/api/agents/:id/operator/run', (c) => {
+  try {
+    const result = startBusinessOperatorCycle(c.req.param('id'), 'manual');
+    return result.started ? c.json(result, 202) : c.json(result, 409);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start operator cycle.' }, 400); }
+});
+app.post('/api/agents/:id/operator/objectives', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    return c.json({ objective: createBusinessObjective(c.req.param('id'), {
+      title: String(body.title || ''), description: String(body.description || ''),
+      priority: body.priority === undefined ? 3 : Number(body.priority)
+    }) }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create business objective.' }, 400); }
+});
+app.patch('/api/agents/:id/operator/objectives/:objectiveId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const objective = updateBusinessObjective(c.req.param('id'), c.req.param('objectiveId'), {
+      title: body.title, description: body.description, status: body.status,
+      priority: body.priority === undefined ? undefined : Number(body.priority)
+    });
+    return objective ? c.json({ objective }) : c.json({ error: 'Business objective not found.' }, 404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update business objective.' }, 400); }
+});
+app.patch('/api/agents/:id/operator/opportunities/:opportunityId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const opportunity = updateBusinessOpportunityStatus(c.req.param('id'), c.req.param('opportunityId'), String(body.status || ''), body.ownerConfirmed === true);
+    return opportunity ? c.json({ opportunity }) : c.json({ error: 'Business opportunity not found.' }, 404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update opportunity status.' }, 400); }
+});
+app.patch('/api/agents/:id/operator/experiments/:experimentId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const experiment = updateBusinessExperimentStatus(c.req.param('id'), c.req.param('experimentId'), String(body.status || ''), body.ownerConfirmed === true);
+    return experiment ? c.json({ experiment }) : c.json({ error: 'Business experiment not found.' }, 404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update experiment status.' }, 400); }
+});
+
 app.get('/api/agents', (c) => c.json({ agents: listAgentProfiles(true) }));
 app.get('/api/agents/:id', (c) => {
   const agent = getAgentProfile(c.req.param('id'));

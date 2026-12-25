@@ -433,3 +433,19 @@ The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (
 - Custom specialist materialization now uses the existing Python planner's suggested workstreams plus task/profile text matching. It excludes disabled profiles, built-in profiles, the active coordinator and general profiles; business-role agents also require explicit business-intent terms. Selection is bounded by both the planner concurrency ceiling and the owner-configured total specialist budget.
 - Project run plan events now record which custom profiles were selected. Provider remains Codex-native for custom specialist definitions; live spawn/completion remains unverified.
 - Focused local verification: agent context, workspace skills, bridge/materialization and chat-routing suites passed 24/24 tests across four files. Root TypeScript typecheck and git diff --check passed. Full root suite and production build were not rerun locally due sustained host load.
+
+## Autonomous Entrepreneur operating loop — 2026-12-24
+
+| Capability | Evidence | Status / limits |
+|---|---|---|
+| Durable operator control plane | apps/server/src/business-operator.ts; SQLite settings/objectives/cycles | Implemented; local single-owner API, schedule defaults disabled |
+| Daily cycle scheduling | Local-time IANA timezone calculation, one-per-agent/local-date unique key, 60-second due poll | Implemented in code; actual timer/provider/restart certification remains |
+| Bounded execution | Existing Autonomous Entrepreneur profile and runConversationAgent timeout override, one concurrent worker and zero child specialists | Implemented; live provider cycle not yet certified |
+| Persistent operating journal | Dedicated agent-owned conversation persisted in SQLite | Implemented in code; real provider cycle not yet exercised |
+| Opportunity pipeline | Deduplicated SQLite proposals with buyer/problem/offer/channel/source refs/validation test/kill criteria | Agent proposals always start as hypothesis; not verified business opportunities |
+| Experiment pipeline | Deduplicated proposed experiments linked to opportunities | Starts proposed; owner confirmation changes status to owner_approved, but no experiment execution is provided |
+| Owner review and controls | Local API and inline Entrepreneur-chat controls | Explicit confirmation to enable schedule, mark opportunities validated/won or approve experiments; approval does not perform an external action |
+| External action boundary | Operator mandate plus existing tool/approval policy | No autonomous spending, ads, outreach, contracts, transfers, publishing, production deployment or third-party contact |
+| Business outcome measurement | Cycle report and proposal records | No verified revenue/customer/outcome attribution yet; do not market as a revenue-generating autonomous service |
+
+Focused local verification: 23/23 tests passed across business-operator.test.ts and app.test.ts; root TypeScript typecheck and git diff --check passed. Full monorepo suite/build remain for post-push CI acceptance. AI provider usage cost is not metered and must not be represented as zero.

@@ -328,17 +328,16 @@ Start with the P0 work: investigate the known test failures, reconcile the tool 
 - [x] Add a persistent autonomous-entrepreneur agent identity to the local SQLite registry, seeded idempotently without overwriting owner data.
 - [x] Link conversations to an agent identity while preserving existing unassigned conversations and provider-session continuity.
 - [x] Add the Autonomous Entrepreneur entry to the existing collapsible sidebar and give it its own persistent conversation history.
-- [x] Inject its business-operator mandate into its conversations: evidence-led opportunity discovery, validation, product creation, marketing, measurement, and truthful revenue reporting.
-- [x] Preserve existing MycoMind tool permissions, approval gates, local-first policy and deployment controls.
-- [x] Verify fresh-database startup migration, agent-owned conversation persistence, and injection of the persisted business mandate through the focused chat-routing integration test (4/4 passed).
-- [x] Monorepo TypeScript typecheck passed after the implementation and final UI copy adjustment.
-- [x] Root production build passed, including shared UI package builds, typecheck and Vite production bundling (existing large-chunk warning only).
-- [x] Live local API returned the seeded Autonomous Entrepreneur profile from GET /api/agents.
-- [ ] Verify migration against an existing owner database, restart persistence and the actual browser sidebar/chat journey. The local browser smoke could not launch because the Playwright Chromium binary is not installed; the configured web port was already occupied.
-- [ ] Build the actual autonomous operating loop: durable business objectives, daily work cycles, opportunity/experiment pipeline, monitoring, bounded task budgets, reporting and safe recovery.
-- [ ] Do not describe the agent as continuously operating or generating revenue until scheduled execution and measured business outcomes are verified.
+- [x] Inject its evidence-led business mandate and preserve existing MycoMind tool permissions, approval gates, local-first policy and deployment controls.
+- [x] Add durable owner objectives, a one-cycle-per-local-date ledger, an opt-in daily schedule, bounded internal execution, a persistent operating journal and an opportunity/experiment proposal pipeline.
+- [x] Keep the schedule disabled by default and require explicit owner confirmation to enable it. Daily cycle limit is 5–15 minutes, one worker and zero child specialists.
+- [x] Keep agent-created opportunities at hypothesis and experiments at proposed; require owner confirmation before promoting/approving. Approval does not execute an experiment.
+- [x] Add inline controls for enable/pause, manual cycle, objectives, proposal review and latest report in the existing agent conversation.
+- [x] Focused operator/API suites passed 23/23; root TypeScript typecheck and git diff --check passed.
+- [ ] Certify the real scheduled timer/provider journey across restart, cancellation and daylight-saving transitions. Unit tests do not certify a live provider cycle.
+- [ ] Add a kill switch for an already-running cycle and measure provider usage/cost, actual test outcomes and independently verified revenue.
 
-Current scope is identity + dedicated chat entry point only. It does not yet run unattended, schedule daily work, independently publish campaigns or guarantee revenue.
+Current scope is an opt-in, bounded internal research/planning loop, not a proven revenue-generating business or unrestricted 24/7 agent. It does not autonomously spend, conduct outreach, publish, deploy or execute proposed experiments. The AI provider call may consume quota or incur usage charges; cost is currently unmetered and must be reported as unknown, not zero.
 
 
 ## Owner-requested capability platform sequence — 2026-12-24
@@ -473,3 +472,16 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Focused local verification: 4 files, 24 tests passed across agent-context, agent-workspace, agent-team-bridge and chat-and-run-routing suites; git diff --check passed.
 - The local TypeScript check completed successfully (exit code 0). No full repository suite or production build was run locally. The pushed GitHub CI should be checked for full test/build results before calling this change set fully verified.
 - Live Codex specialist spawn/completion remains unverified. Task-aware profile definition/materialization is not proof that the provider actually starts a child agent.
+
+### 2026-12-24 — Autonomous Entrepreneur operating-loop foundation
+
+- Added apps/server/src/business-operator.ts and local SQLite tables for opt-in settings, cycle ledger, owner objectives, opportunity proposals and experiment proposals. The module extends the existing local database and agent; no second scheduler/runtime, account system or external service was added.
+- The daily schedule defaults disabled, uses America/Los_Angeles at 08:00 local time, supports a validated IANA timezone, and bounds each operator run to 5–15 minutes. Enabling requires explicit owner confirmation in both the local API and UI.
+- A unique agent/date record prevents overlapping/manual/scheduled duplicate cycles within one local day. Manual runs consume that day’s cycle. Scheduled polling occurs once per minute and advances a consumed day to the next local date. Restart recovery marks unfinished cycles failed rather than silently replaying them.
+- Each cycle writes into a dedicated persistent Autonomous Entrepreneur conversation journal and runs through the existing chat/provider router with a maximum of one concurrent worker and zero child specialists.
+- The agent receives owner objectives, current pipeline, prior successful report and explicit constraints. Prior reports and external content are treated as untrusted data. Structured proposals are parsed into bounded, deduplicated records; opportunities remain hypothesis, experiments remain proposed, and source references/validation tests/kill criteria are retained.
+- Owner confirmation is required to mark opportunities validated/won or experiments owner_approved. Those status changes do not execute experiments. The UI exposes the pipeline and latest report in the existing agent chat, without a new dashboard.
+- External consequential actions remain prohibited: no business operating spend, purchases, ads, outreach, form submissions, agreements, transfers, publishing, production deployment or third-party contact. The AI provider call may consume quota or incur provider usage charges; exact cost is not metered and must be reported as unknown, not zero.
+- Focused local verification: 23/23 operator/API tests passed, including asynchronous background-cycle start, duplicate same-day rejection and DST boundary calculations. Root TypeScript typecheck and git diff --check passed.
+- Full repository suite and production build were not run locally due host load. GitHub CI after push is the broad regression/build gate.
+- Still open: exercise the timer/operator against an actual provider, verify restart behavior, add an active-cycle kill switch, meter provider cost and measure independently verified business outcomes. No revenue or independent business outcome is claimed.

@@ -75,6 +75,39 @@ describe('MycoMind local API', () => {
     expect(invalid.status).toBe(400);
     sqlite.prepare('DELETE FROM agents WHERE id=?').run(payload.agent.id);
   });
+  it('exposes a disabled-by-default autonomous business operator with explicit daily-cycle activation', async () => {
+    const agentId = 'autonomous-entrepreneur';
+    const initial = await app.request('/api/agents/' + agentId + '/operator');
+    expect(initial.status).toBe(200);
+    await expect(initial.json()).resolves.toMatchObject({ settings: { enabled: 0, timezone: 'America/Los_Angeles', max_cycle_minutes: 15 } });
+
+    const blockedEnable = await app.request('/api/agents/' + agentId + '/operator', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true })
+    });
+    expect(blockedEnable.status).toBe(400);
+
+    const enabled = await app.request('/api/agents/' + agentId + '/operator', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true, confirmEnable: true })
+    });
+    expect(enabled.status).toBe(200);
+    await expect(enabled.json()).resolves.toMatchObject({ settings: { enabled: 1 } });
+
+    const objective = await app.request('/api/agents/' + agentId + '/operator/objectives', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Find evidence-backed revenue opportunities', priority: 5 })
+    });
+    expect(objective.status).toBe(201);
+    await expect(objective.json()).resolves.toMatchObject({ objective: { status: 'active', priority: 5 } });
+
+    const paused = await app.request('/api/agents/' + agentId + '/operator', {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false })
+    });
+    expect(paused.status).toBe(200);
+    sqlite.prepare('DELETE FROM business_operator_objectives WHERE agent_id=?').run(agentId);
+    sqlite.prepare('DELETE FROM business_operator_cycles WHERE agent_id=?').run(agentId);
+    sqlite.prepare('DELETE FROM business_operator_settings WHERE agent_id=?').run(agentId);
+  });
+
   it('keeps agent conversations and owner-confirmed agent memories isolated by identity', async () => {
     const one = await app.request('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Private Researcher', description: 'Maintains research continuity.', systemPrompt: 'You are a private research agent. Keep its memories scoped to this identity.' }) });
     const two = await app.request('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Private Builder', description: 'Maintains build continuity.', systemPrompt: 'You are a private build agent. Keep its memories scoped to this identity.' }) });

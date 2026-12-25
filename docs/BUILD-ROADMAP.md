@@ -325,3 +325,15 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [x] Add focused acceptance coverage for assembler ordering/budget, workspace skill budgeting, selected-profile materialization and conversation/project routing.
 - [ ] Certify live specialist spawn/completion and real project-run journeys. Static planning/materialization and mocked tests do not prove live provider execution.
 - [ ] Measure prompt-token/cost savings and retrieval quality against a documented baseline before claiming performance gains.
+
+### Autonomous Entrepreneur — bounded operator-loop foundation — 2026-12-24
+
+- [x] Add durable owner objectives and one-per-local-day operator cycle ledger.
+- [x] Add opt-in daily scheduling (disabled by default), local timezone/hour, explicit confirmation and a 5–15 minute cycle budget.
+- [x] Reuse the existing agent profile, chat/provider router, SQLite memory/conversations and startup scheduler; one worker, zero child specialists.
+- [x] Persist the agent’s report in a dedicated operating journal and convert bounded structured output into deduplicated opportunity/experiment proposals.
+- [x] Keep agent-created opportunities at hypothesis and experiments at proposed; require explicit owner confirmation to promote or approve.
+- [x] Add compact controls, objectives, pipeline review and latest report to the existing Autonomous Entrepreneur chat.
+- [x] Focused operator/API tests 23/23 and root TypeScript typecheck passed.
+- [ ] Certify real scheduled provider execution, cancellation, restart recovery and daylight-saving/timezone behavior.
+- [ ] Add an operator pause/kill switch for an active cycle and measure costs/outcomes; no autonomous spending, outreach or publishing is enabled. Provider usage cost is not yet metered.

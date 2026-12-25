@@ -30,7 +30,7 @@ export function cancelConversationAgent(id: string): boolean {
   return true;
 }
 
-export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false, providerOverride?: CodingProvider): Promise<{ answer: string; provider: CodingProvider | 'local-greeting' }> {
+export async function runConversationAgent(id: string, prompt: string, model?: string, researchMode = false, providerOverride?: CodingProvider, executionOverrides: { timeoutMs?: number; maxConcurrentAgents?: number; maxSpecialists?: number } = {}): Promise<{ answer: string; provider: CodingProvider | 'local-greeting' }> {
   if (activeConversations.has(id)) throw new Error('This conversation already has an active request.');
   activeConversations.add(id);
   const controller = new AbortController();
@@ -72,9 +72,15 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const taskClass = classifyAgentTask(prompt, researchMode);
     const agentRuntimeProfile = resolveAgentModelProfile({
       taskClass, configuredModel: agentProfile?.defaultModel || model,
-      requestedConcurrency: agentProfile?.maxConcurrentAgents,
-      requestedSpecialists: agentProfile?.maxSpecialists,
-      configuredTimeoutMs: agentProfile?.timeoutMs,
+      requestedConcurrency: executionOverrides.maxConcurrentAgents === undefined
+        ? agentProfile?.maxConcurrentAgents
+        : Math.min(agentProfile?.maxConcurrentAgents ?? 6, executionOverrides.maxConcurrentAgents),
+      requestedSpecialists: executionOverrides.maxSpecialists === undefined
+        ? agentProfile?.maxSpecialists
+        : Math.min(agentProfile?.maxSpecialists ?? 6, executionOverrides.maxSpecialists),
+      configuredTimeoutMs: executionOverrides.timeoutMs === undefined
+        ? agentProfile?.timeoutMs
+        : Math.min(agentProfile?.timeoutMs ?? executionOverrides.timeoutMs, executionOverrides.timeoutMs),
       configuredReasoningEffort: agentProfile?.reasoningEffort
     });
     let maxConcurrentAgents = agentRuntimeProfile.maxConcurrentAgents;
