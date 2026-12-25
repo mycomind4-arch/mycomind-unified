@@ -60,6 +60,11 @@ describe('shared agent context assembly', () => {
     expect(project.map(item => item.priority)).toEqual(conversation.map(item => item.priority));
     expect(project.find(item => item.id === 'workspace-environment')?.title).toContain('project');
     expect(conversation.find(item => item.id === 'workspace-environment')?.title).toContain('conversation');
+    const contract = project.find(item => item.id === 'capability-execution-contract');
+    expect(contract?.priority).toBe(99);
+    expect(contract?.content).toContain('mycomind_capability_search');
+    expect(contract?.content).toContain('independently');
+    expect(contract?.content).toContain('Do not blindly repeat the same failing call.');
   });
 
   it('returns an empty string when every source is empty', () => {

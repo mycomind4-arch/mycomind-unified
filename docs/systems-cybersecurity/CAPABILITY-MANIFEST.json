@@ -2,8 +2,8 @@
   "schema_version": "1.0.0",
   "id": "mycomind-systems-cybersecurity",
   "name": "MycoMind Systems & Cybersecurity Specialist",
-  "version": "0.1.0",
-  "status": "initial_skills_and_tools_acquired_not_integrated",
+  "version": "0.2.0",
+  "status": "security_workbench_integrated_first_wave",
   "source_provenance": [
     {
       "type": "owner_archive",
@@ -52,52 +52,91 @@
     "mycomind_browser_fill",
     "mycomind_browser_press",
     "mycomind_browser_back",
-    "mycomind_browser_screenshot"
+    "mycomind_browser_screenshot",
+    "mycomind_security_status",
+    "mycomind_security_host_inventory",
+    "mycomind_security_scan_code",
+    "mycomind_security_inspect_site",
+    "mycomind_security_nmap_scan",
+    "mycomind_security_packet_capture",
+    "mycomind_security_browser_open",
+    "mycomind_security_browser_inspect",
+    "mycomind_security_browser_click",
+    "mycomind_security_browser_fill",
+    "mycomind_security_browser_press",
+    "mycomind_security_browser_back",
+    "mycomind_security_browser_screenshot",
+    "mycomind_security_browser_close"
   ],
   "missing_or_uncertified": [
     "general_host_terminal_and_process_control",
     "scoped_ssh_client",
-    "network_interface_and_configuration_tools",
-    "network_discovery_and_port_scanning",
-    "packet_capture_and_protocol_analysis",
-    "vulnerability_scanning_runtime",
+    "network_interface_configuration_write_tools",
+    "vulnerability_database_scanning_runtime",
     "endpoint_detection_and_response",
     "siem_and_log_correlation",
+    "network_detection_and_response_zeek_suricata",
     "isolated_malware_analysis_sandbox",
     "forensic_acquisition_and_chain_of_custody",
     "cloud_security_posture_adapters",
-    "active_assessment_rules_of_engagement_enforcement"
+    "intercepting_http_proxy_mitmproxy",
+    "static_application_security_testing_semgrep",
+    "packet_capture_privilege_helper_install_pending",
+    "grype_native_adapter_and_vulnerability_database",
+    "nuclei_native_adapter_and_curated_template_policy",
+    "lynis_native_adapter",
+    "testssl_native_adapter"
   ],
   "permissions": {
     "default": "read_only",
-    "filesystem": "owner_approved_roots_only",
-    "browser": "controlled_browser_public_and_configured_local_urls",
-    "active_assessment": "explicit_owner_authorization_and_exact_scope_required",
-    "configuration_changes": "owner_approval_required",
-    "production_changes": "explicit_owner_approval_required",
-    "destructive_actions": "not_enabled"
+    "filesystem": "scan targets restricted to ~/Projects and ~/.mycomind/workspace/projects; no source edits by scanners",
+    "browser": "dedicated isolated Chromium profile; public HTTP(S) navigation only; private/reserved destinations blocked for all page requests",
+    "active_assessment": "one exact host per Nmap invocation; TCP connect top-100 ports; maximum 25 packets/second; 90-second host timeout; no exploit scripts or brute force",
+    "packet_capture": "one explicit interface; maximum 15 seconds; local PCAPNG output; macOS BPF permissions required",
+    "configuration_changes": "not exposed by Security Workbench",
+    "production_changes": "not exposed by Security Workbench",
+    "destructive_actions": "not enabled"
   },
   "tool_acquisition": {
     "installation_performed": true,
     "installed_tools": [
       "gitleaks@8.30.1",
-      "trivy@0.77.0"
+      "trivy@0.77.0",
+      "nmap@7.993",
+      "wireshark-tshark@4.6.11",
+      "grype@0.124.0",
+      "nuclei@3.11.1",
+      "lynis@3.1.7",
+      "testssl.sh@3.2.4"
     ],
-    "installation_method": "official upstream release archives, SHA-256 verified, isolated under ~/.mycomind/tools/bin; Homebrew/system PATH unchanged",
+    "installation_method": "Official upstream release archives/DMGs, SHA-256 verified, copied under ~/.mycomind/tools; no global PATH modification or Homebrew formula build",
     "active_scans_performed": true,
     "external_services_started": false,
     "paid_services_added": false,
-    "native_mcp_integration": "pending; binaries are not yet callable by the MycoMind agent"
+    "native_mcp_integration": "integrated in project MCP gateway and local API; Security Workbench UI added to sidebar",
+    "native_mcp_integration_pending": [
+      "grype",
+      "nuclei",
+      "lynis",
+      "testssl.sh"
+    ]
   },
   "verification": {
-    "skill_frontmatter_validation": "passed: 60 persistent skills metadata-valid, including 5 new specialist skills",
+    "skill_frontmatter_validation": "passed: 60 persistent skills metadata-valid, including 5 specialist skills",
     "native_tool_reference_validation": "passed: 365 references across all skills, zero unresolved; 41 references in this pack",
     "codex_mirror_validation": "passed: all 5 skill mirrors byte-identical",
-    "live_browser_journey": "not_run",
-    "filesystem_acceptance": "existing provider tests only; no new live destructive operations",
-    "security_tool_execution": "not_available; no security scanners installed or executed",
-    "gitleaks": "passed execution; 4 redacted candidates (3 tracked test fixtures, 1 ignored local SearXNG config); manual triage remains",
-    "trivy": "passed execution offline with misconfig+secret scanners; 0 secret findings; 2 Dockerfile misconfigurations (1 LOW, 1 HIGH) requiring triage",
-    "vulnerability_database_scan": "not run; no database download or network scanner activity"
+    "live_browser_journey": "passed: isolated Chromium profile opened example.com, extracted page text and recorded request/response metadata plus safe response headers and TLS details; test session closed",
+    "filesystem_acceptance": "passed: read-only host inventory; scanner paths constrained to approved project roots",
+    "security_tool_execution": "passed: status endpoint detects Gitleaks, Trivy, Nmap and TShark; passive site check returned HTTP 200 and valid TLS 1.3; docs-only Gitleaks and Trivy scan returned zero findings; local Nmap loopback scan succeeded with bundled data directory",
+    "packet_capture": "TShark 4.6.11 lists interfaces; actual capture test blocked by /dev/bpf permissions. Official ChmodBPF helper is staged and awaiting the device-level install confirmation.",
+    "gitleaks": "passed: docs/systems-cybersecurity scan returned 0 findings; prior full-tree pilot reported 4 redacted candidates, manually triage before allowlisting",
+    "trivy": "passed: docs/systems-cybersecurity scan returned 0 findings; prior full-tree pilot reported 2 Dockerfile misconfigurations requiring triage",
+    "semgrep": "not installed; native build required a long cryptography/Rust compilation on this Intel macOS host and was stopped to avoid sustained load",
+    "mitmproxy": "not installed; defer until a prebuilt-compatible package is selected",
+    "vulnerability_database_scan": "not run; no vulnerability DB downloaded",
+    "grype": "installed and SHA-256 verified against official release checksum; binary version verified; vulnerability database not downloaded",
+    "nuclei": "installed and SHA-256 verified against official release checksum; binary version verified; templates not downloaded; no external scan performed",
+    "lynis": "official release tag 3.1.7 source checked out at expected commit 2e99f92; first host audit did not complete, so no audit findings are claimed",
+    "testssl.sh": "official release tag v3.2.4 source checked out at expected commit 97763a4; version invocation tested, full TLS assessment not run"
   }
 }

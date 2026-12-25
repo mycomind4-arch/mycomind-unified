@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 type Hit = {title:string;url:string;snippet?:string;preview?:string;source:string;duration?:string;published?:string};
 type Provider = {name:string;count:number;status:string};
+type MediaJob = {id:string;status:string;progress:number;message:string;error?:string;outputPath?:string};
 type Kind = 'web'|'images'|'videos';
 type SearchSnapshot = {results:Hit[]; providers:Provider[]; page:number; searchedQuery:string; searched:boolean; query:string};
-type MediaJob = {id:string;status:string;progress:number;message:string;error?:string;outputPath?:string};
 type SearchState = {kind:Kind; snapshots:Partial<Record<Kind,SearchSnapshot>>};
 function readSearchState(projectId:string):SearchState {
   try {
@@ -21,6 +21,9 @@ function getVideoEmbed(raw:string): {src:string;kind:'embed'|'file'} | null {
     if(host==='youtu.be') { const id=u.pathname.slice(1).split('/')[0]; return /^[\w-]{6,20}$/.test(id)?{src:`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`,kind:'embed'}:null; }
     if(host==='vimeo.com' || host==='player.vimeo.com') { const id=u.pathname.match(/(?:video\/)?(\d+)/)?.[1]; return id?{src:`https://player.vimeo.com/video/${id}?autoplay=1`,kind:'embed'}:null; }
     if(host==='dailymotion.com' || host==='dai.ly') { const id=u.pathname.match(/^\/video\/([a-zA-Z0-9]+)/)?.[1] || (host==='dai.ly'?u.pathname.slice(1):null); return id?{src:`https://www.dailymotion.com/embed/video/${id}?autoplay=1`,kind:'embed'}:null; }
+    // PeerTube instances expose a stable embed endpoint for public videos.
+    const peerTubeId=u.pathname.match(/^\/videos\/watch\/([0-9a-f-]{16,})\/?$/i)?.[1];
+    if(peerTubeId) return {src:`${u.origin}/videos/embed/${encodeURIComponent(peerTubeId)}`,kind:'embed'};
     if(host==='archive.org') { const id=u.pathname.match(/^\/(?:details|embed)\/([^/?#]+)/)?.[1]; return id?{src:`https://archive.org/embed/${encodeURIComponent(id)}`,kind:'embed'}:null; }
     if(host==='cdn.videodelivery.net' || host.endsWith('.cloudflarestream.com')) { const id=u.pathname.split('/').filter(Boolean)[0]; return id?{src:`https://iframe.videodelivery.net/${encodeURIComponent(id)}`,kind:'embed'}:null; }
     if(/\.(mp4|webm|ogg|ogv)(?:$|\?)/i.test(u.pathname+u.search)) return {src:u.toString(),kind:'file'};
@@ -40,6 +43,7 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
   const [selectedVideo,setSelectedVideo] = useState<Hit|null>(null);
   const snapshots=useRef<Partial<Record<Kind,SearchSnapshot>>>({...savedSearch.snapshots});
   const [previewJob,setPreviewJob]=useState<MediaJob|null>(null);
+  const [previewLoading,setPreviewLoading]=useState(false);
   const [previewError,setPreviewError]=useState('');
   const [previewAsset,setPreviewAsset]=useState('');
   const [downloadNotice,setDownloadNotice]=useState('');
@@ -51,32 +55,37 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
   },[kind,results,providers,page,searchedQuery,searched,query]);
   useEffect(()=>{try {localStorage.setItem('mycomind.video.filters.'+projectId,JSON.stringify({sites,timeRange,duration,sort}));} catch {}},[sites,timeRange,duration,sort]);
   useEffect(()=>{
-    if(!previewJob || !['queued','downloading','processing'].includes(previewJob.status)) return;
-    const id=previewJob.id; let stopped=false;
-    const timer=setInterval(async()=>{try {
-      const r=await fetch('/api/media/jobs/'+encodeURIComponent(id)); const data=await r.json();
-      if(stopped) return;
-      if(!r.ok) throw new Error(data.error||'Could not check preview.');
-      const j=data.job as MediaJob; setPreviewJob(j);
-      if(j.status==='completed' && j.outputPath) setPreviewAsset('/api/media/assets/'+encodeURIComponent(j.outputPath)+'/file');
-      else if(!['queued','downloading','processing'].includes(j.status)) setPreviewError(j.error||j.message||'Preview unavailable.');
-    } catch(e) {if(!stopped) {setPreviewError(e instanceof Error?e.message:'Preview unavailable.'); setPreviewJob(null);}}},1000);
-    return ()=>{stopped=true;clearInterval(timer);};
+    if(!previewJob||!['queued','downloading','processing'].includes(previewJob.status))return;
+    const id=previewJob.id;let stopped=false;
+    const timer=window.setInterval(async()=>{
+      try{const response=await fetch('/api/media/jobs/'+encodeURIComponent(id));const data=await response.json();if(stopped)return;if(!response.ok)throw new Error(data.error||'Could not check download status.');setPreviewJob(data.job);if(['failed','interrupted','cancelled'].includes(data.job.status))setPreviewError(data.job.error||data.job.message||'Download failed.');}
+      catch(error){if(!stopped)setPreviewError(error instanceof Error?error.message:'Could not check download status.');}
+    },1000);
+    return()=>{stopped=true;window.clearInterval(timer);};
   },[previewJob?.id,previewJob?.status]);
-  async function queueVideo(hit:Hit,preview=false) {
+
+  async function queueVideo(hit:Hit) {
     if(starting) return;
     setStarting(true); setPreviewError(''); setDownloadNotice('');
     try {
-      const r=await fetch('/api/media/download?projectId='+encodeURIComponent(projectId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:hit.url,quality:preview?'480':'best'})});
+      const r=await fetch('/api/media/download?projectId='+encodeURIComponent(projectId),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:hit.url,quality:'best'})});
       const data=await r.json(); if(!r.ok) throw new Error(data.error||'Could not queue download.');
-      if(preview) {setPreviewJob(data.job);setPreviewAsset('');}
-      else setDownloadNotice('Download queued in Media Studio.');
-    } catch(e) {const message=e instanceof Error?e.message:'Download failed.'; if(preview)setPreviewError(message);else setDownloadNotice(message);}
+      setPreviewJob(data.job); setDownloadNotice('Download queued in Media Studio.');
+    } catch(e) {const message=e instanceof Error?e.message:'Download failed.'; setDownloadNotice(message);}
     finally {setStarting(false);}
+  }
+  async function loadStreamPreview(hit:Hit) {
+    setPreviewLoading(true);setPreviewError('');
+    try {
+      const r=await fetch('/api/media/preview',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:hit.url,quality:'720'})});
+      const data=await r.json();if(!r.ok)throw new Error(data.error||'This source cannot be streamed in the preview player.');
+      setPreviewAsset(data.url);
+    } catch(error) {setPreviewError(error instanceof Error?error.message:'Stream preview unavailable.');}
+    finally {setPreviewLoading(false);}
   }
   function openVideo(hit:Hit) {
     setPreviewJob(null);setPreviewAsset('');setPreviewError('');setSelectedVideo(hit);
-    if(!getVideoEmbed(hit.url)) void queueVideo(hit,true);
+    if(!getVideoEmbed(hit.url)) void loadStreamPreview(hit);
   }
   function resetFilters() {setSites([]);setSiteDraft('');setTimeRange('');setDuration('');setSort('relevance');}
 
@@ -112,13 +121,13 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
     setSearchedQuery(saved?.searchedQuery||'');setSearched(saved?.searched||false);setQuery(saved?.query||'');setError('');setDownloadNotice('');
   }
   function addSite(value=siteDraft) { const domain=value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/$/,'').split('/')[0]; if(!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)){setError('Enter a valid domain, such as youtube.com.');return;} setSites(old=>old.includes(domain)?old:[...old,domain].slice(0,12));setSiteDraft('');setError('');}
-  return <section style={{maxWidth:1000,margin:'0 auto',padding:'32px 24px 140px',width:'100%'}}>
-    <h1>Web Search</h1><p>Search the web, images and videos across available sources.</p>
-    <form onSubmit={search} style={{display:'flex',gap:8,margin:'24px 0'}}>
+  return <section className="web-search-workspace">
+    <header className="web-search-heading"><div><div className="web-search-eyebrow">MYCOMIND / DISCOVERY</div><h1>Search the web</h1><p>Find sources, images and playable video without leaving your workspace.</p></div><span className="web-search-scope">LOCAL SEARCH · MULTI-SOURCE</span></header>
+    <form className="web-search-form" onSubmit={search}>
       <input autoFocus aria-label="Search the web, images or videos" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search for anything…" style={{flex:1,minWidth:0,padding:12,borderRadius:10,background:'#16161c',color:'inherit',border:'1px solid #41414c'}}/>
       <button className="primary-button" disabled={busy || !query.trim()}>{busy?'Searching…':'Search'}</button>
     </form>
-    <div style={{display:'flex',gap:8,marginBottom:16}}>
+    <div className="web-search-tabs">
       {(['web','images','videos'] as Kind[]).map(k=><button key={k} type="button" disabled={busy} aria-pressed={kind===k} onClick={()=>changeKind(k)} style={{padding:'8px 16px',borderRadius:20,border:'1px solid #555568',background:kind===k?'#494074':'transparent',color:'inherit',textTransform:'capitalize'}}>{k}</button>)}
     </div>
     {kind==='videos' && <div style={{margin:'4px 0 18px',padding:16,border:'1px solid #343440',borderRadius:12,background:'rgba(24,24,34,.72)'}}>
@@ -142,8 +151,8 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
     {error && <p role="alert">{error}</p>}{downloadNotice && <p role="status">{downloadNotice}</p>}
     {searched && <p>{results.length} results · {providers.map(p=>p.name+': '+(p.status==='unavailable'?'unavailable':p.count ? p.count : 'no matches')).join(' · ')}</p>}
     {searched && !results.length && <p>No results returned. Try a different query or start the local search aggregator.</p>}
-    <div style={kind==='web'?{}:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:18}}>
-    {results.map(h=><article key={h.url} style={{padding:kind==='web'?'12px 0':10,borderBottom:kind==='web'?'1px solid #303038':undefined,border:'1px solid #343440',borderRadius:12,background:kind==='videos'?'linear-gradient(160deg,#1b1b24,#121218)':'transparent',overflow:'hidden',minWidth:0}}>
+    <div className={kind==='web'?'web-search-results web-search-results-list':'web-search-results web-search-results-grid'}>
+    {results.map(h=><article className={'web-search-result web-search-result-'+kind} key={h.url}>
       {kind!=='web' && (kind==='videos' ? <button type="button" onClick={()=>openVideo(h)} aria-label={`Play ${h.title} inside MycoMind`} style={{display:'block',position:'relative',width:'100%',padding:0,border:0,aspectRatio:'16 / 9',background:'#22222c',overflow:'hidden',textAlign:'left'}}>
         {h.preview ? <img src={"/api/media/thumbnail?url=" + encodeURIComponent(h.preview)} alt={`${h.title} thumbnail`} loading="lazy" referrerPolicy="no-referrer" style={{width:'100%',height:'100%',objectFit:'cover',display:'block'}} onError={e=>{e.currentTarget.style.visibility='hidden';}}/> : <div style={{height:'100%',display:'grid',placeItems:'center',color:'#aaa',fontSize:13}}>Video preview unavailable</div>}
         <span aria-hidden="true" style={{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:54,height:54,borderRadius:50,background:'rgba(10,10,16,.82)',border:'1px solid rgba(255,255,255,.6)',display:'grid',placeItems:'center',color:'white',fontSize:22,paddingLeft:3}}>▶</span>
@@ -162,9 +171,8 @@ export function WebSearch({projectId,onOpenEditor}:{projectId:string;onOpenEdito
     {selectedVideo && <div role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelectedVideo(null);}} style={{position:'fixed',zIndex:100,inset:0,display:'grid',placeItems:'center',padding:20,background:'rgba(0,0,0,.88)',backdropFilter:'blur(10px)'}}>
       <section role="dialog" aria-modal="true" aria-label={`Video player: ${selectedVideo.title}`} style={{width:'min(100%,1100px)',maxHeight:'92vh',overflowY:'auto',border:'1px solid #393944',borderRadius:16,background:'#101016',boxShadow:'0 28px 100px rgba(0,0,0,.7)'}}>
         <header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:16,padding:'13px 16px',borderBottom:'1px solid #292933'}}><div style={{minWidth:0}}><div style={{fontSize:11,color:'#a7a0ec'}}>MYCOMIND PLAYER · {selectedVideo.source}</div><div style={{fontSize:15,fontWeight:600,marginTop:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{selectedVideo.title}</div></div><button type="button" onClick={()=>setSelectedVideo(null)} aria-label="Close video player" style={{flex:'0 0 36px',width:36,height:36,borderRadius:9,border:'1px solid #41414c',background:'#20202a',color:'#fff',fontSize:21}}>×</button></header>
-        {previewAsset ? <video src={previewAsset} controls autoPlay playsInline style={{width:'100%',aspectRatio:'16 / 9',background:'#000'}}/> : previewJob && ['queued','downloading','processing'].includes(previewJob.status) ? <div style={{aspectRatio:'16 / 9',display:'grid',placeItems:'center',background:'#09090e',color:'#ddd'}}><div>Preparing local preview… {Math.round(previewJob.progress||0)}%<p>{previewJob.message}</p></div></div> : (() => { const player=getVideoEmbed(selectedVideo.url); return player ? <div style={{width:'100%',aspectRatio:'16 / 9',background:'#000'}}>{player.kind==='file' ? <video key={player.src} src={player.src} controls autoPlay playsInline style={{width:'100%',height:'100%',display:'block'}}/> : <iframe key={player.src} src={player.src} title={selectedVideo.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" style={{width:'100%',height:'100%',border:0,display:'block'}}/>}</div> : <div style={{aspectRatio:'16 / 9',display:'grid',placeItems:'center',padding:28,textAlign:'center',background:'#09090e',color:'#aaa'}}><div><div style={{fontSize:15,color:'#eee',marginBottom:8}}>Local preview is unavailable.</div><p style={{fontSize:13,lineHeight:1.6}}>Try loading a local preview below. Some publishers restrict access or do not provide a downloadable format.</p><a href={selectedVideo.url} target="_blank" rel="noopener noreferrer" style={{color:'#b9b5ff'}}>Open original video ↗</a></div></div>; })()}
-        {previewJob?.status==='completed' && previewJob.outputPath && onOpenEditor && <div style={{padding:'12px 16px'}}><button type="button" onClick={()=>{onOpenEditor(previewJob.outputPath!);setSelectedVideo(null);}}>Open in timeline editor</button></div>}
-        {!previewAsset && !(previewJob && ['queued','downloading','processing'].includes(previewJob.status)) && <div style={{padding:'12px 16px'}}><button type="button" disabled={starting} onClick={()=>void queueVideo(selectedVideo,true)}>Load local preview</button><small style={{marginLeft:10}}>Downloads a playable copy to the Media Library (up to 480p).</small>{previewError && <p role="alert">{previewError}</p>}</div>}
+         {previewAsset ? <video src={previewAsset} controls autoPlay playsInline preload="metadata" style={{width:'100%',aspectRatio:'16 / 9',background:'#000'}} onError={()=>setPreviewError('The publisher stream could not be played by this browser. You can still save a local copy or open the source.')}/> : previewLoading ? <div style={{aspectRatio:'16 / 9',display:'grid',placeItems:'center',background:'#09090e',color:'#ddd'}}>Preparing a lightweight stream preview…</div> : (() => { const player=getVideoEmbed(selectedVideo.url); return player ? <div style={{width:'100%',aspectRatio:'16 / 9',background:'#000'}}>{player.kind==='file' ? <video key={player.src} src={player.src} controls autoPlay playsInline preload="metadata" style={{width:'100%',height:'100%',display:'block'}}/> : <iframe key={player.src} src={player.src} title={selectedVideo.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" style={{width:'100%',height:'100%',border:0,display:'block'}}/>}</div> : <div style={{aspectRatio:'16 / 9',display:'grid',placeItems:'center',padding:28,textAlign:'center',background:'#09090e',color:'#aaa'}}><div><div style={{fontSize:15,color:'#eee',marginBottom:8}}>Preparing video stream…</div><p style={{fontSize:13,lineHeight:1.6}}>This preview streams from the source. It does not create a full local download.</p></div></div>; })()}
+        <div className="web-search-player-actions"><div>{previewError && <p role="alert">{previewError}</p>}{previewJob?.status==='completed' && previewJob.outputPath && onOpenEditor && <button type="button" onClick={()=>{onOpenEditor(previewJob.outputPath!);setSelectedVideo(null);}}>Open downloaded copy in editor</button>}</div><button type="button" disabled={starting} onClick={()=>void queueVideo(selectedVideo)}>↓ {starting?'Starting…':'Save a local copy'}</button>{!previewAsset && previewError && <button type="button" disabled={previewLoading} onClick={()=>void loadStreamPreview(selectedVideo)}>Retry stream preview</button>}</div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'12px 16px',color:'#85858f',fontSize:12}}><span>{selectedVideo.snippet || 'Playback is provided by the original video host.'}</span><a href={selectedVideo.url} target="_blank" rel="noopener noreferrer" style={{color:'#b9b5ff',whiteSpace:'nowrap'}}>Source ↗</a></div>
       </section>
     </div>}

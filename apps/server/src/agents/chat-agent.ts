@@ -114,6 +114,14 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       reasoningPolicy: reasoningInstructions,
       environmentKind: 'conversation'
     });
+    // Answer capability questions in chat instead of treating them as edit requests.
+    // Conversation workspaces are isolated from the application's source checkout.
+    contextSections.push({
+      id: 'chat-capability-truth', title: 'Chat and source-code access',
+      source: 'MycoMind runtime architecture',
+      content: 'Ordinary chat runs in an isolated conversation workspace, not automatically in the MycoMind source repository. A project run can edit a selected project when access is configured. For questions about whether you can change your own code, answer directly and honestly: source changes require selecting the MycoMind repository as a project with appropriate access. Do not claim you changed files without evidence. A question about capabilities is not itself authorization to edit code. If access is unavailable, explain the limitation and how to select the project. Always return a useful text response, including when a tool or provider fails.',
+      priority: 100, maxChars: 1500
+    });
     const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
     const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'conversation', workspaceId: id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
     const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });

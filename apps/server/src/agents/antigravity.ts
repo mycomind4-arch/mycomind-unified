@@ -95,12 +95,23 @@ export async function* runAntigravityAdapter(
       'mycomind_mycomind-library_e2f87250f225854d79c8',
       'mycomind_mycomind-library_c8e3f47cce70460cf233',
       'mycomind_mycomind-library_1940a738c4b5b9c196d0',
+      'mycomind_browser_open',
       'mycomind_browser_navigate',
       'mycomind_browser_inspect',
       'mycomind_browser_click',
       'mycomind_browser_fill',
       'mycomind_browser_press',
       'mycomind_browser_back',
+      'mycomind_browser_forward',
+      'mycomind_browser_reload',
+      'mycomind_browser_scroll',
+      'mycomind_browser_hover',
+      'mycomind_browser_status',
+      'mycomind_browser_tabs',
+      'mycomind_browser_new_tab',
+      'mycomind_browser_switch_tab',
+      'mycomind_browser_close_tab',
+      'mycomind_browser_close',
       'mycomind_browser_screenshot'
     ].map(name => 'mcp(mycomind-self/' + name + ')');
     if (workspaceContext === 'self') args.push('--add-dir', selfWorkspace);

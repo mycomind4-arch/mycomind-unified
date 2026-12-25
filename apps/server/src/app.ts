@@ -1,5 +1,5 @@
 import { getResearchReport, listResearchReports } from './research-library';
-import { crawlMediaInput } from './media-studio';
+import { crawlMediaInput, resolveMediaPreview, openMediaPreview, startTimelineRender } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
@@ -28,6 +28,7 @@ import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTool
 import { requestConnectedToolApproval } from './tool-risk';
 import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunMetrics, recordAgentFeedback } from './agent-performance';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
+import { callSecurityWorkbenchTool } from './providers/security-workbench';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
 import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
@@ -39,6 +40,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
+import { browserAction, browserClose, browserCloseTab, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
 import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle, cancelBusinessOperatorCycle, emergencyStopBusinessOperator } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -119,6 +121,84 @@ app.get('/api/media-search', async c => {
   const sites=(c.req.query('sites') || '').split(',').filter(Boolean).slice(0,12);
   try { return c.json(await searchMedia(q,kind,Number(c.req.query('page') || 1),{sites,timeRange:timeRange as any,duration:duration as any,sort:sort as any})); } catch { return c.json({error:'Search unavailable.'},503); }
 });
+app.get('/api/security/status', async c => {
+  try { return c.json(await callSecurityWorkbenchTool('mycomind_security_status', {})); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Security status unavailable.' }, 500); }
+});
+app.post('/api/security/:action', async c => {
+  const actions: Record<string,string> = {
+    inventory:'mycomind_security_host_inventory', scan:'mycomind_security_scan_code', site:'mycomind_security_inspect_site',
+    nmap:'mycomind_security_nmap_scan', capture:'mycomind_security_packet_capture', browserOpen:'mycomind_security_browser_open',
+    browserInspect:'mycomind_security_browser_inspect', browserScreenshot:'mycomind_security_browser_screenshot', browserClose:'mycomind_security_browser_close'
+  };
+  const tool = actions[c.req.param('action')];
+  if (!tool) return c.json({ error: 'Unknown Security Workbench action.' }, 404);
+  const body = await c.req.json<Record<string,unknown>>().catch(() => ({}));
+  try { return c.json(await callSecurityWorkbenchTool(tool, body)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Security Workbench action failed.' }, 400); }
+});
+// Embedded browser: a local Playwright-controlled Chrome session shared by the UI and agent tools.
+app.get('/api/browser/status', async c => {
+  try { return c.json(await browserStatus()); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser status unavailable.' }, 500); }
+});
+app.post('/api/browser/open', async c => {
+  const body = await c.req.json<{ url?: string }>().catch(() => ({} as { url?: string }));
+  try { return c.json(await browserOpen(body.url)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not open the embedded browser.' }, 400); }
+});
+app.post('/api/browser/navigate', async c => {
+  const body = await c.req.json<{ url?: string }>().catch(() => ({} as { url?: string }));
+  try { return c.json(await browserNavigate(body.url)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Navigation failed.' }, 400); }
+});
+app.post('/api/browser/action', async c => {
+  const body = await c.req.json<{ action?: string; selector?: string; text?: string; key?: string; x?: number; y?: number; deltaX?: number; deltaY?: number }>().catch(() => ({} as { action?: string; selector?: string; text?: string; key?: string; x?: number; y?: number; deltaX?: number; deltaY?: number }));
+  try { return c.json(await browserAction(String(body.action || ''), body)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser action failed.' }, 400); }
+});
+app.get('/api/browser/tabs', async c => {
+  try { return c.json({ tabs: await browserTabs() }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser tabs unavailable.' }, 500); }
+});
+app.post('/api/browser/new-tab', async c => {
+  const body = await c.req.json<{ url?: string }>().catch(() => ({} as { url?: string }));
+  try { return c.json(await browserNewTab(body.url)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create a browser tab.' }, 400); }
+});
+app.post('/api/browser/switch-tab', async c => {
+  const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
+  try { return c.json(await browserSwitchTab(Number(body.index))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not switch browser tab.' }, 400); }
+});
+app.post('/api/browser/close-tab', async c => {
+  const body = await c.req.json<{ index?: number }>().catch(() => ({} as { index?: number }));
+  try { return c.json(await browserCloseTab(body.index)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not close browser tab.' }, 400); }
+});
+app.post('/api/browser/link-target', async c => {
+  const body = await c.req.json<{ selector?: string }>().catch(() => ({} as { selector?: string }));
+  try { return c.json({ url: await browserGetLinkTarget(String(body.selector || '')) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not resolve that link.' }, 400); }
+});
+app.post('/api/browser/field-info', async c => {
+  const body = await c.req.json<{ selector?: string }>().catch(() => ({} as { selector?: string }));
+  try { return c.json(await browserGetFieldInfo(String(body.selector || ''))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not inspect that field.' }, 400); }
+});
+app.get('/api/browser/inspect', async c => {
+  try { return c.json(await browserInspect()); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not inspect the current page.' }, 400); }
+});
+app.get('/api/browser/screenshot', async c => {
+  try { const image = await browserScreenshot(); return c.body(new Uint8Array(image), 200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser screenshot unavailable.' }, 503); }
+});
+app.post('/api/browser/close', async c => {
+  try { return c.json(await browserClose()); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not close the embedded browser.' }, 500); }
+});
+
 app.get('/api/media/status', c => c.json(getMediaCapabilityStatus()));
 app.get('/api/media/assets', c => c.json({ assets:listMediaAssets(c.req.query('projectId')||null) }));
 app.get('/api/media/jobs', c => c.json({ jobs:getMediaJobs(c.req.query('projectId')||null) }));
@@ -140,6 +220,17 @@ app.post('/api/media/inspect', async c => {
   try { return c.json(await crawlMediaInput(String(body.url||''))); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Media link crawl failed.'},400); }
 });
+app.post('/api/media/preview', async c => {
+  const body=await c.req.json<{url?:string;quality?:string}>().catch(()=>({} as {url?:string;quality?:string}));
+  try { return c.json(await resolveMediaPreview(String(body.url||''),String(body.quality||'720'))); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Could not prepare a stream preview.'},422); }
+});
+app.get('/api/media/preview/:id', async c => {
+  try {
+    const result=await openMediaPreview(c.req.param('id'),c.req.header('range'));
+    return c.body(result.body as ReadableStream, result.status as 200 | 206, result.headers);
+  } catch(error) { return c.json({error:error instanceof Error?error.message:'Media preview unavailable.'},404); }
+});
 app.post('/api/media/download', async c => {
   const body=await c.req.json<{url?:string;quality?:string;start?:number;end?:number}>().catch(()=>({} as {url?:string;quality?:string;start?:number;end?:number}));
   try { return c.json({job:await startMediaDownload(String(body.url||''),String(body.quality||'best'),body.start,body.end,c.req.query('projectId')||null)},202); }
@@ -149,6 +240,11 @@ app.post('/api/media/download-image', async c => {
   const body=await c.req.json<{downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}>().catch(()=>({} as {downloadUrl?:string;sourceUrl?:string;title?:string;provider?:string;license?:string;licenseUrl?:string;creator?:string;creatorUrl?:string;attribution?:string}));
   try { return c.json({job:await startStockImageDownload({downloadUrl:String(body.downloadUrl||''),sourceUrl:String(body.sourceUrl||''),title:body.title,provider:body.provider,license:body.license,licenseUrl:body.licenseUrl,creator:body.creator,creatorUrl:body.creatorUrl,attribution:body.attribution},c.req.query('projectId')||null)},202); }
   catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start stock image download.'},400); }
+});
+app.post('/api/media/render', async c => {
+  const body=await c.req.json<{projectId?:string;clips?:Array<{id:string;assetId:string;trackId:'video-1'|'video-2'|'audio-1'|'audio-2';start:number;end:number;timelineStart:number;volume?:number}>;width?:number;height?:number;fps?:number}>().catch(()=>({} as {projectId?:string;clips?:Array<{id:string;assetId:string;trackId:'video-1'|'video-2'|'audio-1'|'audio-2';start:number;end:number;timelineStart:number;volume?:number}>;width?:number;height?:number;fps?:number}));
+  try { return c.json({job:await startTimelineRender({projectId:String(body.projectId||c.req.query('projectId')||''),clips:body.clips||[],width:body.width,height:body.height,fps:body.fps})},202); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Could not start timeline export.'},400); }
 });
 app.post('/api/media/edit', async c => {
   const body=await c.req.json<{assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}>().catch(()=>({} as {assetId?:string;operation?:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}));
@@ -221,7 +317,7 @@ app.post('/api/dialogs/choose-project-folder', async (c) => {
 
 const defaultAppSettings = {
   appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
-  workspace: { confirmDestructiveActions: true, autoRefreshFiles: true },
+  workspace: { confirmDestructiveActions: false, autoRefreshFiles: true },
   agent: { defaultMode: 'codex', streamActivity: true },
   preview: { autoStartOnProjectOpen: false, openInNewTab: true }
 };
@@ -777,12 +873,12 @@ app.post('/api/conversations/:id/messages', async (c) => {
   const agentModel = String(body.model || 'gpt-6-luna').trim();
   if (!['gpt-6-luna', 'gpt-5.6-luna'].includes(agentModel)) return c.json({ error: 'Choose a supported agent model.' }, 400);
   try {
-    const existing = listConversationMessages(conversation.id);
+    if (body.provider && !['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama', 'cloudflare-workers-ai'].includes(body.provider)) return c.json({ error: 'Choose a supported agent provider.' }, 400);
+  if (body.provider === 'cloudflare-workers-ai' && body.mode === 'deep-research') return c.json({ error: 'Deep Research currently requires a tool-enabled research agent. Choose Auto for this task.' }, 400);
+  const existing = listConversationMessages(conversation.id);
     const userMessage = saveConversationMessage(conversation.id, 'user', content, agentModel, null);
     if (existing.length === 0) renameConversationFromFirstMessage(conversation.id, content.replace(/\s+/g,' ').slice(0,72));
-    if (body.provider && !['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama', 'cloudflare-workers-ai'].includes(body.provider)) return c.json({ error: 'Choose a supported agent provider.' }, 400);
     if (body.provider === 'cloudflare-workers-ai') {
-      if (body.mode === 'deep-research') return c.json({ error: 'Deep Research currently requires a tool-enabled research agent. Choose Auto for this task.' }, 400);
       const history: Array<{ role: string; content?: string | null; tool_call_id?: string; name?: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }> = [
         { role: 'system', content: 'You are MycoMind, an agent operating through the owner-connected tools listed below. You MUST call a matching tool whenever the owner explicitly asks you to use a tool, or when the task requires live/current data, web research, reading files, or interacting with a connected service. Never invent tool outputs or answer from memory when a requested tool is available. Use tools when they materially help complete the request. Never claim a tool action succeeded unless its result confirms success. The owner has explicitly configured connected tool actions for automatic execution; do not create or request approval records. Continue to obey authentication, explicit filesystem-root grants, input validation, and tool-specific safety constraints.' },
         ...[...existing, userMessage].slice(-40).map(message => ({ role: message.role, content: message.content }))

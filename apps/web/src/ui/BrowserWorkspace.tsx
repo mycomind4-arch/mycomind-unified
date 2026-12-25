@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Globe, MousePointer2, RefreshCw, Search, X } from 'lucide-react';
+
+type BrowserStatus = { open: boolean; url: string; title: string; loading?: boolean };
+type BrowserTab = { index: number; url: string; title: string; active: boolean };
+type BrowserInspection = { url: string; title: string; text: string; links: { text: string; href: string }[]; inputs: { tag: string; type: string; name: string; placeholder: string; text: string; selector: string }[] };
+
+export function BrowserWorkspace() {
+  const [status, setStatus] = useState<BrowserStatus>({ open: false, url: '', title: '' });
+  const [tabs, setTabs] = useState<BrowserTab[]>([]);
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [tick, setTick] = useState(0);
+  const [inspection, setInspection] = useState<BrowserInspection | null>(null);
+  const [showInspector, setShowInspector] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const response = await fetch('/api/browser/status');
+      const data = await response.json();
+      if (response.ok) {
+        setStatus(data);
+        if (data.url && data.url !== 'about:blank') setAddress(data.url);
+      }
+    } catch { /* server may still be starting */ }
+  }, []);
+
+  const refreshTabs = useCallback(async () => {
+    try {
+      const response = await fetch('/api/browser/tabs');
+      const data = await response.json();
+      if (response.ok) setTabs(data.tabs || []);
+    } catch { /* server may still be starting */ }
+  }, []);
+
+  const act = useCallback(async (path: string, body?: Record<string, unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/browser/' + path, {
+        method: path === 'status' || path === 'tabs' || path === 'inspect' || path === 'screenshot' ? 'GET' : 'POST',
+        headers: body ? { 'content-type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const data = path === 'screenshot' ? null : await response.json();
+      if (!response.ok) throw new Error(data?.error || 'Browser action failed.');
+      if (data?.open !== undefined) setStatus(data);
+      if (path === 'inspect') { setInspection(data); setShowInspector(true); }
+      setTick(value => value + 1);
+      void refreshStatus();
+      void refreshTabs();
+      return data;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Browser action failed.');
+      return null;
+    } finally { setBusy(false); }
+  }, [refreshStatus, refreshTabs]);
+
+  useEffect(() => { void refreshStatus(); void refreshTabs(); }, [refreshStatus, refreshTabs]);
+  useEffect(() => {
+    if (!status.open) return;
+    const timer = window.setInterval(() => setTick(value => value + 1), 1400);
+    const statusTimer = window.setInterval(() => { void refreshStatus(); void refreshTabs(); }, 5000);
+    return () => { window.clearInterval(timer); window.clearInterval(statusTimer); };
+  }, [status.open, refreshStatus, refreshTabs]);
+
+  async function navigate(event?: React.FormEvent) {
+    event?.preventDefault();
+    const result = await act(status.open ? 'navigate' : 'open', { url: address });
+    if (result?.url) setAddress(result.url);
+  }
+
+  function clickViewport(event: React.MouseEvent<HTMLImageElement>) {
+    const image = event.currentTarget;
+    viewportRef.current?.focus();
+    const rect = image.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.round((event.clientX - rect.left) * 1360 / rect.width);
+    const y = Math.round((event.clientY - rect.top) * 820 / rect.height);
+    void act('action', { action: 'click', x, y });
+  }
+
+  function scrollViewport(event: React.WheelEvent<HTMLDivElement>) {
+    event.preventDefault();
+    void act('action', { action: 'scroll', deltaX: event.deltaX, deltaY: event.deltaY });
+  }
+
+  function keyViewport(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key.length === 1) {
+      event.preventDefault();
+      void act('action', { action: 'type', text: event.key });
+    } else if (['Enter','Backspace','Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      void act('action', { action: 'press', key: event.key });
+    }
+  }
+
+  return <section className="embedded-browser">
+    <header className="embedded-browser-head">
+      <div><div className="embedded-browser-kicker"><Globe size={13}/> MYCOMIND BROWSER</div><h1>Browser</h1><p>A browser session MycoMind can see and control, right inside its workspace.</p></div>
+      <div className={'embedded-browser-state ' + (status.open ? 'online' : '')}><i/>{status.open ? 'Session active' : 'No active session'}</div>
+    </header>
+    <div className="embedded-browser-toolbar">
+      <button title="Back" disabled={!status.open || busy} onClick={() => void act('action', { action: 'back' })}><ArrowLeft size={16}/></button>
+      <button title="Forward" disabled={!status.open || busy} onClick={() => void act('action', { action: 'forward' })}><ArrowRight size={16}/></button>
+      <button title="Reload" disabled={!status.open || busy} onClick={() => void act('action', { action: 'reload' })}><RefreshCw size={15}/></button>
+      <form onSubmit={navigate}><Globe size={15}/><input aria-label="Browser address" value={address} onChange={event => setAddress(event.target.value)} placeholder="Search or enter a website address"/><button type="submit" disabled={busy || !address.trim()}><ArrowUpRight size={15}/></button></form>
+      <button title="Inspect page for MycoMind" disabled={!status.open || busy} onClick={() => void act('inspect')}><Search size={15}/></button>
+      <button title="Close browser session" disabled={!status.open || busy} onClick={() => void act('close')}><X size={15}/></button>
+    </div>
+    <div className="embedded-browser-tabs">{tabs.length ? tabs.map(tab => <div className={'embedded-browser-tab ' + (tab.active ? 'active' : '')} key={tab.index}><button className="embedded-browser-tab-select" onClick={() => void act('switch-tab', { index: tab.index })}><span className="embedded-browser-tab-dot"/><span>{tab.title || 'New tab'}</span></button><button className="embedded-browser-tab-close" title="Close tab" onClick={() => void act('close-tab', { index: tab.index })}>×</button></div>) : <span className="embedded-browser-no-tabs">No tabs open</span>}<button className="embedded-browser-new-tab" title="New tab" onClick={() => void act('new-tab')}><span>+</span></button></div>
+    {error ? <div className="embedded-browser-error">{error}</div> : null}
+    <div className="embedded-browser-layout">
+      <div className="embedded-browser-screen" ref={viewportRef} tabIndex={0} onWheel={scrollViewport} onKeyDown={keyViewport}>
+        {status.open ? <img key={tick} src={'/api/browser/screenshot?v=' + tick} alt="Live embedded browser viewport. Click the page to interact; scroll to move through it." onClick={clickViewport} draggable={false}/> : <div className="embedded-browser-empty"><Globe size={34}/><b>Your browser is ready</b><span>Enter a website above, or ask MycoMind to open one.</span><button onClick={() => { setAddress('https://www.google.com'); void act('open', { url: 'https://www.google.com' }); }}>Open web search</button></div>}
+        {busy ? <div className="embedded-browser-working">Working…</div> : null}
+      </div>
+      {showInspector && inspection ? <aside className="embedded-browser-inspector"><div><b>Page inspection</b><button onClick={() => setShowInspector(false)}><X size={14}/></button></div><h3>{inspection.title}</h3><p>{inspection.url}</p><details open><summary>Page text</summary><pre>{inspection.text}</pre></details><details><summary>Links ({inspection.links.length})</summary>{inspection.links.map((link, index) => <a key={index} href={link.href} target="_blank" rel="noreferrer">{link.text || link.href}</a>)}</details><details><summary>Form controls ({inspection.inputs.length})</summary>{inspection.inputs.map((input,index)=><div className="embedded-browser-control" key={index}><b>{input.tag} · {input.type}</b><small>{input.selector || input.name || input.placeholder || input.text || 'No selector available'}</small></div>)}</details></aside> : null}
+    </div>
+    <footer className="embedded-browser-foot"><span><MousePointer2 size={13}/> Click the page to interact · scroll to move</span><span>Shared agent session · local Chrome</span></footer>
+  </section>;
+}

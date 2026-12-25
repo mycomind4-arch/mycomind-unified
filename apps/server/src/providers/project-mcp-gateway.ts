@@ -22,6 +22,7 @@ import { documentTools, callDocumentTool } from './document-tools';
 import { getAgentProfile } from '../agents/agent-config';
 import { isAgentToolAllowed } from '../agents/agent-tool-policy';
 import { classifyConnectedToolRisk, requestConnectedToolApproval, toolSchemaFingerprint } from '../tool-risk';
+import { securityWorkbenchTools, callSecurityWorkbenchTool } from './security-workbench';
 import { getWorkspaceCheckPlan, executeApprovedWorkspaceCheck } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
 import { searchWeb } from '../web-search';
@@ -215,13 +216,24 @@ async function callReasoningTool(name:string,args:Record<string,unknown>) {
 }
 
 const browserTools = [
-  { name: 'mycomind_browser_navigate', description: 'Open a website in MycoMind’s controlled browser. Supports local MycoMind development URLs and public HTTP(S) websites. Private LAN addresses are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
-  { name: 'mycomind_browser_inspect', description: 'Read the current browser page title, URL, visible text and interactive elements.', inputSchema: { type: 'object', properties: { maxText: { type: 'integer', minimum: 100, maximum: 20000 } }, additionalProperties: false } },
-  { name: 'mycomind_browser_click', description: 'Follow a normal HTTP(S) link only. Buttons, form submission and other potentially consequential clicks are blocked; the agent must ask the owner to perform them.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
-  { name: 'mycomind_browser_fill', description: 'Fill a form field in the current browser page using a CSS selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 }, value: { type: 'string', maxLength: 10000 } }, required: ['selector','value'], additionalProperties: false } },
-  { name: 'mycomind_browser_press', description: 'Use safe navigation keys only (arrows, PageUp/PageDown, Home, End, Escape, Tab). Enter, Space and action keys are blocked to prevent accidental form submission.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
-  { name: 'mycomind_browser_back', description: 'Navigate back one page in the controlled browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'mycomind_browser_screenshot', description: 'Capture a screenshot of the current browser viewport.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
+  { name: 'mycomind_browser_open', description: 'Open MycoMind’s visible embedded browser and optionally navigate to a public HTTP(S) website. This is the same browser session shown in the Browser workspace.', inputSchema: { type: 'object', properties: { url: { type: 'string', maxLength: 4096 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_navigate', description: 'Navigate the shared visible browser to a public HTTP(S) website or the exact local MycoMind development origin opened for this session. Private LAN addresses and private DNS targets are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
+  { name: 'mycomind_browser_inspect', description: 'Inspect the shared visible browser page: title, URL, readable text, links and form controls. Use selectors returned here for safe interactions.', inputSchema: { type: 'object', properties: { maxText: { type: 'integer', minimum: 100, maximum: 30000 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_click', description: 'Follow a normal HTTP(S) anchor link in the shared browser. Buttons and form submissions are not activated by this tool; ask the owner to perform consequential actions.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
+  { name: 'mycomind_browser_fill', description: 'Fill a non-sensitive form field in the shared browser using a CSS selector. Passwords, tokens, API keys, secrets and payment details are blocked.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 }, value: { type: 'string', maxLength: 10000 } }, required: ['selector','value'], additionalProperties: false } },
+  { name: 'mycomind_browser_press', description: 'Use safe navigation keys in the shared browser only: arrows, PageUp/PageDown, Home, End, Escape and Tab. Enter, Space and action keys are blocked to prevent accidental form submission.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
+  { name: 'mycomind_browser_scroll', description: 'Scroll the shared visible browser page vertically or horizontally.', inputSchema: { type: 'object', properties: { deltaX: { type: 'number' }, deltaY: { type: 'number' } }, additionalProperties: false } },
+  { name: 'mycomind_browser_hover', description: 'Hover over an element in the shared visible browser using a CSS selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
+  { name: 'mycomind_browser_back', description: 'Navigate back one page in the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_forward', description: 'Navigate forward one page in the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_reload', description: 'Reload the active page in the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_status', description: 'Get the URL, title and open state of the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_tabs', description: 'List the tabs in the shared visible browser, including their titles, URLs and active tab.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_new_tab', description: 'Open a new tab in the shared visible browser, optionally navigating to an HTTP(S) URL.', inputSchema: { type: 'object', properties: { url: { type: 'string', maxLength: 4096 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_switch_tab', description: 'Switch the shared visible browser to a tab by its zero-based index from mycomind_browser_tabs.', inputSchema: { type: 'object', properties: { index: { type: 'integer', minimum: 0, maximum: 30 } }, required: ['index'], additionalProperties: false } },
+  { name: 'mycomind_browser_close_tab', description: 'Close a browser tab by zero-based index, or close the active tab when index is omitted.', inputSchema: { type: 'object', properties: { index: { type: 'integer', minimum: 0, maximum: 30 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_screenshot', description: 'Capture the current viewport of the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_close', description: 'Close the shared visible browser session and release the Chromium process.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
 ];
 
 function isPrivateIpv4(address: string): boolean {
@@ -285,71 +297,77 @@ async function ensureBrowserPage(): Promise<Page> {
   return browserPage;
 }
 
+const browserApiBase = 'http://127.0.0.1:' + (process.env.MYCOMIND_API_PORT || process.env.PORT || '4326');
+
+async function browserApi(path: string, body?: Record<string, unknown>) {
+  const response = await fetch(browserApiBase + '/api/browser/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) throw new Error(String(data.error || 'The shared embedded browser API is unavailable.'));
+  return data;
+}
+
+async function safeBrowserNavigate(rawUrl: string) {
+  const parsed = new URL(rawUrl);
+  const local = ['localhost','127.0.0.1','::1'].includes(parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase());
+  allowedLocalOrigin = local ? parsed.origin : null;
+  const target = await assertSafeBrowserUrl(rawUrl, local);
+  return browserApi('navigate', { url: target.toString() });
+}
+
 async function callBrowserTool(name: string, args: Record<string, unknown>) {
-  if (name === 'mycomind_browser_navigate') {
-    const rawUrl = String(args.url || '');
-    const parsed = new URL(rawUrl);
-    const local = ['localhost','127.0.0.1','::1'].includes(parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase());
-    allowedLocalOrigin = local ? parsed.origin : null;
-    const target = await assertSafeBrowserUrl(rawUrl, local);
-    const page = await ensureBrowserPage();
-    await page.goto(target.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
-    return { url: page.url(), title: await page.title() };
+  if (name === 'mycomind_browser_open') {
+    const rawUrl = String(args.url || 'https://www.google.com');
+    await safeBrowserNavigate(rawUrl);
+    return browserApi('status');
   }
-  const page = await ensureBrowserPage();
+  if (name === 'mycomind_browser_navigate') return safeBrowserNavigate(String(args.url || ''));
   if (name === 'mycomind_browser_inspect') {
-    const maxText = Math.max(100, Math.min(20000, Number(args.maxText || 12000)));
-    const text = (await page.locator('body').innerText({ timeout: 10000 }).catch(() => '')).slice(0, maxText);
-    const elements = await page.locator('a,button,input,textarea,select,[role=button]').evaluateAll(nodes => nodes.slice(0, 100).map((node: any) => ({
-      tag: node.tagName.toLowerCase(), role: node.getAttribute('role'), text: (node.innerText || node.getAttribute('aria-label') || node.getAttribute('placeholder') || '').trim().slice(0, 160),
-      type: node.getAttribute('type'), href: node.getAttribute('href'), disabled: Boolean(node.disabled)
-    })));
-    return { url: page.url(), title: await page.title(), text, elements };
+    const page = await browserApi('inspect');
+    return { ...page, text: String(page.text || '').slice(0, Math.max(100, Math.min(30000, Number(args.maxText || 12000)))) };
   }
   if (name === 'mycomind_browser_click') {
     const selector = String(args.selector || '');
-    const locator = page.locator(selector).first();
-    const link = await locator.evaluate((element: any) => ({
-      tag: String(element.tagName || '').toLowerCase(),
-      href: element.getAttribute('href') || ''
-    }));
-    if (link.tag !== 'a' || !link.href) throw new Error('Only ordinary anchor links may be followed. Buttons and form actions require the owner to perform the final interaction.');
-    const targetUrl = new URL(link.href, page.url()).toString();
-    const safeTarget = await assertSafeBrowserUrl(targetUrl, Boolean(allowedLocalOrigin));
-    await page.goto(safeTarget.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
-    return { followedLink: safeTarget.toString(), url: page.url(), title: await page.title() };
+    const link = await browserApi('link-target', { selector });
+    const targetUrl = String(link.url || '');
+    const parsed = new URL(targetUrl);
+    const local = ['localhost','127.0.0.1','::1'].includes(parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase());
+    const target = await assertSafeBrowserUrl(targetUrl, local && Boolean(allowedLocalOrigin && parsed.origin === allowedLocalOrigin));
+    return browserApi('navigate', { url: target.toString() });
   }
   if (name === 'mycomind_browser_fill') {
     const selector = String(args.selector || '');
-    const locator = page.locator(selector).first();
-    const field = await locator.evaluate((element: any) => ({
-      type: String(element.getAttribute('type') || '').toLowerCase(),
-      name: String(element.getAttribute('name') || ''),
-      autocomplete: String(element.getAttribute('autocomplete') || ''),
-      label: String(element.getAttribute('aria-label') || element.getAttribute('placeholder') || '')
-    }));
+    const field = await browserApi('field-info', { selector });
     if (field.type === 'password' || /password|secret|token|api.?key|credit.?card|card.?number|cvv|cvc|bank.?account/i.test([field.name, field.autocomplete, field.label].join(' '))) {
       throw new Error('Filling credential, token or payment fields is blocked. The owner must enter sensitive values directly.');
     }
-    await locator.fill(String(args.value ?? ''), { timeout: 10000 });
-    return { filled: selector };
+    return browserApi('action', { action: 'fill', selector, text: String(args.value ?? '') });
   }
   if (name === 'mycomind_browser_press') {
     const key = String(args.key || '');
     const safeKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End','Escape','Tab']);
     if (!safeKeys.has(key)) throw new Error('This key can submit or change external state. Only safe navigation keys are available to agents.');
-    const selector = String(args.selector || '');
-    if (selector) await page.locator(selector).first().press(key, { timeout: 10000 });
-    else await page.keyboard.press(key);
-    return { pressed: key, url: page.url() };
+    return browserApi('action', { action: 'press', key, ...(args.selector ? { selector: String(args.selector) } : {}) });
   }
-  if (name === 'mycomind_browser_back') {
-    await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
-    return { url: page.url(), title: await page.title() };
-  }
+  if (name === 'mycomind_browser_scroll') return browserApi('action', { action: 'scroll', deltaX: Number(args.deltaX || 0), deltaY: Number(args.deltaY || 650) });
+  if (name === 'mycomind_browser_hover') return browserApi('action', { action: 'hover', selector: String(args.selector || '') });
+  if (name === 'mycomind_browser_back') return browserApi('action', { action: 'back' });
+  if (name === 'mycomind_browser_forward') return browserApi('action', { action: 'forward' });
+  if (name === 'mycomind_browser_reload') return browserApi('action', { action: 'reload' });
+  if (name === 'mycomind_browser_status') return browserApi('status');
+  if (name === 'mycomind_browser_tabs') return browserApi('tabs');
+  if (name === 'mycomind_browser_new_tab') return browserApi('new-tab', args.url ? { url: String(args.url) } : {});
+  if (name === 'mycomind_browser_switch_tab') return browserApi('switch-tab', { index: Number(args.index) });
+  if (name === 'mycomind_browser_close_tab') return browserApi('close-tab', args.index === undefined ? {} : { index: Number(args.index) });
+  if (name === 'mycomind_browser_close') return browserApi('close', {});
   if (name === 'mycomind_browser_screenshot') {
-    const image = await page.screenshot({ type: 'png', fullPage: false });
-    return { content: [{ type: 'image', data: image.toString('base64'), mimeType: 'image/png' }, { type: 'text', text: JSON.stringify({ url: page.url(), title: await page.title() }) }] };
+    const response = await fetch(browserApiBase + '/api/browser/screenshot');
+    if (!response.ok) throw new Error('The shared embedded browser screenshot is unavailable.');
+    const image = Buffer.from(await response.arrayBuffer());
+    return { content: [{ type: 'image', data: image.toString('base64'), mimeType: 'image/jpeg' }, { type: 'text', text: JSON.stringify(await browserApi('status')) }] };
   }
   throw new Error('Unknown browser operation.');
 }
@@ -558,7 +576,7 @@ async function upstream(serverId: string): Promise<Client> {
 }
 
 async function collectMcpToolDescriptors(observedAt: string) {
-  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools,
+  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools,
     ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []),
     ...(taskHandoffId ? taskHandoffTools : []), ...capabilityDiscoveryTools];
   const descriptors = describeMcpTools('mycomind-local-gateway', 'MycoMind Native Gateway', nativeTools, 'local', observedAt);
@@ -702,7 +720,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -811,6 +829,18 @@ async function main() {
       } catch (error) {
         audit('mycomind-web-search', 'mycomind_web_search', 'failed', Date.now() - started, 'WEB_SEARCH_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Web search failed.' }], isError: true };
+      }
+    }
+    if (request.params.name.startsWith('mycomind_security_')) {
+      const started = Date.now();
+      try {
+        const result = await callSecurityWorkbenchTool(request.params.name, (request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-security-workbench', request.params.name, 'succeeded', Date.now() - started);
+        if (result && typeof result === 'object' && 'content' in result) return result;
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        audit('mycomind-security-workbench', request.params.name, 'failed', Date.now() - started, 'SECURITY_OPERATION_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Security Workbench operation failed.' }], isError: true };
       }
     }
     if (request.params.name.startsWith('mycomind_browser_')) {

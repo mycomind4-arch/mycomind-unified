@@ -29,7 +29,8 @@
     "validate:capabilities": "node scripts/validate-capability-compatibility.mjs",
     "verify:capability-execution": "node scripts/verify-capability-execution.mjs",
     "test:capability-bundles": "node --test tests/capability-bundles.test.mjs",
-    "capability": "node scripts/capability-bundle.mjs"
+    "capability": "node scripts/capability-bundle.mjs",
+    "embedded:doctor": "node scripts/embedded-toolchain-doctor.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

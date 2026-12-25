@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-24 (shared context assembly and task-aware custom specialist selection; four focused suites passed 24/24)
+**Last inspected:** 2026-12-25 (task-aware skill retrieval, natural-language capability ranking, and shared execution contract; focused suites passed 34/34)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -77,7 +77,7 @@ Status meanings:
 | Preview and verification | Run manager, preview manager, verification manager, bounded repair and Git checkpoint code | Implemented for project-run path; verify per workflow |
 | Reusable package/library | `packages/component-foundry/library-index.json` and `mycomind-library-mcp.ts` | Curated index now has 50 engine/package/studio entries, including six newly surfaced Prompt Pack, document, media and book capabilities. Search normalizes scoped/hyphenated names; inspect/stage preserves MailMyPDF MIT notices and internal-only notices. Local MCP composition acceptance passed |
 | Minimal chat-first interface | App and Adaptive Workspace work in progress | Preserve current direction; no dashboard expansion |
-| Shared context assembly | apps/server/src/agent-context.ts; used by chat-agent.ts and run-manager.ts | Same canonical source policy for conversation and project runs; source provenance, task relevance, priority/freshness ranking, exact-content deduplication, per-source caps, and one total retrieved-context character budget. Current task is appended after context assembly. |
+| Shared context assembly and execution contract | apps/server/src/agent-context.ts; used by chat-agent.ts and run-manager.ts | Same canonical source policy for conversation and project runs; source provenance, task relevance, priority/freshness ranking, exact-content deduplication, per-source caps, one total retrieved-context character budget, and a high-priority tool/skill discovery, execution, recovery and independent-verification contract. Prompt guidance is unit-tested; live provider compliance remains unverified. |
 
 ## Autonomous-agent architecture gaps confirmed — 2026-12-23
 
@@ -488,3 +488,12 @@ The acquisition register and source list are in `docs/systems-cybersecurity/`. T
 - Gitleaks redacted working-tree scan: four candidates (three tracked test fixtures, one ignored local SearXNG config); manual triage pending.
 - Trivy offline misconfiguration/secret scan: zero secret findings; two Dockerfile findings (LOW missing healthcheck in optional service; HIGH root user in preserved third-party runtime). Vulnerability scanning was not run.
 - Neither binary is yet exposed as a native MycoMind tool; the agent cannot invoke them until a narrow approved-root adapter is implemented.
+
+
+## Capability execution reliability update — 2026-12-25
+
+- The shared context assembler now injects a high-priority execution contract into both ordinary conversations and project runs. It directs the coordinator to discover the smallest suitable capability set, inspect relevant skills and live schemas, invoke tools using exact schemas, inspect returned results, recover from failed steps and verify observable outcomes independently.
+- Persistent skill retrieval now considers frontmatter metadata, title, Purpose and Operating workflow content instead of relying only on the directory slug and short description. Matching uses token boundaries to avoid false positives such as matching ble inside embedded; loaded skill files are opened with O_NOFOLLOW and bounded to 32,000 characters.
+- Capability Exchange search now uses deterministic relevance ranking with exact-name weighting and partial natural-language matches. It avoids treating short tokens as arbitrary substrings.
+- Focused verification: npx vitest run apps/server/src/agent-context.test.ts apps/server/src/agent-workspace.test.ts apps/server/src/providers/capability-exchange.test.ts --maxWorkers=1 — 3 files passed, 34/34 tests passed.
+- This is not live end-to-end proof that every provider obeys the contract or that every connected MCP action succeeds. Live provider/tool journeys, specialist delegation and task-specific acceptance contracts remain required.

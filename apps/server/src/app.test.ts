@@ -172,6 +172,33 @@ describe('MycoMind local API', () => {
     }
   });
   it('lists projects as a collection', async () => { const response = await app.request('/api/projects'); expect(response.status).toBe(200); await expect(response.json()).resolves.toHaveProperty('projects'); });
+  it('creates a project folder, persists its record and initializes a Git checkpoint', async () => {
+    const name = 'Project Creation API Test ' + Date.now();
+    let projectId = '';
+    let projectPath = '';
+    try {
+      const response = await app.request('/api/projects', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      expect(response.status).toBe(201);
+      const payload = await response.json() as { project: { id: string; name: string; path: string; template: string } };
+      projectId = payload.project.id;
+      projectPath = payload.project.path;
+      expect(payload.project).toMatchObject({ name, template: 'react-vite-tailwind' });
+      expect(projectPath.startsWith(projectsRoot + '/')).toBe(true);
+      expect(await readFile(join(projectPath, 'package.json'), 'utf8')).toContain('"scripts"');
+      const git = simpleGit(projectPath);
+      expect(await git.checkIsRepo()).toBe(true);
+      expect((await git.log()).latest?.message).toBe('mycomind: initial project');
+      const listed = await app.request('/api/projects');
+      expect((await listed.json() as { projects: Array<{ id: string }> }).projects.some(project => project.id === projectId)).toBe(true);
+    } finally {
+      if (projectId) await db.delete(schema.projects).where(eq(schema.projects.id, projectId));
+      if (projectPath) await rm(projectPath, { recursive: true, force: true });
+    }
+  }, 15000);
   it('returns shared local-user MCP access for every project without per-project grants', async () => {
     const projectId = 'mcp-access-route-' + Date.now();
     const now = new Date().toISOString();

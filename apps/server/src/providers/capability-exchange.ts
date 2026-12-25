@@ -31,13 +31,44 @@ export function describeCapabilities(library: readonly LibraryEntry[], packs: re
     }))
   ];
 }
+const SEARCH_STOP_WORDS = new Set([
+  'the','and','for','with','from','that','this','into','about','your','you','are','was','were','have','has','had',
+  'please','help','make','need','want','should','could','would','will','what','when','where','which','while',
+  'tools','tool','skills','skill','capability','capabilities','mycomind','can','does','how','use','using','to','of','on','in'
+]);
+
 export function searchCapabilities(items: readonly CapabilityDescriptor[], query: string, limit = 30) {
-  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  const matches = items.filter(item => {
-    const haystack = [item.id, item.name, item.kind, item.description, item.status, item.serverId || '', ...item.dependencies, ...item.tools, ...(item.reusableAssets || []), ...(item.manifest ? [item.manifest.packageName || '', item.manifest.version || '', item.manifest.description || '', ...item.manifest.runtimeDependencies, ...item.manifest.optionalDependencies, ...item.manifest.developmentDependencies, ...item.manifest.scriptNames, ...item.manifest.exportNames] : [])].join(' ').toLowerCase();
-    return terms.every(term => haystack.includes(term));
-  });
-  return { count: matches.length, items: matches.slice(0, Math.max(1, Math.min(100, Math.floor(limit) || 30))) };
+  const terms = [...new Set((query.toLowerCase().match(/[a-z0-9]{2,}/g) || [])
+    .filter(term => !SEARCH_STOP_WORDS.has(term)))].slice(0, 24);
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit) || 30));
+  if (!terms.length) return { count: items.length, items: items.slice(0, boundedLimit) };
+
+  const ranked = items.map((item, index) => {
+    const name = [item.name, item.id, item.kind].join(' ').toLowerCase();
+    const description = [item.description, item.status, item.serverId || ''].join(' ').toLowerCase();
+    const details = [
+      ...item.dependencies, ...item.tools, ...(item.reusableAssets || []),
+      ...(item.manifest ? [item.manifest.packageName || '', item.manifest.version || '', item.manifest.description || '',
+        ...item.manifest.runtimeDependencies, ...item.manifest.optionalDependencies, ...item.manifest.developmentDependencies,
+        ...item.manifest.scriptNames, ...item.manifest.exportNames] : [])
+    ].join(' ').toLowerCase();
+    const nameTokens = new Set(name.match(/[a-z0-9]+/g) || []);
+    const descriptionTokens = new Set(description.match(/[a-z0-9]+/g) || []);
+    const detailTokens = new Set(details.match(/[a-z0-9]+/g) || []);
+    let matched = 0;
+    let score = 0;
+    for (const term of terms) {
+      if (nameTokens.has(term) || (term.length >= 5 && name.includes(term))) { matched++; score += 7; }
+      else if (descriptionTokens.has(term) || (term.length >= 5 && description.includes(term))) { matched++; score += 3; }
+      else if (detailTokens.has(term) || (term.length >= 5 && details.includes(term))) { matched++; score += 2; }
+    }
+    if (matched === terms.length) score += 5;
+    if (query.trim() && name.includes(query.toLowerCase().trim())) score += 12;
+    return { item, index, matched, score };
+  }).filter(result => result.score > 0)
+    .sort((a, b) => b.score - a.score || b.matched - a.matched || a.index - b.index);
+
+  return { count: ranked.length, items: ranked.slice(0, boundedLimit).map(result => result.item) };
 }
 
 // Resolution is metadata-only: a matching reference is not proof of runtime availability.

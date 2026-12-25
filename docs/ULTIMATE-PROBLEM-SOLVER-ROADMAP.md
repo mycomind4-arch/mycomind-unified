@@ -536,3 +536,24 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - [x] Run a redacted Gitleaks working-tree scan (no Git history): four candidates, three in tracked test/fixture files and one in an ignored local SearXNG settings file; no values emitted. Manual triage remains.
 - [x] Run Trivy offline with misconfiguration and secret scanners only: zero secret findings; two Dockerfile misconfigurations (LOW missing HEALTHCHECK in optional document scanner; HIGH root user in preserved third-party Manus runtime). No vulnerability database update.
 - [ ] Triage findings and integrate both binaries as bounded, read-only native MCP tools with approved-root scope, output redaction and tests.
+
+## 2026-12-25 — broad regression audit (in progress)
+
+- Preserved the existing dirty working tree; no reset, commit or deployment.
+- TypeScript `npm run typecheck` completed without reported errors.
+- Focused `npx vitest run apps/server/src/media-studio-preview.test.ts apps/server/src/web-search.test.ts --maxWorkers=1`: 7 tests passed. This is not live publisher playback or live search certification.
+- Broad `npm test` started; results pending at time of this entry. Existing unit tests are not equivalent to end-to-end agent certification. Prioritize real user-facing chat, research, media, memory, document and agent workflow checks next.
+- Broad `npm test` completed: 62 files, 287 tests passed, exit 0 (93.35 seconds). Includes document, book, agent routing, memory/context, workspace, media, research and recovery unit tests. Live provider and browser journeys remain unverified; no application fixes were indicated by this suite.
+
+
+## 2026-12-25 — Capability discovery and execution reliability
+
+- [x] Add a shared, high-priority capability execution contract to the canonical context assembler used by both chat-agent and run-manager. It covers capability discovery, exact-schema invocation, result inspection, failure recovery, independent verification and honest completion states.
+- [x] Improve persistent skill retrieval to search title, frontmatter metadata, Purpose and Operating workflow; add token-boundary matching and reject symlinked skill files during loading.
+- [x] Improve Capability Exchange search with deterministic partial natural-language relevance ranking and exact-name weighting.
+- [x] Add regression coverage for execution-contract injection, body-only skill matching, symlink rejection and natural-language capability search.
+- [x] Focused tests: 3 test files, 34/34 tests passed.
+- [ ] Verify live provider behavior, actual tool invocation and independent completion across representative workflows. The execution contract is guidance in the agent context, not a hard runtime guarantee.
+- [ ] Build task-specific acceptance contracts and independent verifiers for browser, research, document, coding, media, embedded systems, and business workflows.
+- [ ] Reconcile catalog presence, current server availability, agent policy, credentials and successful invocation into one truthful capability-health view; do not equate catalog count with usable capability.
+- No changes were staged or committed; no push or deployment was performed.

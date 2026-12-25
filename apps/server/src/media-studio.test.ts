@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchPublicThumbnail, getMediaBinary, validatePublicMediaUrl } from './media-studio';
+import { fetchPublicThumbnail, getMediaBinary, validatePublicMediaUrl, resolveMediaPreview, openMediaPreview, startTimelineRender } from './media-studio';
 
 describe('MycoMind media source safety', () => {
   it('rejects non-HTTP protocols', async () => {
@@ -17,8 +17,44 @@ describe('MycoMind media source safety', () => {
     await expect(validatePublicMediaUrl('https://user:password@example.com/video.mp4')).rejects.toThrow(/HTTP or HTTPS/);
   });
 
+  it('requires a project and at least one clip before exporting a timeline', async () => {
+    await expect(startTimelineRender({projectId:'',clips:[]})).rejects.toThrow(/valid project/);
+    await expect(startTimelineRender({projectId:'test-project',clips:[]})).rejects.toThrow(/between 1 and 100 clips/);
+  });
+
+  it('rejects timeline clips that reference media outside the project library', async () => {
+    await expect(startTimelineRender({projectId:'test-project',clips:[{
+      id:'clip-1',assetId:'missing-asset',trackId:'video-1',start:0,end:5,timelineStart:0
+    }]})).rejects.toThrow(/outside this project/);
+  });
+
   it('refuses to stream files outside the Media Library root', async () => {
     await expect(getMediaBinary('/etc/passwd')).rejects.toThrow(/outside the library/);
+  });
+
+  it('streams a progressive preview with browser byte-range requests without downloading the file', async () => {
+    const fetchMock=vi.fn().mockResolvedValue(new Response(new Uint8Array([0,1,2,3]),{
+      status:206,headers:{'content-type':'video/mp4','content-range':'bytes 0-3/4','content-length':'4','accept-ranges':'bytes'}
+    }));
+    vi.stubGlobal('fetch',fetchMock);
+    try {
+      const preview=await resolveMediaPreview('https://8.8.8.8/sample.mp4');
+      const response=await openMediaPreview(preview.id,'bytes=0-3');
+      expect(response.status).toBe(206);
+      expect(response.headers['content-range']).toBe('bytes 0-3/4');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1].headers.Range).toBe('bytes=0-3');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('blocks private-network redirects from media preview streams', async () => {
+    const fetchMock=vi.fn().mockResolvedValue(new Response(null,{status:302,headers:{location:'http://127.0.0.1/internal'}}));
+    vi.stubGlobal('fetch',fetchMock);
+    try {
+      const preview=await resolveMediaPreview('https://8.8.8.8/sample.mp4');
+      await expect(openMediaPreview(preview.id)).rejects.toThrow(/public internet/);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('revalidates redirect destinations before fetching thumbnail URLs', async () => {

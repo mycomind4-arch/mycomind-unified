@@ -1,10 +1,9 @@
 # Systems & Cybersecurity Capability Pack
 
-**Version:** 0.1.0
-**State:** Five skills installed; Gitleaks and Trivy acquired locally; native tool integration still pending.
-**Created:** 2026-12-24
+**Version:** 0.2.0
+**State:** Five specialist skills installed; Gitleaks, Trivy, Nmap and Wireshark/TShark installed; Security Workbench integrated into the MycoMind API, MCP gateway and sidebar.
 
-This is the first acquisition slice for the MycoMind Systems & Cybersecurity specialist. It extends the existing MycoMind skill retrieval and MCP gateway; it does not create another agent runtime.
+This is the first operational acquisition slice for the MycoMind Systems & Cybersecurity specialist. It extends the existing MycoMind agent runtime and does not create a separate agent platform.
 
 ## Installed skills
 1. Systems Administration & Network Engineering
@@ -13,24 +12,40 @@ This is the first acquisition slice for the MycoMind Systems & Cybersecurity spe
 4. Local Computer, Browser & Filesystem Operations
 5. Security Architecture: Cloud & Applications
 
-Canonical copies live in `~/.mycomind/workspace/agent/skills/`; Codex-discoverable mirrors live in `~/.agents/skills/`. The MycoMind skill directory is the runtime source of truth.
+Canonical copies live in `~/.mycomind/workspace/agent/skills/`; Codex-discoverable mirrors live in `~/.agents/skills/`.
 
-## What is already available
-- Native approved-root filesystem tools: list roots/directories, read/search, create/edit, copy/move within granted roots.
-- Native controlled-browser tools: navigate, inspect, follow links, fill fields, safe key navigation, back and screenshot.
-- Existing agent workspace and skill retrieval; the skills are loaded by task relevance, not all injected into every prompt.
+## Operational capabilities now integrated
+- Read-only macOS host inventory: OS, hardware, interfaces, routes and listening TCP sockets.
+- Local Gitleaks and Trivy scans, with scan paths restricted to `~/Projects` and `~/.mycomind/workspace/projects`; secret output is redacted.
+- Passive public-site inspection: DNS, pinned HTTP request resolution, TLS certificate details, status and security headers.
+- Bounded Nmap TCP connect scan of one exact host, top 100 ports, capped rate and host timeout; no exploit scripts or brute force.
+- TShark packet capture interface, limited to one selected interface and at most 15 seconds, with local PCAPNG output. The binary works and lists interfaces; actual capture currently needs the Wireshark ChmodBPF helper to grant access to macOS BPF devices.
+- Dedicated visible Chromium Security Browser with a separate profile, public-only navigation, private/reserved destination blocking, page text inspection, request/response metadata, safe response headers, TLS details, screenshot, safe link following, non-sensitive field filling and navigation keys.
 
-## Known operational gaps
-- No dedicated native host-terminal/process tool in the MCP gateway.
-- No native SSH client or network configuration tool.
-- Browser private-LAN access is blocked by design.
-- Browser form submission and consequential actions are blocked.
-- No network scanner, packet capture, EDR/SIEM, malware sandbox or forensic acquisition adapter has been certified.
-- The skills are knowledge/procedure packages, not proof that listed third-party tools are installed.
+Grype and Nuclei are installed as local binaries but are not yet native adapters; Grype has no downloaded vulnerability database and Nuclei has no downloaded templates. Lynis and testssl.sh are installed from their official release tags; their native adapters remain pending.
 
-## Acquisition rules
-Reuse existing MycoMind tools first. For each external tool, inspect its current source, exact license, dependencies, install scripts, runtime requirements, sandbox/network needs, maintenance, tests and security posture. Keep tools as separately managed processes where their licenses require it. Do not run active scans without a specific owner-approved scope. Never weaken approval, filesystem, sandbox or verifier controls.
+The Security Browser does not use normal Chrome cookies, passwords, extensions or profile storage. Query strings are stripped from logged URLs. It does not submit forms or expose authorization headers, cookies or response bodies.
 
-See `CAPABILITY-MANIFEST.json`, `KNOWLEDGE-SOURCES.md` and `TOOL-ACQUISITION-REGISTER.md`.
+## Installed toolchain
+- Gitleaks 8.30.1
+- Trivy 0.77.0
+- Nmap 7.993
+- Wireshark/TShark 4.6.11
+- Grype 0.124.0
+- Nuclei 3.11.1
+- Lynis 3.1.7
+- testssl.sh 3.2.4
 
-Initial scan evidence and binary provenance are recorded in `INSTALLED-TOOLS.json` and `TOOL-ACQUISITION-REGISTER.md`.
+All binaries and app resources are kept under `~/.mycomind/tools/`; the global PATH and Homebrew installation were not changed. See `INSTALLED-TOOLS.json` for release provenance and verified hashes.
+
+## Remaining gaps
+- General host terminal/process control and scoped SSH are not yet native Security Workbench tools.
+- TShark capture permissions remain pending installation of the official ChmodBPF helper.
+- Semgrep and mitmproxy are not installed; their initial Python/Rust build path was too resource-intensive for this Intel Mac, so a prebuilt-compatible path is needed.
+- No vulnerability database scan, EDR/SIEM, Zeek/Suricata, malware sandbox, forensic acquisition or cloud posture adapter is installed.
+- The Security Browser is public-web only; local/private targets are handled separately by exact-host Nmap scans.
+
+## Operating principles
+Keep routine inspection read-only. Scans are bounded and scoped to the specific target. Packet capture is interface- and duration-limited. The workbench does not expose host configuration changes, production changes, destructive operations, exploit scripts or credential brute force.
+
+See `CAPABILITY-MANIFEST.json`, `INSTALLED-TOOLS.json`, `KNOWLEDGE-SOURCES.md` and `TOOL-ACQUISITION-REGISTER.md`.

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "created": "2026-12-24",
+  "created": "2026-12-25",
   "platform": "macOS 13.7.8 x86_64",
   "install_root": "~/.mycomind/tools/bin",
   "tools": [
@@ -29,6 +29,80 @@
       "license_file": "~/.mycomind/tools/trivy-LICENSE.txt",
       "status": "installed_checksum_verified_not_yet_integrated_as_mycocomind_tool",
       "notes": "Filesystem scan supports vulnerabilities, misconfigurations, secrets and licenses; this first run used misconfig+secret only, offline, with no vulnerability DB update."
+    },
+    {
+      "id": "nmap",
+      "version": "7.993",
+      "license": "Nmap Public Source License (NPSL)",
+      "repository": "https://github.com/nmap/nmap",
+      "release": "https://nmap.org/dist/nmap-7.993.dmg",
+      "asset": "nmap-7.993.dmg",
+      "sha256": "960390c3150a913c78aad84ae2b6b7a796aa2a63e0d25a5b3128b6bf4420c24a",
+      "binary": "~/.mycomind/tools/bin/nmap",
+      "data_directory": "~/.mycomind/tools/nmap/share/nmap",
+      "status": "installed_checksum_verified_integrated_in_security_workbench",
+      "notes": "Official macOS DMG checksum verified; application resources copied into the private MycoMind tools directory. Invocations explicitly set --datadir because the binary is relocated."
+    },
+    {
+      "id": "tshark",
+      "version": "4.6.11",
+      "license": "GPL-2.0-or-later",
+      "repository": "https://gitlab.com/wireshark/wireshark",
+      "release": "https://www.wireshark.org/download.html",
+      "asset": "Wireshark 4.6.11.dmg",
+      "sha256": "3a6246ec644f3992fd7a1ca4ef100f324514a937f9158ba8233cbf6d73a20a16",
+      "binary": "~/.mycomind/tools/bin/tshark",
+      "application": "~/.mycomind/tools/Wireshark.app",
+      "status": "installed_checksum_verified_integrated_capture_permission_pending",
+      "notes": "Official Wireshark DMG checksum verified; app copied locally and TShark interface enumeration tested. Packet capture currently blocked by macOS /dev/bpf permissions; ChmodBPF package is awaiting user confirmation."
+    },
+    {
+      "id": "grype",
+      "version": "0.124.0",
+      "license": "Apache-2.0",
+      "repository": "https://github.com/anchore/grype",
+      "release": "https://github.com/anchore/grype/releases/tag/v0.124.0",
+      "asset": "grype_0.124.0_darwin_amd64.tar.gz",
+      "sha256": "99d9e657523dd7299c7ec382ce1ee42749bbd8a1dce9f04dc4fcd4d35b83422e",
+      "binary": "~/.mycomind/tools/bin/grype",
+      "status": "installed_checksum_verified_native_integration_pending",
+      "notes": "Local package and container vulnerability scanner; vulnerability database not yet downloaded."
+    },
+    {
+      "id": "nuclei",
+      "version": "3.11.1",
+      "license": "MIT",
+      "repository": "https://github.com/projectdiscovery/nuclei",
+      "release": "https://github.com/projectdiscovery/nuclei/releases/tag/v3.11.1",
+      "asset": "nuclei_3.11.1_macOS_amd64.zip",
+      "sha256": "75c47ce11e9dbd4288a1c895ed85e3c4df9f4acb8237d6d178da6dccd1628f2a",
+      "binary": "~/.mycomind/tools/bin/nuclei",
+      "status": "installed_checksum_verified_native_integration_pending",
+      "notes": "Template-based vulnerability scanner; templates not yet downloaded and no external targets scanned."
+    },
+    {
+      "id": "lynis",
+      "version": "3.1.7",
+      "license": "GPL-3.0-or-later",
+      "repository": "https://github.com/CISOfy/lynis",
+      "release": "https://github.com/CISOfy/lynis/releases/tag/3.1.7",
+      "asset": "official source checkout",
+      "commit": "2e99f92",
+      "binary": "~/.mycomind/tools/lynis/lynis",
+      "status": "installed_source_commit_verified_audit_not_fully_validated",
+      "notes": "Read-only host auditing source installed from the official signed release tag. Initial audit was interrupted before completion; do not report a full audit result."
+    },
+    {
+      "id": "testssl.sh",
+      "version": "3.2.4",
+      "license": "GPL-2.0-or-later",
+      "repository": "https://github.com/testssl/testssl.sh",
+      "release": "https://github.com/testssl/testssl.sh/releases/tag/v3.2.4",
+      "asset": "official source checkout",
+      "commit": "97763a4",
+      "binary": "~/.mycomind/tools/testssl.sh/testssl.sh",
+      "status": "installed_source_commit_verified_native_integration_pending",
+      "notes": "TLS protocol/cipher/certificate assessment utility. No extended external test suite run during acquisition."
     }
   ]
 }

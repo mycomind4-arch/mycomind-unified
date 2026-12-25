@@ -130,3 +130,28 @@ it('builds engine registry keys only from engine catalog entries and observed to
     'document-intelligence-engine', 'cash-forecast'
   ]);
 });
+
+
+it('ranks partial natural-language capability queries instead of requiring every word to match', () => {
+  const items = [
+    ...describePersistentSkills([
+      { slug: 'ble-device-engineering', name: 'Bluetooth BLE Device Engineering', description: 'Design GATT services and characteristics', source: 'skills/ble/SKILL.md' },
+      { slug: 'esp32-firmware', name: 'ESP32 Firmware Development', description: 'Build and test embedded firmware', source: 'skills/esp32/SKILL.md' }
+    ]),
+    ...describeMcpTools('native', 'MycoMind', [
+      { name: 'mycomind_security_workbench', description: 'Run authorized security diagnostics and inspect network assets.' }
+    ], 'local')
+  ];
+  const result = searchCapabilities(items, 'what tools and skills can help me with BLE GATT?', 10);
+  expect(result.count).toBeGreaterThanOrEqual(1);
+  expect(result.items[0].id).toBe('skill:persistent:ble-device-engineering');
+  expect(result.items.some(item => item.id === 'skill:persistent:esp32-firmware')).toBe(false);
+});
+
+it('keeps exact name matches ahead of broad description matches', () => {
+  const items = describeMcpTools('native', 'MycoMind', [
+    { name: 'mycomind_ble_scan', description: 'Scan Bluetooth Low Energy devices.' },
+    { name: 'mycomind_network_diagnostics', description: 'General network diagnostics including Bluetooth interfaces.' }
+  ], 'local');
+  expect(searchCapabilities(items, 'BLE scan').items[0].name).toBe('mycomind_ble_scan');
+});

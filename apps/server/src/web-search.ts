@@ -5,7 +5,7 @@ const clean = (s: string) => s.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').r
 export function canonicalUrl(raw: string): string | null {
   try {
     const u = new URL(raw);
-    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) return null;
+    if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password || u.hostname.toLowerCase() === 'url') return null;
     u.hash = '';
     for (const key of [...u.searchParams.keys()]) if (/^(utm_|fbclid$|gclid$|msclkid$)/i.test(key)) u.searchParams.delete(key);
     u.searchParams.sort();
@@ -192,6 +192,14 @@ export async function searchMedia(query: string, kind: 'images' | 'videos', page
   const providers: {name:string;status:string;count:number}[] = [];
   const add = (title:string, raw:string, preview:string, source:string, duration?:string, published?:string, details:Partial<MediaHit> = {}) => {
     const url = canonicalUrl(raw); let thumb = canonicalUrl(preview || '');
+    // Some Google-backed SearXNG engines leak an opaque redirect wrapper
+    // instead of the destination URL. Never present that wrapper as a video.
+    if (url) {
+      try {
+        const parsed = new URL(url);
+        if (parsed.hostname === 'url' || (parsed.hostname === 'www.google.com' && parsed.pathname === '/url' && !/^https?:\/\//i.test(parsed.searchParams.get('q') || parsed.searchParams.get('url') || ''))) return;
+      } catch { return; }
+    }
     // SearXNG video engines commonly return a YouTube watch URL without a thumbnail.
     if (kind === 'videos' && url) {
       try { const parsed = new URL(url); const id = parsed.hostname.endsWith('youtu.be') ? parsed.pathname.slice(1).split('/')[0] : parsed.hostname.includes('youtube.com') ? (parsed.searchParams.get('v') || parsed.pathname.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,20})/)?.[1]) : null; if (id && /^[A-Za-z0-9_-]{6,20}$/.test(id)) thumb = 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'; } catch {}

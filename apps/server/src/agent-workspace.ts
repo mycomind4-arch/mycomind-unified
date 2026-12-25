@@ -185,7 +185,13 @@ export const BUILT_IN_SKILLS = [
   { file: 'document-processing.md', keywords: ['document', 'pdf', 'file', 'extract', 'convert', 'ocr', 'form'] },
   { file: 'document-intelligence.md', keywords: ['document', 'pdf', 'invoice', 'contract', 'table', 'ocr', 'extract', 'classify', 'image'] },
   { file: 'document-privacy-review.md', keywords: ['pii', 'privacy', 'redact', 'sensitive data', 'personal data', 'ssn', 'disclose'] },
-  { file: 'document-packet-assembly.md', keywords: ['packet', 'enclosure', 'exhibit', 'assemble', 'supporting documents'] }
+  { file: 'document-packet-assembly.md', keywords: ['packet', 'enclosure', 'exhibit', 'assemble', 'supporting documents'] },
+  { file: 'embedded-wireless-engineering.md', keywords: ['esp32', 'esp32-c3', 'esp32-c6', 'esp32-s3', 'ble', 'bluetooth', 'gatt', 'arduino', 'platformio', 'firmware', 'microcontroller', 'embedded', 'iot', 'thread', 'zigbee', 'matter', 'nrf52', 'nrf54', 'zephyr', 'sensor', 'gpio', 'i2c', 'spi', 'uart', 'pcb', 'kicad', 'lora', 'uwb', 'nfc'] },
+  { file: 'esp32-firmware-development.md', keywords: ['esp32', 'espressif', 'idf.py', 'esp-idf', 'arduino-esp32', 'firmware', 'flash esp32', 'esp32-c6', 'esp32-s3', 'esp32-c5'] },
+  { file: 'ble-device-engineering.md', keywords: ['bluetooth', 'ble', 'gatt', 'gap', 'characteristic', 'service uuid', 'bluetooth classic', 'ble device'] },
+  { file: 'iot-connectivity-protocols.md', keywords: ['thread', 'matter', 'zigbee', 'wifi 6', 'lora', 'lorawan', 'uwb', 'nfc', 'rfid', 'mqtt', 'coap', 'iot protocol'] },
+  { file: 'embedded-electronics-design.md', keywords: ['gpio', 'i2c', 'spi', 'uart', 'adc', 'dac', 'pcb', 'kicad', 'electronics', 'sensor wiring', 'power supply', 'microcontroller circuit'] },
+  { file: 'embedded-toolchain-and-testing.md', keywords: ['platformio', 'west', 'openocd', 'probe-rs', 'esptool', 'toolchain', 'serial monitor', 'flash firmware', 'firmware test', 'debug embedded'] }
 ] as const;
 
 export type PersistentSkillMetadata = { slug: string; name: string; description: string; source: string; engineIds: string[]; toolNames: string[] };
@@ -251,28 +257,57 @@ export async function listPersistentSkillMetadata(root = agentWorkspacePath): Pr
 async function loadRelevantSkillContext(taskText: string, maxChars: number, root = agentWorkspacePath): Promise<string> {
   const query = taskText.toLocaleLowerCase();
   if (!query || maxChars <= 0) return '';
-  const tokens = new Set(query.match(/[a-z0-9]{3,}/g) ?? []);
+  const stopWords = new Set([
+    'the','and','for','with','from','that','this','into','about','your','you','are','was','were','have','has','had',
+    'please','help','make','need','want','should','could','would','will','what','when','where','which','while',
+    'can','use','using','tool','tools','skill','skills','mycomind','task','work','build','create','implement'
+  ]);
+  const queryTerms = [...new Set(query.match(/[a-z0-9]{3,}/g) ?? [])]
+    .filter(token => !stopWords.has(token)).slice(0, 40);
   const candidates: Array<{ key: string; content: string; score: number }> = [];
 
+  const section = (content: string, heading: string) =>
+    content.match(new RegExp('^##\\s+' + heading + '\\s*\\n([\\s\\S]*?)(?=\\n##\\s+|$)', 'im'))?.[1] || '';
+  const countMatches = (value: string, weight: number) => {
+    const words = new Set(value.toLocaleLowerCase().match(/[a-z0-9]+/g) ?? []);
+    return queryTerms.reduce((score, token) => score + (words.has(token) ? weight : 0), 0);
+  };
+
   // MycoMind's persistent workspace is the source of truth for native skills.
-  // Codex mirrors remain portable copies, not a runtime dependency.
+  // Search purpose and procedure text as well as frontmatter so useful skills
+  // are not missed merely because their short descriptions omit task vocabulary.
   try {
     const persistentSkillsRoot = resolve(root, 'skills');
     for (const entry of await readdir(persistentSkillsRoot, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
       try {
-        const content = (await readFile(resolve(persistentSkillsRoot, entry.name, 'SKILL.md'), 'utf8')).trim();
+        const skillPath = resolve(persistentSkillsRoot, entry.name, 'SKILL.md');
+        const handle = await open(skillPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+        let content = '';
+        try {
+          if (!(await handle.stat()).isFile()) continue;
+          content = (await handle.readFile({ encoding: 'utf8' })).slice(0, 32_000).trim();
+        } finally {
+          await handle.close();
+        }
         if (!content) continue;
-        const descriptionMatch = content.match(/^description:\s*(?:"([^"]*)"|'([^']*)'|(.+))$/m);
-        const description = descriptionMatch?.[1] || descriptionMatch?.[2] || descriptionMatch?.[3] || '';
-        const slugWords = entry.name.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
-        const descriptionWords = description.toLocaleLowerCase().match(/[a-z0-9]{3,}/g) ?? [];
-        const slugMatches = slugWords.filter(token => tokens.has(token)).length;
-        const descriptionMatches = descriptionWords.filter(token => tokens.has(token)).length;
-        const score = slugMatches * 3 + descriptionMatches;
+        const frontmatter = content.match(/^---\s*\n([\s\S]*?)\n---(?:\n|$)/);
+        const header = frontmatter?.[1] || '';
+        const readField = (key: string) => header.match(new RegExp('^' + key + ':\\s*(.*)$', 'im'))?.[1]?.replace(/^['"]|['"]$/g, '') || '';
+        const name = readField('name');
+        const description = readField('description');
+        const metadata = ['keywords','triggers','tags','domains','when_to_use','use_when']
+          .map(readField).join(' ');
+        const purpose = section(content, 'Purpose');
+        const workflow = section(content, 'Operating workflow');
+        const title = content.match(/^#\s+(.+)$/m)?.[1] || '';
+        const score = countMatches(entry.name, 5) + countMatches(name + ' ' + title, 5)
+          + countMatches(description, 3) + countMatches(metadata, 6)
+          + countMatches(purpose, 4) + countMatches(workflow, 2)
+          + countMatches(content, 0.5);
         if (score > 0) candidates.push({ key: 'persistent:' + entry.name, content, score });
       } catch {
-        // A malformed or unreadable skill is skipped; it cannot block chat.
+        // A malformed, symlinked or unreadable skill is skipped; it cannot block chat.
       }
     }
   } catch {

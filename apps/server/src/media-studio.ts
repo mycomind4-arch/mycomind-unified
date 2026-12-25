@@ -22,6 +22,9 @@ const maxDownloadBytes = 5 * 1024 * 1024 * 1024;
 const maxImageDownloadBytes = 50 * 1024 * 1024;
 const children = new Map<string, ChildProcess>();
 const downloadAborts = new Map<string, AbortController>();
+type MediaPreviewSession = { url:string; expiresAt:number };
+const mediaPreviewSessions = new Map<string, MediaPreviewSession>();
+const previewSessionTtlMs = 20 * 60 * 1000;
 let activeEdits = 0;
 const maxDownloads = 2;
 const maxEdits = 1;
@@ -335,6 +338,79 @@ export function getMediaAsset(id:string) {
   const row=sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow|undefined;
   return row?{...publicAsset(row),path:row.path,thumbnailPath:row.thumbnail_path}:null;
 }
+export type TimelineRenderClip = { id:string; assetId:string; trackId:'video-1'|'video-2'|'audio-1'|'audio-2'; start:number; end:number; timelineStart:number; volume?:number };
+export async function startTimelineRender(input:{projectId:string;clips:TimelineRenderClip[];width?:number;height?:number;fps?:number}) {
+  if(!input.projectId || input.projectId.length>200) throw new Error('A valid project is required to render this timeline.');
+  if(!Array.isArray(input.clips) || !input.clips.length || input.clips.length>100) throw new Error('Add between 1 and 100 clips before exporting.');
+  const requestedWidth=Number(input.width||1920),requestedHeight=Number(input.height||1080),requestedFps=Number(input.fps||30);
+  const width=Math.max(320,Math.min(3840,Math.floor((Number.isFinite(requestedWidth)?requestedWidth:1920)/2)*2));
+  const height=Math.max(180,Math.min(2160,Math.floor((Number.isFinite(requestedHeight)?requestedHeight:1080)/2)*2));
+  const fps=Math.max(24,Math.min(60,Math.floor(Number.isFinite(requestedFps)?requestedFps:30)));
+  const clips=input.clips.map((clip,index)=>{
+    if(!clip || !['video-1','video-2','audio-1','audio-2'].includes(clip.trackId)) throw new Error(`Clip ${index+1} has an invalid track.`);
+    const start=Number(clip.start),end=Number(clip.end),timelineStart=Number(clip.timelineStart);
+    if(!Number.isFinite(start)||!Number.isFinite(end)||!Number.isFinite(timelineStart)||start<0||end<=start||timelineStart<0||end-start>7200||timelineStart>7200) throw new Error(`Clip ${index+1} has invalid timing.`);
+    const asset=getMediaAsset(String(clip.assetId||''));
+    if(!asset || asset.projectId!==input.projectId) throw new Error(`Clip ${index+1} references media outside this project.`);
+    const isAudio=clip.trackId.startsWith('audio');
+    if((asset.mediaType==='audio')!==isAudio || (!isAudio && asset.mediaType!=='video')) throw new Error(`Clip ${index+1} does not match its track type.`);
+    if(asset.durationSeconds && end>asset.durationSeconds+0.25) throw new Error(`Clip ${index+1} extends beyond its source media.`);
+    const path=resolve(asset.path);
+    if(!path.startsWith(mediaRoot+'/')) throw new Error(`Clip ${index+1} is outside the Media Library.`);
+    const requestedVolume=Number(clip.volume??1);
+    return {...clip,start,end,timelineStart,asset,path,duration:end-start,volume:Math.max(0,Math.min(2,Number.isFinite(requestedVolume)?requestedVolume:1))};
+  });
+  const duration=Math.max(...clips.map(c=>c.timelineStart+c.duration));
+  if(duration<=0 || duration>7200) throw new Error('The exported timeline must be between 0 and 2 hours.');
+  if(activeEdits>=maxEdits) throw new Error('The media editor is busy. Try exporting again when the current edit finishes.');
+  const id=randomUUID();
+  const output=join(editedRoot,'mycomind-export-'+id.slice(0,8)+'.mp4');
+  const inputs:string[]=[];
+  const graph:string[]=[];
+  const video=clips.filter(c=>!c.trackId.startsWith('audio')).sort((a,b)=>a.trackId.localeCompare(b.trackId)||a.timelineStart-b.timelineStart);
+  const audio=clips.filter(c=>c.trackId.startsWith('audio'));
+  clips.forEach(c=>inputs.push('-i',c.path));
+  graph.push(`color=c=black:s=${width}x${height}:r=${fps}:d=${duration}[canvas0]`);
+  let previous='canvas0';
+  video.forEach((clip,index)=>{
+    const inputIndex=clips.indexOf(clip),source=`vsrc${index}`,next=`canvas${index+1}`;
+    graph.push(`[${inputIndex}:v:0]trim=start=${clip.start}:duration=${clip.duration},setpts=PTS-STARTPTS+${clip.timelineStart}/TB,scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=rgba[${source}]`);
+    graph.push(`[${previous}][${source}]overlay=0:0:eof_action=pass:repeatlast=0:shortest=0[${next}]`);
+    previous=next;
+  });
+  graph.push(`[${previous}]format=yuv420p[vout]`);
+  graph.push(`anullsrc=r=48000:cl=stereo:d=${duration}[silence]`);
+  audio.forEach((clip,index)=>{
+    const inputIndex=clips.indexOf(clip),label=`asrc${index}`,delay=Math.round(clip.timelineStart*1000);
+    graph.push(`[${inputIndex}:a:0]atrim=start=${clip.start}:duration=${clip.duration},asetpts=PTS-STARTPTS,adelay=${delay}|${delay},volume=${clip.volume}[${label}]`);
+  });
+  const mixInputs=['[silence]',...audio.map((_,index)=>`[asrc${index}]`)].join('');
+  graph.push(`${mixInputs}amix=inputs=${audio.length+1}:duration=longest:dropout_transition=0,atrim=duration=${duration}[aout]`);
+  const created=createJob('render',{projectId:input.projectId,clips:input.clips,width,height,fps,duration},input.projectId);
+  activeEdits++;
+  updateJob(created.id,{status:'processing',message:'Rendering video, compositing tracks and mixing audio.',progress:0});
+  const child=spawn(ffmpeg(),['-hide_banner','-loglevel','error','-stats','-y',...inputs,'-filter_complex',graph.join(';'),'-map','[vout]','-map','[aout]','-t',String(duration),'-r',String(fps),'-c:v','libx264','-preset','veryfast','-crf','20','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],{stdio:['ignore','ignore','pipe']});
+  children.set(created.id,child);
+  let stderr='';
+  child.stderr.on('data',chunk=>{
+    stderr=(stderr+chunk.toString()).slice(-8000);
+    const match=stderr.match(/time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)/g)?.at(-1);
+    if(match){const parts=match.slice(5).split(':').map(Number);const seconds=parts[0]*3600+parts[1]*60+parts[2];updateJob(created.id,{progress:Math.min(99,seconds/duration*100),message:`Rendering timeline · ${Math.min(duration,seconds).toFixed(1)} / ${duration.toFixed(1)} seconds.`});}
+  });
+  child.on('error',error=>{updateJob(created.id,{status:'failed',message:'Timeline export failed.',error:error.message});children.delete(created.id);activeEdits=Math.max(0,activeEdits-1);});
+  child.on('close',async code=>{
+    children.delete(created.id);activeEdits=Math.max(0,activeEdits-1);
+    if(job(created.id)?.status==='cancelled') return;
+    if(code!==0){updateJob(created.id,{status:'failed',message:'Timeline export failed.',error:stderr.trim()||'FFmpeg returned a non-zero exit code.'});return;}
+    try{
+      const renderedDuration=await probeDuration(output),thumb=await makeThumbnail(output,created.id).catch(()=>null);
+      const asset=await addAsset(output,null,null,thumb,renderedDuration,undefined,{kind:'timeline-render',projectId:input.projectId,clipCount:String(clips.length)},input.projectId);
+      updateJob(created.id,{status:'completed',progress:100,message:'MP4 export completed and added to the Media Library.',output_path:asset.id});
+    }catch(error){updateJob(created.id,{status:'failed',message:'Export completed but could not be registered in the Media Library.',error:error instanceof Error?error.message:String(error)});}
+  });
+  return created;
+}
+
 export async function startMediaEdit(input:{assetId:string;operation:string;start?:number;duration?:number;width?:number;height?:number;timestamp?:number}) {
   const source=getMediaAsset(input.assetId);
   if(!source) throw new Error('Media asset not found.');
@@ -379,6 +455,70 @@ export async function startMediaEdit(input:{assetId:string;operation:string;star
   });
   return created;
 }
+/**
+ * Resolve a playable, progressive source URL without downloading the media.
+ * The browser receives a short-lived opaque token; the API streams byte ranges
+ * from the validated public source so Chrome can seek without CORS surprises.
+ */
+export async function resolveMediaPreview(rawUrl:string, quality='720') {
+  const source=await validatePublicMediaUrl(rawUrl);
+  const directExtensions=new Set(['.mp4','.m4v','.mov','.webm','.ogv','.ogg']);
+  let streamUrl=source;
+  if(!directExtensions.has(extname(source.pathname).toLowerCase())) {
+    const height=['1080','720','480','360'].includes(quality)?quality:'720';
+    const format='best[height<='+height+'][acodec!=none]/best[height<='+height+']';
+    const output=await new Promise<string>((resolveText,reject)=>{
+      const child=spawn(ytDlp(),['--no-playlist','--no-warnings','--quiet','--get-url','-f',format,source.toString()],{stdio:['ignore','pipe','pipe']});
+      let stdout='',stderr='';
+      const timer=setTimeout(()=>child.kill('SIGTERM'),30000);
+      child.stdout.on('data',chunk=>{stdout=(stdout+chunk.toString()).slice(0,20000);});
+      child.stderr.on('data',chunk=>{stderr=(stderr+chunk.toString()).slice(-3000);});
+      child.on('error',error=>{clearTimeout(timer);reject(error);});
+      child.on('close',code=>{
+        clearTimeout(timer);
+        const urls=stdout.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^https?:\/\//i.test(line));
+        if(code===0 && urls.length) resolveText(urls[0]);
+        else reject(new Error(stderr.trim().split('\n').slice(-3).join(' ')||'This source does not expose a browser-playable progressive stream. You can still download it or open the original publisher.'));
+      });
+    });
+    streamUrl=await validatePublicMediaUrl(output);
+  }
+  const id=randomUUID();
+  mediaPreviewSessions.set(id,{url:streamUrl.toString(),expiresAt:Date.now()+previewSessionTtlMs});
+  for(const [key,value] of mediaPreviewSessions) if(value.expiresAt<=Date.now()) mediaPreviewSessions.delete(key);
+  while(mediaPreviewSessions.size>100) mediaPreviewSessions.delete(mediaPreviewSessions.keys().next().value!);
+  return {id,url:'/api/media/preview/'+id,expiresInSeconds:Math.floor(previewSessionTtlMs/1000),mode:'range-stream'};
+}
+
+export async function openMediaPreview(id:string,rangeHeader?:string|null) {
+  const session=mediaPreviewSessions.get(id);
+  if(!session || session.expiresAt<=Date.now()) {
+    mediaPreviewSessions.delete(id);
+    throw new Error('This preview session expired. Reopen the video to create a fresh preview.');
+  }
+  let current=await validatePublicMediaUrl(session.url);
+  for(let redirects=0;redirects<=6;redirects++) {
+    const headers:Record<string,string>={'User-Agent':'Mozilla/5.0 MycoMind Media Preview','Accept':'video/*,application/octet-stream,*/*'};
+    if(rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader)) headers.Range=rangeHeader;
+    const response=await fetch(current,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(30000)});
+    if([301,302,303,307,308].includes(response.status)) {
+      const location=response.headers.get('location');
+      await response.body?.cancel().catch(()=>{});
+      if(!location || redirects===6) throw new Error('The video host returned an invalid redirect while opening the preview.');
+      current=await validatePublicMediaUrl(new URL(location,current).toString());
+      continue;
+    }
+    if(!response.ok && response.status!==206) {
+      await response.body?.cancel().catch(()=>{});
+      throw new Error('The video host could not stream this preview (HTTP '+response.status+').');
+    }
+    const responseHeaders:Record<string,string>={'content-type':response.headers.get('content-type')||'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff','accept-ranges':response.headers.get('accept-ranges')||'bytes'};
+    for(const key of ['content-length','content-range']) {const value=response.headers.get(key);if(value)responseHeaders[key]=value;}
+    return {body:response.body,status:response.status,headers:responseHeaders};
+  }
+  throw new Error('Could not resolve the video stream.');
+}
+
 export async function getMediaBinary(path:string, rangeHeader?:string|null) {
   const safe=resolve(path);
   if(!safe.startsWith(mediaRoot+'/')) throw new Error('Media path is outside the library.');

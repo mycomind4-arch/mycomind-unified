@@ -136,3 +136,65 @@ describe('persistent skill metadata discovery', () => {
     expect(await listPersistentSkillMetadata(root)).toEqual([]);
   });
 });
+
+
+it('loads embedded wireless engineering guidance for ESP32 and BLE tasks', async () => {
+  const context = await loadAgentWorkspaceContext(undefined, 'Build ESP32-C6 firmware with BLE GATT and PlatformIO');
+  expect(context).toContain('Embedded Systems, Wireless & Hardware Engineering');
+  expect(context).toContain('ESP-IDF');
+  expect(context).toContain('GATT');
+  expect(context).toContain('## Safety');
+});
+
+
+it('loads separate BLE, connectivity, and electronics procedures for their matching tasks', async () => {
+  const ble = await loadAgentWorkspaceContext(undefined, 'Design BLE GATT services and characteristics for a sensor');
+  expect(ble).toContain('Bluetooth and BLE Device Engineering');
+  expect(ble).toContain('GATT');
+  const connectivity = await loadAgentWorkspaceContext(undefined, 'Choose Thread versus Matter versus Zigbee for IoT');
+  expect(connectivity).toContain('IoT Connectivity and Protocol Selection');
+  const electronics = await loadAgentWorkspaceContext(undefined, 'Wire an ESP32 sensor using I2C and design a PCB power regulator');
+  expect(electronics).toContain('Embedded Electronics and Hardware Design');
+});
+
+
+it('finds installed skills from procedure content when the short title and description omit the task terms', async () => {
+  const root = await tempRoot();
+  const skillDir = join(root, 'skills', 'specialist-reference');
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(join(skillDir, 'SKILL.md'), [
+    '---',
+    'name: Specialist Reference',
+    'description: General technical workflow.',
+    '---',
+    '# Specialist Reference',
+    '## Purpose',
+    'Analyze packet captures and diagnose wireless protocol behavior.',
+    '## Source status',
+    '**RECOVERED**',
+    '## Operating workflow',
+    'Use Wireshark display filters, inspect BLE advertisements, and compare GATT exchanges.',
+    '## Safety and quality boundaries',
+    'Only inspect networks and devices the owner is authorized to assess.'
+  ].join('\n'));
+  const context = await loadAgentWorkspaceContext(root, 'Analyze Wireshark PCAP traffic and inspect BLE GATT exchanges.');
+  expect(context).toContain('Specialist Reference');
+  expect(context).toContain('Wireshark display filters');
+});
+
+it('does not load a symlinked installed skill file into task context', async () => {
+  const root = await tempRoot();
+  const external = await tempRoot();
+  const skillDir = join(root, 'skills', 'linked-skill');
+  await mkdir(skillDir, { recursive: true });
+  await writeFile(join(external, 'SKILL.md'), [
+    '---', 'name: External Secret Skill', 'description: Wireshark protocol analysis.', '---',
+    '# External Secret Skill', '## Purpose', 'This must not be loaded.',
+    '## Source status', '**RECOVERED**',
+    '## Operating workflow', 'Inspect Wireshark captures.',
+    '## Safety and quality boundaries', 'Respect scope.'
+  ].join('\n'));
+  await symlink(join(external, 'SKILL.md'), join(skillDir, 'SKILL.md'));
+  const context = await loadAgentWorkspaceContext(root, 'Analyze Wireshark captures.');
+  expect(context).not.toContain('External Secret Skill');
+});

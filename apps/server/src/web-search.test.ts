@@ -4,6 +4,7 @@ describe('web search', () => {
   it('normalizes tracking links and rejects non-web URLs', () => {
     expect(canonicalUrl('https://example.com/a?utm_source=x#part')).toBe('https://example.com/a');
     expect(canonicalUrl('javascript:alert(1)')).toBeNull();
+    expect(canonicalUrl('http://url/?opi=123&q=opaque-google-redirect')).toBeNull();
   });
   it('deduplicates results and rewards agreement across providers', () => {
     const a = {title:'Example',url:'https://example.com/',snippet:'',source:'A'};
