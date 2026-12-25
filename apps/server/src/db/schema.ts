@@ -38,3 +38,35 @@ export const projectMcpInvocations = sqliteTable('project_mcp_invocations', {
   errorCode: text('error_code'),
   createdAt: text('created_at').notNull()
 });
+
+
+export const agents = sqliteTable('agents', {
+  id: text('id').primaryKey(), name: text('name').notNull(), description: text('description').notNull(),
+  systemPrompt: text('system_prompt').notNull(), role: text('role').notNull().default('specialist'),
+  version: integer('version').notNull().default(1), preferredProvider: text('preferred_provider').notNull().default('auto'),
+  defaultModel: text('default_model'), reasoningEffort: text('reasoning_effort').notNull().default('medium'),
+  maxConcurrentAgents: integer('max_concurrent_agents').notNull().default(1), maxSpecialists: integer('max_specialists').notNull().default(0),
+  timeoutMs: integer('timeout_ms').notNull().default(300000), enabled: integer('enabled').notNull().default(1),
+  builtin: integer('builtin').notNull().default(0), skillsJson: text('skills_json').notNull().default('[]'),
+  enginesJson: text('engines_json').notNull().default('[]'), toolPolicyJson: text('tool_policy_json').notNull().default('{}'), createdAt: text('created_at').notNull(), updatedAt: text('updated_at').notNull()
+});
+
+
+export const agentRuns = sqliteTable('agent_runs', {
+  id: text('id').primaryKey(), agentId: text('agent_id'), conversationId: text('conversation_id').notNull(),
+  provider: text('provider').notNull(), model: text('model'), taskClass: text('task_class').notNull(),
+  status: text('status').notNull().default('running'), startedAt: text('started_at').notNull(), finishedAt: text('finished_at'),
+  durationMs: integer('duration_ms'), maxConcurrentAgents: integer('max_concurrent_agents').notNull().default(1),
+  maxSpecialists: integer('max_specialists').notNull().default(0), specialistsSpawned: integer('specialists_spawned').notNull().default(0),
+  toolCalls: integer('tool_calls').notNull().default(0), filesChanged: integer('files_changed').notNull().default(0),
+  errorCode: text('error_code'), errorMessage: text('error_message')
+});
+export const agentRunSpecialists = sqliteTable('agent_run_specialists', {
+  runId: text('run_id').notNull(), specialistId: text('specialist_id').notNull(), name: text('name').notNull(),
+  role: text('role').notNull().default(''), status: text('status').notNull().default('starting'), updatedAt: text('updated_at').notNull()
+});
+export const agentFeedback = sqliteTable('agent_feedback', {
+  id: text('id').primaryKey(), agentId: text('agent_id').notNull(), runId: text('run_id'),
+  rating: integer('rating').notNull(), category: text('category').notNull(), note: text('note').notNull().default(''),
+  createdAt: text('created_at').notNull()
+});

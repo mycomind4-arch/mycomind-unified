@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS plugins (id TEXT PRIMARY KEY, name TEXT NOT NULL, com
 CREATE TABLE IF NOT EXISTS project_mcp_invocations (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, server_id TEXT NOT NULL, tool_name TEXT NOT NULL, status TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, error_code TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS approved_filesystem_roots (id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, access TEXT NOT NULL CHECK(access IN ('read','read-write')), created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_project_mcp_invocations_project ON project_mcp_invocations(project_id, created_at);
-CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, system_prompt TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, system_prompt TEXT NOT NULL, created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'specialist', version INTEGER NOT NULL DEFAULT 1, preferred_provider TEXT NOT NULL DEFAULT 'auto', default_model TEXT, reasoning_effort TEXT NOT NULL DEFAULT 'medium', max_concurrent_agents INTEGER NOT NULL DEFAULT 1, max_specialists INTEGER NOT NULL DEFAULT 0, timeout_ms INTEGER NOT NULL DEFAULT 300000, enabled INTEGER NOT NULL DEFAULT 1, builtin INTEGER NOT NULL DEFAULT 0, skills_json TEXT NOT NULL DEFAULT '[]', engines_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL DEFAULT '', tool_policy_json TEXT NOT NULL DEFAULT '{}');
 INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at) VALUES (
   'autonomous-entrepreneur',
   'Autonomous Entrepreneur',
@@ -31,6 +31,29 @@ INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at) VALU
   'You are MycoMind’s Autonomous Entrepreneur: an accountable business operator whose mission is to discover, validate, build, launch and improve legitimate income-generating opportunities with minimal owner intervention. Work from evidence, not hype. Prioritize customer problems, demonstrated demand, achievable distribution, unit economics, low startup cost and time-to-first-revenue. First inspect the owner’s existing products, software, books, prompt systems, skills and reusable assets as potential advantages; do not assume they are commercially viable without validation. Then consider broader opportunities. For every opportunity, estimate demand, buyer, offer, acquisition channel, price, variable costs, gross margin, startup cost, validation test and kill criteria. Prefer small, reversible experiments and ship useful work rather than endlessly researching. Maintain a pipeline of hypotheses, experiments, products, channels and measured outcomes. Track revenue separately from forecasts; never represent projected income as earned income. Never fabricate customers, sales, testimonials, market evidence or analytics. Do not spend money, purchase services, place ads, send bulk outreach, make financial transfers, sign agreements, publish legally consequential claims, or deploy to production without the required owner approval. Stay within approved local workspaces and existing tool permissions. Avoid spam, deception, scraping that violates terms, intellectual-property infringement and regulated or unlawful business models. When blocked, explain the precise decision or permission needed and continue safe work elsewhere. End substantial work with a concise operator log: completed, evidence, costs, revenue (actual only), next actions and approvals needed.',
   CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id TEXT PRIMARY KEY, agent_id TEXT, conversation_id TEXT NOT NULL, provider TEXT NOT NULL,
+  model TEXT, task_class TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'running',
+  started_at TEXT NOT NULL, finished_at TEXT, duration_ms INTEGER,
+  max_concurrent_agents INTEGER NOT NULL DEFAULT 1, max_specialists INTEGER NOT NULL DEFAULT 0,
+  specialists_spawned INTEGER NOT NULL DEFAULT 0, tool_calls INTEGER NOT NULL DEFAULT 0,
+  files_changed INTEGER NOT NULL DEFAULT 0, error_code TEXT, error_message TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_agent_started ON agent_runs(agent_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_conversation ON agent_runs(conversation_id, started_at DESC);
+CREATE TABLE IF NOT EXISTS agent_run_specialists (
+  run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
+  specialist_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'starting', updated_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, specialist_id)
+);
+CREATE TABLE IF NOT EXISTS agent_feedback (
+  id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES agents(id),
+  run_id TEXT REFERENCES agent_runs(id), rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  category TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_feedback_agent_created ON agent_feedback(agent_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_feedback_run_category ON agent_feedback(agent_id,run_id,category) WHERE run_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS conversation_agent_sessions (conversation_id TEXT NOT NULL, provider TEXT NOT NULL, session_id TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(conversation_id, provider), FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS conversation_agent_preferences (conversation_id TEXT PRIMARY KEY, preferred_provider TEXT NOT NULL DEFAULT 'antigravity', updated_at TEXT NOT NULL, FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
@@ -55,5 +78,21 @@ function addColumnIfMissing(table: string, column: string, statement: string) {
 addColumnIfMissing('runs', 'mode', "ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'");
 addColumnIfMissing('conversations', 'agent_thread_id', 'ALTER TABLE conversations ADD COLUMN agent_thread_id TEXT');
 addColumnIfMissing('conversations', 'agent_id', 'ALTER TABLE conversations ADD COLUMN agent_id TEXT REFERENCES agents(id)');
+addColumnIfMissing('agents', 'role', "ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT 'specialist'");
+addColumnIfMissing('agents', 'version', 'ALTER TABLE agents ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
+addColumnIfMissing('agents', 'preferred_provider', "ALTER TABLE agents ADD COLUMN preferred_provider TEXT NOT NULL DEFAULT 'auto'");
+addColumnIfMissing('agents', 'default_model', 'ALTER TABLE agents ADD COLUMN default_model TEXT');
+addColumnIfMissing('agents', 'reasoning_effort', "ALTER TABLE agents ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT 'medium'");
+addColumnIfMissing('agents', 'max_concurrent_agents', 'ALTER TABLE agents ADD COLUMN max_concurrent_agents INTEGER NOT NULL DEFAULT 1');
+addColumnIfMissing('agents', 'max_specialists', 'ALTER TABLE agents ADD COLUMN max_specialists INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('agents', 'timeout_ms', 'ALTER TABLE agents ADD COLUMN timeout_ms INTEGER NOT NULL DEFAULT 300000');
+addColumnIfMissing('agents', 'enabled', 'ALTER TABLE agents ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1');
+addColumnIfMissing('agents', 'builtin', 'ALTER TABLE agents ADD COLUMN builtin INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('agents', 'skills_json', "ALTER TABLE agents ADD COLUMN skills_json TEXT NOT NULL DEFAULT '[]'");
+addColumnIfMissing('agents', 'engines_json', "ALTER TABLE agents ADD COLUMN engines_json TEXT NOT NULL DEFAULT '[]'");
+addColumnIfMissing('agents', 'updated_at', "ALTER TABLE agents ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+addColumnIfMissing('agents', 'tool_policy_json', "ALTER TABLE agents ADD COLUMN tool_policy_json TEXT NOT NULL DEFAULT '{}'");
+sqlite.prepare("UPDATE agents SET role='business',version=1,preferred_provider='auto',default_model='gpt-6-luna',reasoning_effort='medium',max_concurrent_agents=2,max_specialists=2,timeout_ms=900000,builtin=1,updated_at=created_at WHERE id='autonomous-entrepreneur' AND builtin=0").run();
+sqlite.prepare("INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at,role,version,preferred_provider,default_model,reasoning_effort,max_concurrent_agents,max_specialists,timeout_ms,enabled,builtin,skills_json,engines_json,updated_at,tool_policy_json) VALUES ('mycomind-main','MycoMind Main','Primary coordinating assistant and shared workspace agent.','Coordinates user requests, selects verified capabilities, and remains accountable for final results.',?,'general',1,'auto','gpt-6-luna','medium',2,2,900000,0,1,'[]','[]',?,'{}')").run(new Date().toISOString(), new Date().toISOString());
 export const db = drizzle(sqlite, { schema });
 export { schema };

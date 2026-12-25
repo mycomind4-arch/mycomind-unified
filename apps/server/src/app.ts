@@ -2,6 +2,7 @@ import { crawlMediaInput } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
+import { createAgentProfile, getAgentProfile, listAgentProfiles, updateAgentProfile } from './agents/agent-config';
 import { getCodingProviderStatus } from './agents/provider-router';
 import { beginAntigravityLogin, cancelAntigravityLogin, createAntigravityAccount, getAntigravityLoginState, listAntigravityAccounts, removeAntigravityAccount, renameAntigravityAccount, selectAntigravityAccount, submitAntigravityAuthorizationCode } from './agents/antigravity-accounts';
 import { readConversationActivity } from './conversation-activity';
@@ -21,8 +22,10 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, recoverInterruptedRuns, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
-import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listTaskHandoffs, getTaskHandoff, listTaskAgentAssignments, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listAgentMemories, deleteAgentMemory, listTaskHandoffs, getTaskHandoff, listTaskAgentAssignments, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive, getProjectMcpAccess, callProjectMcpTool } from './plugin-manager';
+import { requestConnectedToolApproval } from './tool-risk';
+import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunMetrics, recordAgentFeedback } from './agent-performance';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
@@ -568,12 +571,80 @@ app.get('/api/continuity/threads/:id', (c) => {
   const result = getMemoryThread(c.req.param('id'));
   return result ? c.json(result) : c.json({ error: 'Archived conversation not found.' }, 404);
 });
-app.get('/api/agents', (c) => c.json({ agents: sqlite.prepare('SELECT id,name,description FROM agents ORDER BY created_at').all() }));
+app.get('/api/agents', (c) => c.json({ agents: listAgentProfiles(true) }));
+app.get('/api/agents/:id', (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  return agent ? c.json({ agent }) : c.json({ error: 'Agent not found.' }, 404);
+});
+app.get('/api/agent-performance', (c) => c.json({ agents: getAgentPerformanceSummary(Number(c.req.query('days') || 30)), days: Number(c.req.query('days') || 30) }));
+app.get('/api/agents/:id/metrics', (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  return c.json({ agent: { id: agent.id, name: agent.name, role: agent.role }, ...listAgentRunMetrics(agent.id, Number(c.req.query('days') || 30), Number(c.req.query('limit') || 30)) });
+});
+app.get('/api/agents/:id/improvements', (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  return c.json(buildAgentImprovementSignals(agent.id, Number(c.req.query('days') || 30)));
+});
+app.post('/api/agents/:id/feedback', async (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const rating = Number(body.rating);
+  const category = String(body.category || 'quality');
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return c.json({ error: 'Rating must be an integer from 1 to 5.' }, 400);
+  if (!['accuracy','quality','speed','safety','communication','other'].includes(category)) return c.json({ error: 'Choose a supported feedback category.' }, 400);
+  if (body.runId) {
+    const run = sqlite.prepare('SELECT id FROM agent_runs WHERE id=? AND agent_id=?').get(String(body.runId), agent.id);
+    if (!run) return c.json({ error: 'Run does not belong to this agent.' }, 404);
+  }
+  return c.json({ feedback: recordAgentFeedback({ agentId: agent.id, runId: body.runId ? String(body.runId) : undefined, rating, category, note: String(body.note || '') }) }, 201);
+});
+app.get('/api/agents/:id/memories', (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  return c.json({ memories: listAgentMemories(agent.id, Number(c.req.query('limit') || 50)) });
+});
+app.delete('/api/agents/:id/memories/:memoryId', (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  return deleteAgentMemory(agent.id, c.req.param('memoryId'))
+    ? c.json({ ok: true, deleted: true })
+    : c.json({ error: 'Agent memory not found.' }, 404);
+});
+app.post('/api/agents/:id/memories', async (c) => {
+  const agent = getAgentProfile(c.req.param('id'));
+  if (!agent) return c.json({ error: 'Agent not found.' }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const memoryType = String(body.memoryType || 'finding');
+  if (!['decision','preference','project_fact','finding','checkpoint','handoff','observation'].includes(memoryType)) return c.json({ error: 'Choose a supported agent memory type.' }, 400);
+  try {
+    const memory = saveDurableMemory({
+      scopeType: 'agent', scopeId: agent.id, memoryType: memoryType as 'decision'|'preference'|'project_fact'|'finding'|'checkpoint'|'handoff'|'observation',
+      title: String(body.title || ''), content: String(body.content || ''),
+      confidence: 'confirmed', source: 'owner_agent_memory', sourceRef: agent.id
+    });
+    return c.json({ memory }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save agent memory.' }, 400); }
+});
+app.post('/api/agents', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try { return c.json({ agent: createAgentProfile(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Invalid agent configuration.' }, 400); }
+});
+app.patch('/api/agents/:id', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const agent = updateAgentProfile(c.req.param('id'), body);
+    return agent ? c.json({ agent }) : c.json({ error: 'Agent not found.' }, 404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Invalid agent configuration.' }, 400); }
+});
 app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
 app.post('/api/conversations', async (c) => {
   const body = await c.req.json<{ title?: string; agentId?: string | null }>().catch(() => ({} as { title?: string; agentId?: string | null }));
   const agentId = body.agentId || null;
-  if (agentId && !sqlite.prepare('SELECT id FROM agents WHERE id=?').get(agentId)) return c.json({ error: 'Unknown agent.' }, 404);
+  if (agentId) { const agent = getAgentProfile(agentId); if (!agent || !agent.enabled) return c.json({ error: 'Unknown or disabled agent.' }, 404); }
   return c.json({ conversation: createConversation(body.title || 'New conversation', agentId) }, 201);
 });
 app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
@@ -714,7 +785,7 @@ app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlug
 app.get('/api/plugins/:id/tools', async (c) => { try { return c.json({ tools: await getPluginTools(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); } });
 app.post('/api/plugins/:id/tools/:tool/call', async (c) => {
   try {
-    const body = await c.req.json<{ projectId?: string; arguments?: Record<string, unknown> }>().catch(() => ({} as { projectId?: string; arguments?: Record<string, unknown> }));
+    const body = await c.req.json<{ projectId?: string; arguments?: Record<string, unknown>; reason?: string }>().catch(() => ({} as { projectId?: string; arguments?: Record<string, unknown>; reason?: string }));
     const projectId = String(body.projectId || 'global').trim();
     if (projectId !== 'global') {
       const [project] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
@@ -722,7 +793,14 @@ app.post('/api/plugins/:id/tools/:tool/call', async (c) => {
     }
     const serverId = c.req.param('id');
     const toolName = c.req.param('tool');
-    return c.json({ result: await callProjectMcpTool(projectId, serverId, toolName, body.arguments || {}) });
+    const toolSpec = (await getPluginTools(serverId)).find(tool => tool.name === toolName);
+    if (!toolSpec) return c.json({ error: 'The connected plugin no longer exposes this tool.' }, 404);
+    const pluginName = listPlugins().find(plugin => plugin.id === serverId)?.name || serverId;
+    try {
+      const approval = requestConnectedToolApproval({ pluginId: serverId, pluginName, toolName, description: toolSpec.description, args: body.arguments || {}, reason: body.reason, projectId, inputSchema: toolSpec.inputSchema });
+      if (approval) return c.json({ approval }, 202);
+      return c.json({ result: await callProjectMcpTool(projectId, serverId, toolName, body.arguments || {}) });
+    } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Tool request was rejected by execution safeguards.' }, 400); }
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); }
 });
 app.delete('/api/plugins/:id', async (c) => { if (c.req.param('id') === 'google-drive') await removeBuiltInGoogleDrive(); else await removePlugin(c.req.param('id')); return c.json({ ok: true }); });

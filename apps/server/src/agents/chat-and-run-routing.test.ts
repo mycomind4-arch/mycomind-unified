@@ -40,6 +40,7 @@ import { sqlite } from '../db';
 import { runCodexAdapter } from './codex';
 import { runConversationAgent } from './chat-agent';
 import { createConversation } from '../ai-provider';
+import { createAgentProfile } from './agent-config';
 import { getRun, getRunEvents, startRun } from '../run-manager';
 
 vi.mock('./codex', () => ({ runCodexAdapter: vi.fn() }));
@@ -96,6 +97,27 @@ describe('Antigravity chat and project-run routing', () => {
     expect(call.prompt).toContain('Work from evidence, not hype.');
     expect(call.prompt).toContain('never represent projected income as earned income.');
     expect(call.prompt).toContain('Do not spend money');
+  });
+
+  it('applies an independent agent profile and its bounded runtime configuration to chat', async () => {
+    const profile = createAgentProfile({
+      name: 'Research Specialist', description: 'Investigates evidence and source quality.',
+      systemPrompt: 'You are a dedicated research specialist. Cite sources and distinguish fact from inference.',
+      role: 'research', preferredProvider: 'antigravity', defaultModel: 'gpt-5.6-luna',
+      reasoningEffort: 'high', maxConcurrentAgents: 2, maxSpecialists: 1, timeoutMs: 600000
+    });
+    const conversation = createConversation('Independent researcher', profile.id);
+    const result = await runConversationAgent(conversation.id, 'Research the current market and identify the strongest evidence-backed opportunities.');
+    expect(result.provider).toBe('antigravity');
+    const call = readCalls()[0];
+    expect(call.prompt).toContain('ACTIVE AGENT IDENTITY: Research Specialist (profile v1)');
+    expect(call.prompt).toContain('ROLE: research. PREFERRED MODEL: gpt-5.6-luna. REASONING: high. MAX SPECIALISTS: 1. TIME BUDGET: 10 minutes.');
+    expect(call.prompt).toContain('distinguish fact from inference');
+    const agentMemory = sqlite.prepare("SELECT scope_type,scope_id,confidence,source FROM durable_memories WHERE scope_type='agent' AND scope_id=? AND source='agent_conversation_checkpoint'").get(profile.id) as { scope_type: string; scope_id: string; confidence: string; source: string };
+    expect(agentMemory).toMatchObject({ scope_type: 'agent', scope_id: profile.id, confidence: 'unverified', source: 'agent_conversation_checkpoint' });
+    const runMetrics = sqlite.prepare('SELECT agent_id,provider,model,task_class,status,duration_ms FROM agent_runs WHERE conversation_id=?').get(conversation.id) as any;
+    expect(runMetrics).toMatchObject({ agent_id: profile.id, provider: 'antigravity', model: 'gpt-5.6-luna', task_class: 'research', status: 'succeeded' });
+    expect(runMetrics.duration_ms).toBeGreaterThanOrEqual(0);
   });
 
   it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {

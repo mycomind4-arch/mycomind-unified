@@ -11,6 +11,7 @@ def test_independent_workstreams_scale_concurrency():
     plan = plan_swarm("Research competitors, build an application, test it, and write a report across 50 websites")
     assert plan["max_concurrent_agents"] >= 4
     assert plan["bulk_work_detected"] is True
+    assert {item["agent"] for item in plan["suggested_specialists"]} >= {"mycomind_researcher", "mycomind_developer", "mycomind_qa_reviewer", "mycomind_library_curator"}
     instructions = coordinator_instructions(plan)
     assert "temporary, task-specific specialist" in instructions
     assert f"Do not exceed {plan['max_concurrent_agents']}" in instructions

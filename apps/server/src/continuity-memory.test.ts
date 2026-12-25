@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, saveExplicitOwnerInstruction, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, listTaskAgentAssignments, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
+import { importChatGPTExport, normalizeChatGPTExport, searchMemory, getMemoryThread, memoryStatus, saveDurableMemory, saveExplicitOwnerInstruction, searchDurableMemory, buildDurableMemoryContext, durableMemoryStatus, listAgentMemories, createTaskHandoff, getTaskHandoff, updateTaskHandoff, recordTaskHandoffEvent, listTaskHandoffs, listTaskAgentAssignments, buildTaskHandoffContext, recoverInterruptedTaskHandoffs } from './continuity-memory';
 import { sqlite } from './db';
 import { app } from './app';
 
@@ -57,6 +57,20 @@ describe('continuity memory archive', () => {
 
     sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
     sqlite.prepare('DELETE FROM durable_memories WHERE id IN (?,?,?)').run(globalMemory.id, projectMemory.id, otherProject.id);
+  });
+
+  it('isolates agent-scoped memory across identities while retaining global owner preferences', () => {
+    const one = saveDurableMemory({ scopeType: 'agent', scopeId: 'agent-researcher', memoryType: 'finding', title: 'Researcher preferred evidence style', content: 'Prefer primary-source evidence and compare conflicting independent sources.', confidence: 'unverified', source: 'agent_memory_test' }) as { id: string };
+    const two = saveDurableMemory({ scopeType: 'agent', scopeId: 'agent-builder', memoryType: 'finding', title: 'Builder preferred workflow', content: 'Prefer implementation-first iterations with isolated acceptance tests.', confidence: 'unverified', source: 'agent_memory_test' }) as { id: string };
+    const researcherHits = searchDurableMemory('primary source evidence', { agentId: 'agent-researcher' }) as Array<{ id: string; scope_type: string }>;
+    expect(researcherHits.map(hit => hit.id)).toContain(one.id);
+    expect(researcherHits.map(hit => hit.id)).not.toContain(two.id);
+    expect(listAgentMemories('agent-researcher').map((item: any) => item.id)).toContain(one.id);
+    const context = buildDurableMemoryContext('primary source evidence', { agentId: 'agent-researcher', conversationId: 'research-thread' });
+    expect(context).toContain('agent:agent-researcher');
+    expect(context).not.toContain('agent-builder');
+    sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id IN (?,?)').run(one.id, two.id);
+    sqlite.prepare('DELETE FROM durable_memories WHERE id IN (?,?)').run(one.id, two.id);
   });
 
   it('persists explicit owner topic-avoidance requests as standing global preferences', () => {

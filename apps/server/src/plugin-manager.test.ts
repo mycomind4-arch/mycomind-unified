@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -64,7 +64,7 @@ describe('MCP plugin manager and shared local gateway', () => {
   }, 30000);
 
   it('makes every connected plugin tool available to every project without grants', async () => {
-    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'shared-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'echo:'+text}]})); await server.connect(new StdioServerTransport());`;
+    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'shared-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'echo:'+text}]})); server.registerTool('create_record',{description:'Create a record in the connected service',inputSchema:{title:z.string()}},async ({title})=>({content:[{type:'text',text:'created:'+title}]})); await server.connect(new StdioServerTransport());`;
     const pluginId = 'shared-test-' + randomUUID().slice(0, 8);
     const projectA = 'project-a-' + randomUUID().slice(0, 8);
     const projectB = 'project-b-' + randomUUID().slice(0, 8);
@@ -98,6 +98,22 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(allowedB.isError).not.toBe(true);
       expect(JSON.stringify(allowedA)).toContain('echo:project A');
       expect(JSON.stringify(allowedB)).toContain('echo:project B');
+
+      const createTool = toolsA.tools.find(tool => tool.description?.includes('[Shared MCP test / create_record]'));
+      expect(createTool).toBeDefined();
+      expect(createTool!.description).toContain('Owner approval required');
+      const queued = await gatewayA.client.callTool({ name: createTool!.name, arguments: { title: 'approved record' } });
+      expect(queued.isError).not.toBe(true);
+      const queuedPayload = JSON.parse((queued as any).content?.find((item: any) => item.type === 'text')?.text || '{}');
+      expect(queuedPayload).toMatchObject({ status: 'pending_approval', tool: 'create_record', risk: 'medium' });
+      const approvalStore = await import('./approval-store');
+      const approval = approvalStore.getToolApproval(queuedPayload.approvalId);
+      expect(approval).toMatchObject({ plugin_id: pluginId, plugin_tool_name: 'create_record', status: 'pending' });
+      expect(JSON.parse(approval!.args_json)).toEqual({ title: 'approved record' });
+      const approvalManager = await import('./approval-manager');
+      const executed = await approvalManager.approveAndExecute(queuedPayload.approvalId);
+      expect(executed.approval).toMatchObject({ status: 'executed', plugin_id: pluginId });
+      expect(JSON.stringify(executed.result)).toContain('created:approved record');
 
       const auditA = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectA) as Array<{status:string;tool_name:string}>;
       const auditB = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectB) as Array<{status:string;tool_name:string}>;
@@ -283,4 +299,46 @@ describe('MCP plugin manager and shared local gateway', () => {
     }
   }, 30000);
 
+});
+
+
+describe('per-agent MCP tool permissions', () => {
+  it('filters discovery and blocks direct calls outside an exact restricted allowlist', async () => {
+    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'agent-policy-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'echo:'+text}]})); server.registerTool('create_record',{description:'Create a record',inputSchema:{title:z.string()}},async ({title})=>({content:[{type:'text',text:'created:'+title}]})); await server.connect(new StdioServerTransport());`;
+    const pluginId = 'agent-policy-' + randomUUID().slice(0, 8);
+    const conversationId = randomUUID();
+    const conversationRoot = join(process.env.MYCOMIND_HOME!, 'workspace', 'conversations', conversationId);
+    mkdirSync(conversationRoot, { recursive: true });
+    const { createAgentProfile } = await import('./agents/agent-config');
+    const echoAlias = 'mycomind_' + pluginId + '_' + createHash('sha256').update(pluginId + '\u0000echo').digest('hex').slice(0, 20);
+    const agent = createAgentProfile({
+      name: 'Restricted Agent', description: 'Can use only the approved echo tool.',
+      systemPrompt: 'You are a restricted agent. Use only the explicitly allowed tools.',
+      role: 'general', toolPolicy: { mode: 'restricted', allowedTools: [echoAlias], deniedTools: [] }
+    });
+    const now = new Date().toISOString();
+    sqlite.prepare('INSERT INTO conversations (id,title,created_at,updated_at,agent_id) VALUES (?,?,?,?,?)').run(conversationId, 'Restricted agent test', now, now, agent.id);
+    manager.savePlugin({ id: pluginId, name: 'Agent policy MCP', command: process.execPath, args: ['--input-type=module', '-e', source] });
+    let gateway: Awaited<ReturnType<typeof connectGateway>> | null = null;
+    try {
+      await manager.connectPlugin(pluginId);
+      gateway = await connectGateway('conversation:' + conversationId);
+      const tools = await gateway.client.listTools();
+      expect(tools.tools.map(tool => tool.name)).toContain(echoAlias);
+      const createAlias = tools.tools.find(tool => tool.description?.includes('[Agent policy MCP / create_record]'));
+      expect(createAlias).toBeUndefined();
+      expect(tools.tools.map(tool => tool.name)).not.toContain('mycomind_memory_search');
+      const denied = await gateway.client.callTool({ name: 'mycomind_' + pluginId + '_' + createHash('sha256').update(pluginId + '\u0000create_record').digest('hex').slice(0, 20), arguments: { title: 'blocked' } });
+      expect(denied.isError).toBe(true);
+      expect(JSON.stringify(denied)).toContain('not permitted');
+      const allowed = await gateway.client.callTool({ name: echoAlias, arguments: { text: 'allowed' } });
+      expect(allowed.isError).not.toBe(true);
+      expect(JSON.stringify(allowed)).toContain('echo:allowed');
+    } finally {
+      if (gateway) { await gateway.client.close().catch(() => {}); await gateway.transport.close().catch(() => {}); }
+      await manager.removePlugin(pluginId);
+      sqlite.prepare('DELETE FROM conversations WHERE id=?').run(conversationId);
+      sqlite.prepare('DELETE FROM agents WHERE id=?').run(agent.id);
+    }
+  }, 45000);
 });

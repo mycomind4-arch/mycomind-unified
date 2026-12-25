@@ -10,6 +10,7 @@ export type ToolApproval = {
   id: string; tool_name: string; risk: 'medium'|'high'; description: string; reason: string;
   args_json: string; status: ToolApprovalStatus; requested_at: string; expires_at: string;
   decided_at: string|null; executed_at: string|null; result_json: string|null; error: string|null;
+  plugin_id?: string|null; plugin_tool_name?: string|null; agent_id?: string|null; conversation_id?: string|null; project_id?: string|null; tool_schema_hash?: string|null;
 };
 const dbPath = resolve(process.env.MYCOMIND_APPROVAL_DB || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'approvals.sqlite'));
 mkdirSync(dirname(dbPath), { recursive: true });
@@ -56,14 +57,25 @@ approvalDb.transaction(() => {
   `);
 }).immediate();
 
-export function createToolApproval(input: { toolName: string; risk: 'medium'|'high'; description: string; reason: string; args: Record<string, unknown> }) {
+function addApprovalColumn(name: string, sql: string) {
+  const columns = approvalDb.prepare('PRAGMA table_info(tool_approvals)').all() as Array<{ name: string }>;
+  if (!columns.some(column => column.name === name)) approvalDb.exec(sql);
+}
+addApprovalColumn('plugin_id', 'ALTER TABLE tool_approvals ADD COLUMN plugin_id TEXT');
+addApprovalColumn('plugin_tool_name', 'ALTER TABLE tool_approvals ADD COLUMN plugin_tool_name TEXT');
+addApprovalColumn('agent_id', 'ALTER TABLE tool_approvals ADD COLUMN agent_id TEXT');
+addApprovalColumn('conversation_id', 'ALTER TABLE tool_approvals ADD COLUMN conversation_id TEXT');
+addApprovalColumn('project_id', 'ALTER TABLE tool_approvals ADD COLUMN project_id TEXT');
+addApprovalColumn('tool_schema_hash', 'ALTER TABLE tool_approvals ADD COLUMN tool_schema_hash TEXT');
+
+export function createToolApproval(input: { toolName: string; risk: 'medium'|'high'; description: string; reason: string; args: Record<string, unknown>; pluginId?: string; pluginToolName?: string; agentId?: string; conversationId?: string; projectId?: string; toolSchemaHash?: string }) {
   const argsJson = JSON.stringify(input.args);
   if (Buffer.byteLength(argsJson, 'utf8') > 100_000) throw new Error('Tool arguments exceed the 100 KB approval limit.');
   const id = randomUUID();
   const requestedAt = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  approvalDb.prepare('INSERT INTO tool_approvals (id,tool_name,risk,description,reason,args_json,status,requested_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)')
-    .run(id, input.toolName, input.risk, input.description.slice(0, 1000), input.reason.slice(0, 1000), argsJson, 'pending', requestedAt, expiresAt);
+  approvalDb.prepare('INSERT INTO tool_approvals (id,tool_name,risk,description,reason,args_json,status,requested_at,expires_at,plugin_id,plugin_tool_name,agent_id,conversation_id,project_id,tool_schema_hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, input.toolName, input.risk, input.description.slice(0, 1000), input.reason.slice(0, 1000), argsJson, 'pending', requestedAt, expiresAt, input.pluginId || null, input.pluginToolName || null, input.agentId || null, input.conversationId || null, input.projectId || null, input.toolSchemaHash || null);
   return getToolApproval(id)!;
 }
 export function getToolApproval(id: string): ToolApproval | undefined {

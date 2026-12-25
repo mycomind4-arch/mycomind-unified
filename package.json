@@ -25,7 +25,11 @@
     "test:civicsignal-contracts": "npm run typecheck --workspace=packages/civicsignal-contracts && npm run test --workspace=packages/civicsignal-contracts",
     "test:engineering-calculators": "npm run test --workspace=packages/engineeringbible-calculators",
     "test:acceptance:tools": "node scripts/original-tools-acceptance.mjs",
-    "test:acceptance:components": "node scripts/component-composition-acceptance.mjs"
+    "test:acceptance:components": "node scripts/component-composition-acceptance.mjs",
+    "validate:capabilities": "node scripts/validate-capability-compatibility.mjs",
+    "verify:capability-execution": "node scripts/verify-capability-execution.mjs",
+    "test:capability-bundles": "node --test tests/capability-bundles.test.mjs",
+    "capability": "node scripts/capability-bundle.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -56,6 +60,8 @@
     "tsx": "^4.20.0",
     "typescript": "~5.7.2",
     "vite": "^6.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "semver": "^6.3.2",
+    "jsdom": "^26.1.0"
   }
 }

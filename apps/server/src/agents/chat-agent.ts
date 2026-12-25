@@ -16,6 +16,8 @@ import { buildAgentEvolutionContext } from '../agent-evolution';
 import { buildCognitionContext } from '../agent-cognition';
 import { buildWorldModelContext } from '../agent-world-model';
 import { classifyAgentTask, resolveAgentModelProfile } from './agent-runtime';
+import { getAgentProfile } from './agent-config';
+import { finishAgentRun, recordAgentRunEvent, startAgentRun } from '../agent-performance';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -35,16 +37,24 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
   beginConversationActivity(id);
   let activityStatus: 'completed' | 'failed' | 'cancelled' = 'failed';
   let taskHandoffId: string | null = null;
+  let agentRunId: string | null = null;
+  let runStartedAt = 0;
+  let runError: string | null = null;
+  let providerForMetrics: CodingProvider = providerOverride || 'antigravity';
+  let modelForMetrics: string | undefined;
   try {
     const row = sqlite.prepare('SELECT agent_thread_id, agent_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null; agent_id: string | null } | undefined;
     if (!row) throw new Error('Conversation not found.');
-    const agentProfile = row.agent_id
-      ? sqlite.prepare('SELECT name, description, system_prompt FROM agents WHERE id=?').get(row.agent_id) as { name: string; description: string; system_prompt: string } | undefined
-      : undefined;
+    const agentProfile = row.agent_id ? getAgentProfile(row.agent_id) : undefined;
+    if (row.agent_id && (!agentProfile || !agentProfile.enabled)) throw new Error('This agent is unavailable or disabled.');
+
     const preference = sqlite.prepare('SELECT preferred_provider FROM conversation_agent_preferences WHERE conversation_id=?').get(id) as { preferred_provider: string } | undefined;
-    let activeProvider: CodingProvider = providerOverride || (['codex', 'antigravity', 'gemini-cli'].includes(preference?.preferred_provider || '')
+    let activeProvider: CodingProvider = providerOverride || (['codex', 'antigravity', 'gemini-cli', 'ollama'].includes(preference?.preferred_provider || '')
       ? preference!.preferred_provider as CodingProvider
-      : 'antigravity');
+      : agentProfile?.preferredProvider && agentProfile.preferredProvider !== 'auto'
+        ? agentProfile.preferredProvider
+        : 'antigravity');
+    providerForMetrics = activeProvider;
 
     // Pure greetings need neither a coding agent nor a model invocation.
     // Keep this deliberately narrow so task requests still use the agent.
@@ -59,11 +69,25 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     await mkdir(root, { recursive: true });
 
     const taskClass = classifyAgentTask(prompt, researchMode);
-    let maxConcurrentAgents = resolveAgentModelProfile({ taskClass, configuredModel: model }).maxConcurrentAgents;
+    const agentRuntimeProfile = resolveAgentModelProfile({
+      taskClass, configuredModel: agentProfile?.defaultModel || model,
+      requestedConcurrency: agentProfile?.maxConcurrentAgents,
+      requestedSpecialists: agentProfile?.maxSpecialists,
+      configuredTimeoutMs: agentProfile?.timeoutMs,
+      configuredReasoningEffort: agentProfile?.reasoningEffort
+    });
+    let maxConcurrentAgents = agentRuntimeProfile.maxConcurrentAgents;
+    modelForMetrics = agentRuntimeProfile.model;
+    agentRunId = startAgentRun({
+      agentId: agentProfile?.id || 'mycomind-main', conversationId: id, provider: activeProvider,
+      model: agentRuntimeProfile.model, taskClass, maxConcurrentAgents,
+      maxSpecialists: agentRuntimeProfile.maxSpecialists
+    });
+    runStartedAt = Date.now();
     let coordinatedPrompt = prompt;
     const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
-    const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, limit: 8 });
+    const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, agentId: agentProfile?.id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
     const triadContext = buildAgentTriadContext(prompt);
     const evolutionContext = buildAgentEvolutionContext(prompt);
@@ -82,10 +106,13 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT USER TASK\n${prompt}`;
     if (agentProfile) {
       coordinatedPrompt = [
-        `ACTIVE AGENT IDENTITY: ${agentProfile.name}`,
+        `ACTIVE AGENT IDENTITY: ${agentProfile.name} (profile v${agentProfile.version})`,
+        `ROLE: ${agentProfile.role}. PREFERRED MODEL: ${agentRuntimeProfile.model}. REASONING: ${agentRuntimeProfile.reasoningEffort}. MAX SPECIALISTS: ${agentRuntimeProfile.maxSpecialists}. TIME BUDGET: ${Math.round(agentRuntimeProfile.timeoutMs / 60000)} minutes.`,
         agentProfile.description,
+        `ASSIGNED SKILLS: ${agentProfile.skills.join(', ') || 'task-selected from the shared skill library'}.`,
+        `ASSIGNED ENGINES: ${agentProfile.engines.join(', ') || 'select from the verified shared engine catalog'}.`,
         'AGENT OPERATING MANDATE (apply throughout this conversation):',
-        agentProfile.system_prompt,
+        agentProfile.systemPrompt,
         'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.',
         coordinatedPrompt
       ].join('\n\n');
@@ -93,9 +120,9 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
 
     if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
-        const team = await prepareAgentTeam(root, prompt);
+        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
-        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
+        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${handoff.id}\n\n${team.instructions}\n\nACTIVE PROFILE EXECUTION CEILING: ${agentRuntimeProfile.maxConcurrentAgents} concurrent specialist workers; ${agentRuntimeProfile.maxSpecialists} total assignments. The active profile budget overrides the general task plan.\n\nUSER TASK\n${prompt}`;
       } catch (error) {
         console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
       }
@@ -122,6 +149,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     };
     const selectProvider = (provider: CodingProvider, reason?: string) => {
       activeProvider = provider;
+      providerForMetrics = provider;
       const now = new Date().toISOString();
       if (provider !== 'ollama') {
         sqlite.prepare(`
@@ -145,11 +173,16 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       signal: controller.signal,
       onSessionId: saveSessionId,
       onProviderChange: selectProvider,
-      selectedModel: model,
+      selectedModel: agentRuntimeProfile.model,
       workspaceContext: `conversation:${id}`,
-      agentOptions: { maxConcurrentAgents, taskClass, taskHandoffId: handoff.id, researchMode, allowLocalFallback: activeProvider === 'ollama' },
+      agentOptions: {
+        maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
+        reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
+        researchMode, allowLocalFallback: activeProvider === 'ollama'
+      },
       antigravityAccountEnvironment
     })) {
+      if (agentRunId) recordAgentRunEvent(agentRunId, event);
       publishConversationActivity(id, event);
       if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
       if (event.kind === 'message') messages.push(event.payload.text);
@@ -163,9 +196,20 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       content: `User task: ${prompt.slice(0, 3000)}\n\nAgent response (not independently verified): ${answer.slice(0, 6000)}`,
       confidence: 'unverified', source: 'conversation_agent', sourceRef: id
     });
+    if (agentProfile && prompt.trim().length >= 40) {
+      saveDurableMemory({
+        scopeType: 'agent', scopeId: agentProfile.id, memoryType: 'checkpoint',
+        title: `Agent checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`,
+        content: `Conversation: ${id}\nUser task: ${prompt.slice(0, 2500)}\nAgent response (not independently verified): ${answer.slice(0, 5000)}`,
+        confidence: 'unverified', source: 'agent_conversation_checkpoint', sourceRef: id
+      });
+    }
     activityStatus = 'completed';
     if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'completed', currentState: `Response delivered by ${activeProvider}. Factual claims have not been independently verified.`, nextAction: 'Continue the conversation or ask for independent verification if the answer requires it.', completedWork: 'Agent response delivered to the conversation.' });
     return { answer, provider: activeProvider };
+  } catch (error) {
+    runError = error instanceof Error ? error.message : String(error);
+    throw error;
   } finally {
     if (controller.signal.aborted) {
       activityStatus = 'cancelled';
@@ -173,6 +217,11 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     } else if (taskHandoffId && activityStatus === 'failed') {
       updateTaskHandoff(taskHandoffId, { status: 'failed', currentState: 'Conversation agent turn ended before a response was delivered.', nextAction: 'Review the last activity and retry after resolving the recorded error.' });
     }
+    if (agentRunId) finishAgentRun(agentRunId, {
+      status: activityStatus === 'completed' ? 'succeeded' : activityStatus,
+      provider: providerForMetrics, model: modelForMetrics,
+      durationMs: runStartedAt ? Date.now() - runStartedAt : 0, error: runError
+    });
     finishConversationActivity(id, { status: activityStatus });
     activeConversationControllers.delete(id);
     activeConversations.delete(id);

@@ -8,5 +8,8 @@
   "exports": {
     ".": "./voice-control.js",
     "./styles.css": "./voice-control.css"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   }
 }

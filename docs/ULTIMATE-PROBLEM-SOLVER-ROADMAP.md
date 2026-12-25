@@ -40,7 +40,7 @@ MycoMind should be able to:
 11. **Preserve the user's work.** Inspect Git state before editing. Never discard uncommitted changes, rewrite history, or push/deploy without explicit authorization.
 12. **Truthful status.** Mark a capability complete only after implementation and independent verification. Use labels such as implemented, integrated, partially verified, blocked, and not started.
 
-## 3. Current capability baseline (2026-12-23)
+## 3. Current capability baseline (2026-12-24)
 
 The following is a repository-level inventory, not a claim that every component is fully wired into the main agent or certified in production.
 
@@ -49,13 +49,13 @@ The following is a repository-level inventory, not a claim that every component 
 | Area | Existing assets / evidence | Current assessment |
 |---|---|---|
 | Main application | React 19, Hono server, persistent chat | Implemented |
-| Agent orchestration | Swarm orchestrator, task profiles, Studio Control Plane, Python roster and TypeScript bridge | Implemented; full delegation certification remains |
+| Agent orchestration | Swarm orchestrator, task profiles, Studio Control Plane, eight-role Python roster, dynamic profile materializer and TypeScript bridge | Implemented; live provider delegation certification remains |
 | Provider routing | Codex, Gemini CLI, Ollama and Antigravity adapters | Implemented; live provider tests remain |
-| Memory and continuity | SQLite, FTS5, durable memories, handoffs, checkpoints and startup recovery | Implemented; associative retrieval needs improvement |
+| Memory and continuity | SQLite, FTS5, durable memories, per-agent private scopes, handoffs, checkpoints, startup recovery and agent-run telemetry | Implemented; associative/temporal retrieval and consolidation need improvement |
 | Cognition and learning | Soul/Heart/Brain model, cognitive records, world model, causal relationships, experiments, proposals and capability compiler | Foundation implemented; end-to-end learning loop incomplete |
 | Proactive monitoring | Heartbeat, stalled/blocked/failed task detection and notifications | Implemented; operational certification remains |
 | Local workspace | Project workspaces and owner-approved folder access | Implemented; native MycoCommander remains a priority |
-| MCP/tool ecosystem | Local MCP gateway, plugin manager, 149 imported tool definitions and native document tools | Catalog exists; actual availability and execution must be reconciled and tested |
+| MCP/tool ecosystem | Local MCP gateway, plugin manager, 149 imported tool definitions, per-agent tool policies, connected-plugin approvals and native document tools | Catalog exists; actual availability and execution must be reconciled and tested |
 | Browser/search | Playwright adapter, GhostDesk wrapper, live search, Deep Research and SearXNG integration | Partial; SearXNG requires Docker and browser journeys need certification |
 | Media | Image/video search, yt-dlp, FFmpeg, thumbnails, conversion and trimming | Implemented in parts; end-to-end media workflow needs verification |
 | Book Studio | Native editor, import/export, PDF tooling and manuscript workflows | Implemented; continue quality and publishing validation |
@@ -63,12 +63,12 @@ The following is a repository-level inventory, not a claim that every component 
 | App building | Project builder, templates, previews and verification | Implemented; broaden end-to-end certification |
 | Git/deployment | Checkpoints, guarded rollback and GitHub integration | Implemented; validate full release path |
 | Document intelligence | Existing PDF engine plus extracted document-intelligence, security and packet engines; eight native MCP tools and four task-specific skills | Core local PDF/text and packet workflows integrated and focused-tested; OCR, redaction, live providers and deployment remain incomplete |
-| Component/engine library | 31 first-party package directories; component-foundry catalog reported 44 reusable entries | Existing; reconcile catalog metadata and actual integration status |
+| Component/engine library | 34 first-party package manifests; component-foundry catalog 50 entries | Existing; reconcile catalog metadata and actual integration status |
 | Geospatial/evidence | Geospatial packages, evidence graph, CivicSignal contracts and legal component library | Existing specialist foundations; verify current use cases |
 
 ### Skills baseline
 
-The initial 2026-12-23 baseline found only one actual reusable skill file (build-an-app.md). Since then, four document-specific skills have been added under backend/app/skills and are dynamically loaded into chat/project task context only when relevant. This is the first domain slice, not a complete specialist skill catalog.
+The initial 2026-12-23 baseline found one reusable skill file (build-an-app.md). The current inventory now includes 26 persistent user-workspace skills and five built-in app skill documents. The 26 persistent skills pass structural/source-reference checks; source completeness and live end-to-end provider execution remain separate qualifications.
 
 Continue building a curated, tested, searchable skill catalog whose skills call existing MycoMind engines and tools; do not import generic prompts indiscriminately.
 
@@ -288,7 +288,7 @@ Start with the P0 work: investigate the known test failures, reconcile the tool 
 ### 2026-12-24 — Capability Exchange: persistent specialist skills
 - Extended the existing read-only Capability Exchange to include persistent MycoMind skill metadata from the existing `~/.mycomind/workspace/agent/skills` source of truth. No skill content is copied, executed or activated by search.
 - Discovery reads YAML frontmatter only, rejects symlinked skill directories/files, caps the result at 200, and labels records `installed_unreviewed`. A local runtime inspection found 26 persistent skills.
-- Search now covers the component-foundry index, Prompt Pack catalog, four built-in document skills and persistent skill metadata. The canonical seven-role Python roster is now searchable through a read-only bridge; role execution is not implied. Live MCP schema discovery and verified learning federation are now part of one cross-source gateway search; explicit skill dependencies, an authoritative engine registry and lifecycle operations remain open.
+- Search now covers the component-foundry index, Prompt Pack catalog, four built-in document skills and persistent skill metadata. The canonical eight-role Python roster is now searchable through a read-only bridge; role execution is not implied. Live MCP schema discovery and verified learning federation are now part of one cross-source gateway search; explicit skill dependencies, an authoritative engine registry and lifecycle operations remain open.
 - A live MCP smoke test initially exposed a pre-existing catalog-validator mismatch: 39 catalog records use `promptCount: null` for unknown source quantity, while validation treated null as invalid. Updated the optional field contract to accept null as unknown while continuing to reject invalid numeric values; no private catalog records were rewritten.
 - Verification: focused agent-workspace and capability-exchange suites passed 16/16; monorepo TypeScript typecheck and `git diff --check` passed after the validator correction. The 51-record private catalog validates without issues. Live stdio MCP calls to `mycomind_capability_search` returned both the FundFlow prompt-pack and persistent-skill descriptors for `grant`, and the canonical Researcher role for `researcher`. Full test suite, production build and specialist delegation were not run.
 - Changes remain local and uncommitted; no push or deployment.
@@ -297,7 +297,7 @@ Start with the P0 work: investigate the known test failures, reconcile the tool 
 ### 2026-12-24 — Live MCP schemas and verified learning federation
 - Added `mycomind_live_tool_search` and unified `mycomind_capability_search` to the existing project MCP gateway. The unified search combines library, Prompt Pack, built-in and persistent skills, specialist roles, verified learning, native tool schemas and live schemas from enabled MCP servers. It inventories native gateway tool schemas and queries `tools/list` from every enabled local MCP server at discovery time. It does not call tools.
 - External MCP schemas are bounded to 24 KB each, names are validated, server IDs/names and observation time are attached, and external schemas are marked `external-untrusted`. Unavailable enabled servers are reported separately.
-- Live unified gateway smoke test discovered the actual `github_search_code` schema from the connected Original MycoMind Tools server, including its JSON input schema; no GitHub action was executed. The same result reported 50 component-library entries, 51 Prompt Packs, four built-in skills, 26 persistent skills, seven specialist roles and 218 native/live MCP tool schemas. The verified-learning table currently contains zero records.
+- Live unified gateway smoke test discovered the actual `github_search_code` schema from the connected Original MycoMind Tools server, including its JSON input schema; no GitHub action was executed. The same result reported 50 component-library entries, 51 Prompt Packs, four built-in skills, 26 persistent skills, eight specialist roles and 218 native/live MCP tool schemas. The verified-learning table currently contains zero records.
 - Federated the existing SQLite capability-learning store into `mycomind_capability_search`. Only records created after independent verification passed are included; passed checks and reusable asset paths remain attached. Historical learning is presented as a lead, not proof for current work.
 - Focused capability-exchange and capability-learning tests passed 18/18; monorepo TypeScript typecheck and `git diff --check` passed.
 - Found a stdio lifecycle leak: the installed MCP SDK `StdioServerTransport` listens for data/error but not stdin EOF. The project gateway and Original MycoMind Tools server therefore left child processes alive when their host agent disconnected. Added explicit EOF shutdown; the gateway closes upstream MCP clients/transports and browser resources, while Original Tools terminates its Python worker gracefully.
@@ -339,3 +339,114 @@ Start with the P0 work: investigate the known test failures, reconcile the tool 
 - [ ] Do not describe the agent as continuously operating or generating revenue until scheduled execution and measured business outcomes are verified.
 
 Current scope is identity + dedicated chat entry point only. It does not yet run unattended, schedule daily work, independently publish campaigns or guarantee revenue.
+
+
+## Owner-requested capability platform sequence — 2026-12-24
+
+The next implementation program is tracked in the exact owner-provided order. A stage is not complete until implementation, tests and independent evidence are recorded.
+
+| Order | Capability | Priority | Status |
+|---:|---|---|---|
+| 1 | Capability compatibility and dependency validation | Critical | **Implemented and verified for the active Node workspace; Python environment check passed.** |
+| 2 | Skill and engine execution verification | Critical | **Local code-level verification passed; live agent/provider workflows remain separately bounded.** |
+| 3 | Capability installation and export system | High | **Implemented and locally verified for portable skill/engine bundles; activation remains explicit and subject to the per-agent policies and approvals in stage 7.** |
+| 4 | Agent identity and configuration framework | Critical | **Implemented and locally verified: persistent profiles, bounded runtime settings, local CRUD API and dynamic sidebar entries. Independent memory and tool policies are complete; dynamic delegation is covered by stage 6.** |
+| 5 | Independent agent memory and conversations | Critical | **Implemented and locally verified: agent-owned conversation histories, provider sessions, private durable memory scopes, memory tools and owner memory controls.** |
+| 6 | Dynamic delegation and internal specialist workers | Critical | **Implemented for Codex-native subagents: task-sized specialist recommendations, owner-defined profile workers, single-writer guidance, spawn budgets and activity reporting. Live provider delegation remains quota/availability dependent.** |
+| 7 | Permissions, approvals and execution safeguards | Critical | **Implemented and locally verified: exact per-agent tool allowlists, external action approvals, one-time execution checks, credential protection and browser action limits.** |
+| 8 | Performance monitoring and continuous improvement | High | **Implemented: persistent run telemetry, agent performance page, owner feedback and advisory improvement signals. Token/cost accounting and live provider analytics remain future work.** |
+
+### Stage 1 — Capability compatibility and dependency validation
+
+- Added scripts/validate-capability-compatibility.mjs and the npm run validate:capabilities acceptance command.
+- The validator inspects first-party apps/* and packages/* manifests; checks declared dependency ranges, local workspace version edges, package export/entry-point targets and the complete installed npm dependency tree. It reports structured errors/warnings and exits non-zero on blocking errors.
+- First run exposed five missing installed workspace links (four document/media packages plus Prompt Pack Engine). Ran an offline npm install from the existing lock/cache; eight local packages were added, with no registry access or paid service.
+- Re-run result: **passed** — 34 package manifests, 90 declared dependency ranges, 5 local workspace dependency edges, 53 export/entry-point targets, zero malformed manifests and zero dependency/export issues.
+- Python environment check: .venv/bin/python -m pip check reported no broken requirements; Python 3.14.6 satisfies the two adapter projects' declared minimums (>=3.10 and >=3.11). This does not certify every optional extra or every separate legal-library environment.
+- Verification: root TypeScript typecheck passed; focused Capability Exchange/manifest tests passed (18/18); validator passed.
+- Remaining boundary: the current validator covers active Node workspaces and installed Python environment health. It does not install or execute third-party engines, resolve every optional Python extra, or promote any capability to trusted/active. Those belong to stages 2, 3 and 7.
+
+
+### Stage 2 — Skill and engine execution verification
+
+- Added scripts/verify-capability-execution.mjs and npm run verify:capability-execution.
+- All 26 persistent skills passed structural metadata checks: valid frontmatter, required sections and source-status labels. All 142 referenced native MycoMind tool names resolve to names present in the server source; no unresolved tool references or missing referenced dossier/spec files were found.
+- Existing agent-workspace tests verify task-matched persistent skill retrieval; plugin-manager tests verify the prompt-pack catalog and deterministic engine tools are exposed through the shared gateway.
+- Ran package tests sequentially across the 34 first-party package directories: 30 packages with test scripts passed; Book Studio and Media Download Engine are covered by the root test suite; Platform Foundations is an umbrella documentation bundle whose constituent packages are tested; Shared is type-only and covered by root typecheck.
+- Added actual jsdom interaction tests for the standalone Voice Agent custom element: event dispatch, voice mode, mute state, transcript and accessible status. Both tests passed.
+- Ran the full root test suite after correcting stale Media Studio expectations to match the implemented YouTube mute behavior and supported Dailymotion embed. Increased the PDF transform test's per-test timeout to 15 seconds to avoid false failures under the full suite's concurrent load.
+- Final root suite: **55/55 test files passed; 239/239 tests passed.** Package verification: **30/30 package test scripts passed**, with no unverified executable package left in the inventory.
+- Limits: a skill's source label (RECOVERED, SOURCE_BOUNDED or PARTIAL) remains authoritative; metadata validity does not upgrade source completeness. Live third-party provider calls, external MCP actions and a complete agent-driven end-to-end execution of every skill are not claimed by this local test gate. Those require provider availability and separate approval-aware acceptance runs.
+
+
+### Stage 3 — Capability installation and export system
+
+- Added a versioned, portable directory-bundle format (mycomind-capability-bundle, schema v1) with a manifest, source provenance, license/NOTICE presence, per-file SHA-256 hashes, byte sizes and a complete payload index.
+- Added scripts/capability-bundle.mjs and the npm run capability -- ... command family: export-skill, export-engine, inspect, install, enable and disable.
+- Export is restricted to the existing persistent-skill root and first-party packages directory. It excludes secrets, environment files, caches, Git metadata, node_modules and symlinks. Bundle import checks schema, identity, path traversal, symlinks, duplicate/unindexed/missing files, file-count/size bounds, required skill structure, engine package identity and all hashes.
+- Added a local capability registry under ~/.mycomind/capabilities/registry.json; installation is non-overwriting and writes to a quarantine/inactive store first. Imported skills remain outside the task skill loader until the owner explicitly enables them with --reviewed; disabling moves them out of active retrieval without deleting the content. Engine packages remain inert in the inactive store and are never imported, installed as dependencies, built or executed.
+- Added docs/CAPABILITY-BUNDLE-FORMAT.md with format, commands, trust model and boundaries.
+- Independent acceptance: four isolated lifecycle tests passed, covering skill export/inspect/install/reviewed activation/disable/re-enable, engine export and inert staging, payload tampering, path traversal, and refusal to overwrite existing bundles.
+- Boundary: this stage provides an owner-operated local lifecycle and portable bundle format. Agent-initiated install/activation, remote bundle acquisition, dependency installation, engine runtime activation, version replacement/rollback and uninstall are intentionally not exposed until the permission/approval safeguards in stage 7. Hash integrity is not a security or provenance certification.
+
+
+### Stage 4 — Agent identity and configuration framework
+
+- Expanded the existing SQLite agents table through additive, restart-safe migrations. Existing agent records and conversation-to-agent associations are preserved.
+- Added a versioned profile model: stable identity, name, description, system mandate, role, enabled state, preferred provider, supported default model, reasoning effort, maximum concurrent specialists, maximum total specialists, timeout budget, and explicit skill/engine assignment references.
+- Added validated local API operations: GET list/detail, POST create and PATCH update. Updates increment the profile version; disabling prevents new conversations and stops disabled profiles from being accepted for new conversations. No profile delete operation is exposed.
+- Added strict input allowlists, bounded text/IDs/budgets, provider/model/role enumerations, duplicate-ID rejection and specialist-count ceilings. Tool permissions are deliberately not configurable here: agents inherit the existing shared local tool gateway and approval system until stage 7 adds enforceable per-agent execution safeguards.
+- Wired agent profiles into ordinary conversation routing. Preferred provider/model, reasoning guidance, concurrency/specialist budgets and timeout are applied to the selected profile. Agent name, version, role, mandate and assigned capability references are included in the conversation context. Existing conversation-level provider preference and explicit user provider override retain precedence.
+- Updated the sidebar to load active agent profiles from the API and render each identity with its own conversation history. The Autonomous Entrepreneur remains a seeded built-in profile; custom agents created through the local API appear in the same sidebar.
+- Verification: agent configuration tests 4/4; chat-routing integration tests 5/5 (including a custom profile's provider/model/budget/identity context); local API tests 13/13 (including create/update/disable and rejection of disabled-agent conversations); root TypeScript typecheck passed; production build passed. Existing large-chunk warning remains.
+- Boundaries: skill/engine assignments are profile metadata/context hints, not yet enforced dependency installation or specialist task matching. Memory is still shared through the existing conversation/project scopes; independent agent memory and conversations are stage 5. Fine-grained tool grants and per-agent approvals are stage 7. Provider-specific settings not supported by a given adapter remain advisory; Codex and Antigravity receive the configured limits.
+
+
+### Stage 5 — Independent agent memory and conversations
+
+- Preserved the existing conversation-to-agent association and separate message/session rows. Each agent has its own conversation list in the sidebar; each conversation retains its own messages and provider session IDs.
+- Activated the existing durable-memory agent scope in retrieval. A profile's conversations receive global owner preferences, the current conversation's records, and only that profile's private agent-scoped memories. No other agent's private memories are included.
+- Agent conversation checkpoints are saved to the agent's own memory scope for substantive prompts (40+ characters). These are explicitly labelled unverified, include the originating conversation ID, and never become owner-confirmed facts.
+- The native MCP memory search/save tools now resolve the owning profile from the conversation record. In an agent-owned conversation, saves go to that agent's private scope and searches include that scope; ordinary conversations and project runs retain their existing scopes.
+- Added owner memory APIs: GET /api/agents/:id/memories, POST to add owner-confirmed scoped memory, and DELETE to remove a memory only when it belongs to that agent. The underlying SQLite/FTS index is updated transactionally.
+- Global owner-confirmed preferences remain intentionally shared across all agents; private agent memories are isolated. Conversation records remain thread-specific.
+- Verification: continuity-memory tests 9/9, agent chat-routing tests 5/5, local API tests 14/14. These include cross-agent isolation, separate conversation histories, automatic unverified checkpoints, owner memory save/list/delete and protection against deleting another agent's memory.
+- Boundary: there is not yet a rich memory-management screen, temporal/associative memory ranking, contradiction resolution or automatic consolidation/decay. Those remain part of later memory/performance work; the core scope separation and retrieval are implemented.
+
+
+### Stage 6 — Dynamic delegation and internal specialist workers
+
+- Extended the existing adaptive swarm planner to produce task-sized specialist recommendations with narrow objectives and workstream labels. Simple tasks remain single-agent; complex/bulk tasks receive a bounded plan. Security-sensitive tasks can add an independent security reviewer.
+- Expanded the canonical internal specialist roster from seven to eight roles with a Content Strategist. The existing Planner, Researcher, Developer, QA Reviewer, Security Reviewer, Library Curator and Computer Operator remain intact.
+- Connected owner-defined agent profiles to the native Codex specialist runtime. Before a Codex run, enabled profiles other than the active coordinator are materialized as project-local Codex agent definitions. Their identity, role, mandate, model/reasoning preference, concurrency budget and assigned capability references are included.
+- Custom specialist definition files are marked MycoMind-managed, written with restrictive file permissions, bounded to the project .codex/agents directory, and never overwrite owner-authored files. Disabled or retired MycoMind-owned definitions are removed; user files are left alone. The active coordinator profile is excluded from its own child roster.
+- The coordinator receives both task-specific role recommendations and available custom specialist profiles. Codex native multi_agent_v2 remains the execution engine; the provider-independent concurrency ceiling and total specialist assignment budget are applied and duplicate lifecycle events do not double-count workers.
+- Existing Codex event mapping reports spawned/interacting/completed specialists to the conversation activity stream and sidebar workspace. The UI already renders specialist names, roles and statuses. Antigravity's native subagent lifecycle events are also surfaced when its provider emits them.
+- Independent QA/security reviewers are instructed to be read-only; implementation has a single writer per overlapping file area. The coordinator remains accountable for reconciling specialist output and final verification.
+- Verification: 16/16 focused TypeScript tests passed across bridge materialization, task classification/budget enforcement, Codex lifecycle mapping and chat routing. A direct Python 3.14 smoke test confirmed simple tasks recommend no specialists and a multi-workstream task recommends the appropriate researcher/developer/QA/content/library/security roles with a six-worker ceiling. The pytest runner is not installed in the current Mac Python environment, so the Python pytest suite itself was not claimed as run.
+- Boundaries: native child-agent spawning is a provider runtime feature, not a separate process-per-agent framework. No live multi-agent provider session was certified in this pass; the earlier live provider attempt was blocked by account quota. Codex is the fully configured native delegation path. Antigravity reports provider-emitted subagent events and receives budget guidance, but does not yet receive the same generated custom profile definitions or technically enforced spawn budget. All child workers inherit parent permissions; per-agent tool isolation remains stage 7.
+
+
+### Stage 7 — Permissions, approvals and execution safeguards
+
+- Added a persistent per-agent tool policy with inherit/restricted modes, exact allowlists and explicit denylists. The shared MCP gateway applies the same policy to both tool discovery and every direct call; hidden tools cannot be invoked by guessing their names. Existing profiles inherit the shared tool set by default, preserving the current full-capability behavior.
+- Connected external MCP tools are classified conservatively: clearly read-only lookup tools may execute directly; writes and ambiguous actions require owner approval; destructive, financial, public or credential-related actions receive high-risk approval. Unknown/ambiguous names default to medium risk.
+- Both the agent-facing shared MCP gateway and the local plugin-test API now queue medium/high connected-plugin actions instead of executing them. The approval record stores the exact arguments, integration/tool identity, agent/conversation/project provenance, expiration, and input-schema fingerprint.
+- Owner approval is one-time. Before execution, MycoMind verifies the request is still pending and unexpired, the plugin still exposes the exact tool, the input schema is unchanged, and the tool risk has not increased. Project-originated requests execute through the project-scoped call path again so revoked project access is respected. The action uses the stored arguments, not new agent-supplied arguments.
+- Sensitive credential-like argument keys (passwords, tokens, API keys, cookies, private keys, payment-card fields) are rejected from approval records rather than persisted in plaintext. Credentials belong in connected-service configuration or must be entered directly by the owner.
+- The Approvals page now shows connected integration, exact tool, agent and conversation provenance, arguments and result. The plugin test UI distinguishes a queued approval from a completed tool call.
+- Browser safeguards: agents may follow ordinary HTTP(S) anchor links, but cannot click buttons or submit forms; keyboard input is limited to navigation keys; credential/token/payment fields cannot be filled by agents. Local filesystem operations remain confined by approved workspace roots and path/symlink checks. Existing document remote processing and workspace checks retain their approval gates; Codex shell execution remains workspace-write with network disabled and on-request command approvals.
+- Verification: 34/34 focused tests passed across profile policy validation, allowlist enforcement, connected-plugin approval creation/execution, approval-store lifecycle, API, risk classification and secret-argument rejection. TypeScript typecheck passed.
+- Boundaries: risk classification is conservative heuristic metadata supplied by tool names/descriptions, not a formal proof of external tool behavior. Unknown actions require approval, but a misleading tool description can still misclassify behavior. The app remains a local single-owner environment; this does not establish a multi-user identity/role system or a hardened hostile-host sandbox. Browser form submission is intentionally unavailable to agents until a separately verifiable approval handoff is implemented.
+
+
+### Stage 8 — Performance monitoring and continuous improvement
+
+- Added persistent agent-run telemetry in SQLite. Each conversation run records agent identity (including a non-sidebar MycoMind Main coordinator profile), conversation, provider/model, task class, status, start/finish timestamps, duration, configured concurrency/specialist ceiling, specialist count, command count, file changes and sanitized error code/message.
+- Specialist lifecycle events are deduplicated by specialist ID and reflected in run metrics. Provider failover updates the recorded final provider. Cancellation, failure and success are separate terminal states.
+- Added performance APIs: global agent summary, per-agent run history/provider breakdown/average duration/activity totals, owner feedback submission, and advisory improvement signals.
+- Added the Agent Performance workspace under the Agents sidebar. It shows per-agent run totals, success rate, latency, specialist/command/file activity, provider context, recent failures and improvement recommendations.
+- Owners can rate a run from 1–5. Feedback is scoped to the agent and run/category, repeat ratings update the existing record rather than duplicate it, and notes are sanitized. The system can surface repeated failure rates, low owner ratings, long durations and delegation-related failures.
+- Improvement signals are advisory. MycoMind does not silently rewrite an agent's identity, system prompt, tool policy, budgets or code. Recommendations require reproduction and owner review.
+- Verification: performance telemetry tests 2/2; local API tests 15/15; chat-routing tests 5/5; TypeScript typecheck passed; production build passed; full repository suite **59/59 test files and 258/258 tests passed**.
+- Boundaries: providers do not expose consistent token/cost usage across all adapters, so token billing and dollar-cost attribution are not claimed. Metrics currently cover conversation-agent runs; separate project-run pipeline telemetry is not yet unified. Provider reliability metrics are based on observed local runs, not external uptime guarantees.

@@ -21,14 +21,14 @@ export async function* runCodexAdapter(
   onThreadId: (threadId: string) => void,
   selectedModel: string | undefined,
   workspaceContext: string,
-  agentOptions: { maxConcurrentAgents?: number; taskClass?: AgentTaskClass; taskHandoffId?: string; researchMode?: boolean } = {}
+  agentOptions: { maxConcurrentAgents?: number; maxSpecialists?: number; timeoutMs?: number; reasoningEffort?: 'low'|'medium'|'high'; taskClass?: AgentTaskClass; taskHandoffId?: string; researchMode?: boolean } = {}
 ): AsyncGenerator<AdapterEvent> {
   const mcpServers = codexMcpServers(workspaceContext, agentOptions.taskHandoffId);
   // Prefer the class derived from the raw user request; the composed prompt also
   // contains internal instructions whose words must not change task policy.
   const taskClass = resolveCodexTaskClass(prompt, agentOptions);
   const configuredTimeout = Number(process.env.MYCOMIND_AGENT_TIMEOUT_MS);
-  const profile = resolveAgentModelProfile({ taskClass, configuredModel: resolveSubagentModel(), requestedConcurrency: agentOptions.maxConcurrentAgents, configuredTimeoutMs: configuredTimeout });
+  const profile = resolveAgentModelProfile({ taskClass, configuredModel: resolveSubagentModel(), requestedConcurrency: agentOptions.maxConcurrentAgents, requestedSpecialists: agentOptions.maxSpecialists, configuredTimeoutMs: agentOptions.timeoutMs || configuredTimeout, configuredReasoningEffort: agentOptions.reasoningEffort });
   const maxConcurrentAgents = profile.maxConcurrentAgents;
   // Keep the coordinator model selected by the user; specialist policy is provider-independent.
   const subagentModel = profile.model;

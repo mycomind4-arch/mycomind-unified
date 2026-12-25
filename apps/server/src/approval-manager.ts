@@ -1,4 +1,5 @@
-import { callPluginTool } from './plugin-manager';
+import { callPluginTool, callProjectMcpTool, getPluginTools } from './plugin-manager';
+import { classifyConnectedToolRisk, toolSchemaFingerprint } from './tool-risk';
 import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
@@ -42,6 +43,29 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), process };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved workspace check failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.plugin_id && row.plugin_tool_name) {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This connected-plugin approval could not be consumed.');
+    try {
+      const tools = await getPluginTools(row.plugin_id) as Array<{ name: string; description: string; inputSchema: unknown }>;
+      const spec = tools.find(tool => tool.name === row.plugin_tool_name);
+      if (!spec) throw new Error('The connected plugin no longer exposes the approved tool.');
+      if (row.tool_schema_hash && toolSchemaFingerprint(spec.inputSchema) !== row.tool_schema_hash) throw new Error('The connected tool schema changed after approval; request a new approval.');
+      const currentRisk = classifyConnectedToolRisk(spec.name, spec.description);
+      const riskRank = { low: 0, medium: 1, high: 2 } as const;
+      if (riskRank[currentRisk] > riskRank[row.risk]) throw new Error('The connected tool risk increased after approval; request a new approval.');
+      const args = JSON.parse(row.args_json) as Record<string, unknown>;
+      const result = (row.project_id && row.project_id !== 'global'
+        ? await callProjectMcpTool(row.project_id, row.plugin_id, row.plugin_tool_name, args)
+        : await callPluginTool(row.plugin_id, row.plugin_tool_name, args)) as { isError?: boolean; content?: Array<{ text?: string }> };
+      if (result?.isError) throw new Error(result.content?.map(item => item.text || '').join('\n') || 'Connected plugin returned an error.');
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved connected-plugin action failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

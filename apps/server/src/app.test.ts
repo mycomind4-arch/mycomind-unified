@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { db, schema } from './db';
 import { eq } from 'drizzle-orm';
 import { sqlite } from './db';
-import { createConversation } from './ai-provider';
+import { createConversation, listConversationMessages, saveConversationMessage } from './ai-provider';
+import { finishAgentRun, startAgentRun } from './agent-performance';
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from './conversation-activity';
 describe('MycoMind local API', () => {
   it('reports local-only health', async () => { const response = await app.request('/health'); expect(response.status).toBe(200); await expect(response.json()).resolves.toMatchObject({ ok: true, localOnly: true }); });
@@ -43,6 +44,92 @@ describe('MycoMind local API', () => {
     const response = await app.request('/api/ai/text', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'Write a paragraph.' }) });
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining('Connect OpenRouter') });
+  });
+  it('creates, configures and disables independent agent identities through the local API', async () => {
+    const created = await app.request('/api/agents', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'API Researcher', description: 'Researches a task and checks evidence.',
+        systemPrompt: 'You are an independent research specialist. Cite sources and report uncertainty.',
+        role: 'research', preferredProvider: 'antigravity', maxConcurrentAgents: 2, maxSpecialists: 1
+      })
+    });
+    expect(created.status).toBe(201);
+    const payload = await created.json() as { agent: { id: string; version: number; role: string } };
+    expect(payload.agent).toMatchObject({ version: 1, role: 'research' });
+    const detail = await app.request('/api/agents/' + payload.agent.id);
+    expect(detail.status).toBe(200);
+    const updated = await app.request('/api/agents/' + payload.agent.id, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabled: false })
+    });
+    expect(updated.status).toBe(200);
+    await expect(updated.json()).resolves.toMatchObject({ agent: { enabled: false, version: 2 } });
+    const blockedConversation = await app.request('/api/conversations', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Disabled agent', agentId: payload.agent.id })
+    });
+    expect(blockedConversation.status).toBe(404);
+    const invalid = await app.request('/api/agents', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Bad', description: 'Bad profile', systemPrompt: 'Too short', role: 'root' })
+    });
+    expect(invalid.status).toBe(400);
+    sqlite.prepare('DELETE FROM agents WHERE id=?').run(payload.agent.id);
+  });
+  it('keeps agent conversations and owner-confirmed agent memories isolated by identity', async () => {
+    const one = await app.request('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Private Researcher', description: 'Maintains research continuity.', systemPrompt: 'You are a private research agent. Keep its memories scoped to this identity.' }) });
+    const two = await app.request('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Private Builder', description: 'Maintains build continuity.', systemPrompt: 'You are a private build agent. Keep its memories scoped to this identity.' }) });
+    const a = (await one.json() as any).agent;
+    const b = (await two.json() as any).agent;
+    try {
+      const saved = await app.request('/api/agents/' + a.id + '/memories', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Research preference', content: 'Prioritize primary sources and preserve citations.', memoryType: 'preference' }) });
+      expect(saved.status).toBe(201);
+      const memory = (await saved.json() as any).memory;
+      expect(memory).toMatchObject({ scope_type: 'agent', scope_id: a.id, confidence: 'confirmed', source: 'owner_agent_memory' });
+      const listA = await app.request('/api/agents/' + a.id + '/memories');
+      const listB = await app.request('/api/agents/' + b.id + '/memories');
+      expect((await listA.json() as any).memories.map((item: any) => item.id)).toContain(memory.id);
+      expect((await listB.json() as any).memories.map((item: any) => item.id)).not.toContain(memory.id);
+      const blockedDelete = await app.request('/api/agents/' + b.id + '/memories/' + memory.id, { method: 'DELETE' });
+      expect(blockedDelete.status).toBe(404);
+      const deleted = await app.request('/api/agents/' + a.id + '/memories/' + memory.id, { method: 'DELETE' });
+      expect(deleted.status).toBe(200);
+      const threadA = createConversation('Research thread', a.id);
+      const threadB = createConversation('Build thread', b.id);
+      saveConversationMessage(threadA.id, 'user', 'Research-only prompt', null, null);
+      expect(listConversationMessages(threadB.id)).toHaveLength(0);
+      expect(listConversationMessages(threadA.id)).toHaveLength(1);
+      sqlite.prepare('DELETE FROM conversations WHERE id IN (?,?)').run(threadA.id, threadB.id);
+    } finally {
+      sqlite.prepare('DELETE FROM agents WHERE id IN (?,?)').run(a.id, b.id);
+    }
+  });
+  it('exposes agent performance, owner feedback and improvement signals through the local API', async () => {
+    const created = await app.request('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Performance Agent', description: 'Tracks its task quality and execution.', systemPrompt: 'You are a performance test agent. Record accurate outcomes and explain uncertainty.', role: 'general' }) });
+    const agent = (await created.json() as any).agent;
+    try {
+      const conversation = createConversation('Performance API thread', agent.id);
+      const runId = startAgentRun({ agentId: agent.id, conversationId: conversation.id, provider: 'codex', model: 'gpt-6-luna', taskClass: 'general', maxConcurrentAgents: 1, maxSpecialists: 0 });
+      finishAgentRun(runId, { status: 'succeeded', provider: 'codex', model: 'gpt-6-luna', durationMs: 1250 });
+      const metrics = await app.request('/api/agents/' + agent.id + '/metrics?days=30');
+      expect(metrics.status).toBe(200);
+      await expect(metrics.json()).resolves.toMatchObject({ summary: { totalRuns: 1, successfulRuns: 1 } });
+      const invalidRunFeedback = await app.request('/api/agents/' + agent.id + '/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: 'another-agents-run', rating: 5, category: 'quality' }) });
+      expect(invalidRunFeedback.status).toBe(404);
+      const feedback = await app.request('/api/agents/' + agent.id + '/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId, rating: 5, category: 'quality', note: 'Clear and accurate.' }) });
+      expect(feedback.status).toBe(201);
+      const improvements = await app.request('/api/agents/' + agent.id + '/improvements?days=30');
+      expect(improvements.status).toBe(200);
+      await expect(improvements.json()).resolves.toHaveProperty('signals');
+      const summary = await app.request('/api/agent-performance?days=30');
+      expect(summary.status).toBe(200);
+      expect((await summary.json() as any).agents.some((row: any) => row.id === agent.id)).toBe(true);
+      sqlite.prepare('DELETE FROM conversations WHERE id=?').run(conversation.id);
+      sqlite.prepare('DELETE FROM agent_feedback WHERE run_id=?').run(runId);
+      sqlite.prepare('DELETE FROM agent_runs WHERE id=?').run(runId);
+    } finally {
+      sqlite.prepare('DELETE FROM agent_feedback WHERE agent_id=?').run(agent.id);
+      sqlite.prepare('DELETE FROM agents WHERE id=?').run(agent.id);
+    }
   });
   it('lists projects as a collection', async () => { const response = await app.request('/api/projects'); expect(response.status).toBe(200); await expect(response.json()).resolves.toHaveProperty('projects'); });
   it('returns shared local-user MCP access for every project without per-project grants', async () => {

@@ -20,6 +20,10 @@ import type { AgentTaskClass } from './agent-runtime';
 
 export type CodingAgentOptions = {
   maxConcurrentAgents?: number;
+  maxSpecialists?: number;
+  timeoutMs?: number;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+  model?: string;
   taskClass?: AgentTaskClass;
   taskHandoffId?: string;
   researchMode?: boolean;
@@ -155,7 +159,7 @@ export async function* runCodingAgentWithFailover(args: {
       const stream = provider === 'codex'
         ? runCodexAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.selectedModel, args.workspaceContext, args.agentOptions)
         : provider === 'antigravity'
-          ? runAntigravityAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.agentOptions, args.workspaceContext, args.antigravityAccountEnvironment || getActiveAntigravityAccountEnvironment())
+          ? runAntigravityAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), { ...args.agentOptions, model: args.selectedModel || args.agentOptions?.model }, args.workspaceContext, args.antigravityAccountEnvironment || getActiveAntigravityAccountEnvironment())
           : provider === 'gemini-cli'
             ? runGeminiCliAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id))
             : runOllamaAdapter(args.prompt, args.signal);

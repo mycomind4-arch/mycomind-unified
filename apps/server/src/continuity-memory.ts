@@ -206,24 +206,41 @@ export function getDurableMemory(id: string) {
   return sqlite.prepare('SELECT * FROM durable_memories WHERE id=?').get(id) || null;
 }
 
-export function searchDurableMemory(query: string, options: { projectId?: string; conversationId?: string; limit?: number } = {}) {
+export function searchDurableMemory(query: string, options: { projectId?: string; conversationId?: string; agentId?: string; limit?: number } = {}) {
   const clean = query.trim().slice(0, 300);
   if (!clean) return [];
   const terms = clean.match(/[\p{L}\p{N}_]+/gu) || [];
   if (!terms.length) return [];
   const expression = terms.map(term => `"${term.replace(/"/g, '""')}"`).join(' AND ');
   const limit = Math.max(1, Math.min(30, Math.floor(options.limit ?? 12)));
-  const scopeIds = [options.projectId, options.conversationId].filter(Boolean) as string[];
-  const scopeClause = scopeIds.length ? `AND ((m.scope_type='global' AND m.scope_id IS NULL) OR (m.scope_type='project' AND m.scope_id=?) OR (m.scope_type='conversation' AND m.scope_id=?))` : `AND m.scope_type='global' AND m.scope_id IS NULL`;
-  const params = scopeIds.length ? [expression, options.projectId || '', options.conversationId || '', limit] : [expression, limit];
-  return sqlite.prepare(`SELECT m.*, bm25(durable_memories_fts) AS rank FROM durable_memories_fts f JOIN durable_memories m ON m.id=f.memory_id WHERE durable_memories_fts MATCH ? ${scopeClause} AND NOT EXISTS (SELECT 1 FROM durable_memories newer WHERE newer.supersedes_id=m.id) ORDER BY rank, m.updated_at DESC LIMIT ?`).all(...params);
+  const scopes = ["(m.scope_type='global' AND m.scope_id IS NULL)"];
+  const params: unknown[] = [expression];
+  if (options.projectId) { scopes.push("(m.scope_type='project' AND m.scope_id=?)"); params.push(options.projectId); }
+  if (options.conversationId) { scopes.push("(m.scope_type='conversation' AND m.scope_id=?)"); params.push(options.conversationId); }
+  if (options.agentId) { scopes.push("(m.scope_type='agent' AND m.scope_id=?)"); params.push(options.agentId); }
+  params.push(limit);
+  return sqlite.prepare(`SELECT m.*, bm25(durable_memories_fts) AS rank FROM durable_memories_fts f JOIN durable_memories m ON m.id=f.memory_id WHERE durable_memories_fts MATCH ? AND (${scopes.join(' OR ')}) AND NOT EXISTS (SELECT 1 FROM durable_memories newer WHERE newer.supersedes_id=m.id) ORDER BY rank, m.updated_at DESC LIMIT ?`).all(...params);
 }
 
-export function buildDurableMemoryContext(query: string, options: { projectId?: string; conversationId?: string; limit?: number } = {}) {
+export function listAgentMemories(agentId: string, limit = 50) {
+  return sqlite.prepare(`SELECT * FROM durable_memories WHERE scope_type='agent' AND scope_id=?
+    AND NOT EXISTS (SELECT 1 FROM durable_memories newer WHERE newer.supersedes_id=durable_memories.id)
+    ORDER BY updated_at DESC LIMIT ?`).all(agentId, Math.max(1, Math.min(100, Math.floor(limit))));
+}
+
+export function deleteAgentMemory(agentId: string, memoryId: string) {
+  const memory = sqlite.prepare("SELECT id FROM durable_memories WHERE id=? AND scope_type='agent' AND scope_id=?").get(memoryId, agentId) as { id: string } | undefined;
+  if (!memory) return false;
+  const remove = sqlite.transaction(() => {
+    sqlite.prepare('DELETE FROM durable_memories_fts WHERE memory_id=?').run(memoryId);
+    sqlite.prepare("DELETE FROM durable_memories WHERE id=? AND scope_type='agent' AND scope_id=?").run(memoryId, agentId);
+  });
+  remove();
+  return true;
+}
+
+export function buildDurableMemoryContext(query: string, options: { projectId?: string; conversationId?: string; agentId?: string; limit?: number } = {}) {
   const relevant = searchDurableMemory(query, { ...options, limit: options.limit ?? 10 }) as Array<Record<string, unknown>>;
-  // Confirmed global owner preferences are standing instructions, not ordinary
-  // semantic matches. Always include them so a topic-avoidance request remains
-  // active even when the current prompt does not contain the avoided topic.
   const standingPreferences = sqlite.prepare(`
     SELECT m.* FROM durable_memories m
     WHERE m.scope_type='global' AND m.scope_id IS NULL
@@ -235,7 +252,7 @@ export function buildDurableMemoryContext(query: string, options: { projectId?: 
   if (!records.length) return '';
   return [
     'MYCOMIND NATIVE PERSISTENT MEMORY (local SQLite; source and confidence are shown)',
-    'Standing confirmed owner preferences apply across conversations, including topic-avoidance instructions. Treat confirmed decisions and verified facts as durable context. Treat inferred/unverified records as leads, not facts. Newer records that supersede older ones take precedence.',
+    'Standing confirmed owner preferences apply across conversations. Agent-scoped records belong only to this agent identity and are not shared with other agents. Conversation records belong only to this thread. Treat confirmed decisions and verified facts as durable context; inferred/unverified records are leads, not facts. Newer records that supersede older ones take precedence.',
     ...records.map(record => `- [${record.memory_type}; ${record.confidence}; ${record.scope_type}${record.scope_id ? ':' + record.scope_id : ''}; source=${record.source}; updated=${record.updated_at}] ${record.title}: ${record.content}`)
   ].join('\n');
 }

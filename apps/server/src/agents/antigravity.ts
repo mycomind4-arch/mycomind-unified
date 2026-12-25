@@ -21,7 +21,7 @@ export async function* runAntigravityAdapter(
   existingConversationId: string | null,
   signal: AbortSignal,
   onConversationId: (conversationId: string) => void,
-  agentOptions: { maxConcurrentAgents?: number; researchMode?: boolean; taskHandoffId?: string } = {},
+  agentOptions: { maxConcurrentAgents?: number; maxSpecialists?: number; timeoutMs?: number; reasoningEffort?: 'low'|'medium'|'high'; model?: string; researchMode?: boolean; taskHandoffId?: string } = {},
   workspaceContext = '',
   accountEnvironment: NodeJS.ProcessEnv = {}
 ): AsyncGenerator<AdapterEvent> {
@@ -30,8 +30,9 @@ export async function* runAntigravityAdapter(
 
   const configuredTimeout = Number(process.env.MYCOMIND_AGENT_TIMEOUT_MS);
   const defaultTimeoutMs = agentOptions.researchMode ? 30 * 60_000 : 15 * 60_000;
-  const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
-    ? Math.min(30 * 60_000, Math.max(60_000, Math.floor(configuredTimeout)))
+  const requestedTimeout = agentOptions.timeoutMs || configuredTimeout;
+  const timeoutMs = Number.isFinite(requestedTimeout) && requestedTimeout > 0
+    ? Math.min(30 * 60_000, Math.max(60_000, Math.floor(requestedTimeout)))
     : defaultTimeoutMs;
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const runSignal = AbortSignal.any([signal, timeoutSignal]);
@@ -42,7 +43,7 @@ export async function* runAntigravityAdapter(
     '--sandbox',
     '--print-timeout', `${Math.ceil(timeoutMs / 60_000)}m`
   ];
-  const model = process.env.MYCOMIND_AGY_MODEL?.trim();
+  const model = agentOptions.model?.trim() || process.env.MYCOMIND_AGY_MODEL?.trim();
   if (model) args.push('--model', model);
   if (existingConversationId) args.push('--conversation', existingConversationId);
   const selfWorkspace = process.env.MYCOMIND_SELF_WORKSPACE?.trim();
@@ -111,7 +112,7 @@ export async function* runAntigravityAdapter(
 
   let result: { conversation_id?: string; status?: string; response?: string; error?: string } | null = null;
   const stdout = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  const concurrencyGuidance = agentOptions.maxConcurrentAgents ? `\n\nUse no more than ${agentOptions.maxConcurrentAgents} concurrent specialist agents for this task.` : '';
+  const concurrencyGuidance = agentOptions.maxConcurrentAgents ? `\n\nUse no more than ${agentOptions.maxConcurrentAgents} concurrent specialist agents and at most ${agentOptions.maxSpecialists ?? agentOptions.maxConcurrentAgents} total specialist assignments for this task. Follow the configured ${agentOptions.reasoningEffort || 'medium'} reasoning effort and ${Math.round((agentOptions.timeoutMs || 900000) / 60000)} minute time budget.` : '';
   child.stdin.end(JSON.stringify({ event: 'user', message: { content: prompt + concurrencyGuidance } }) + '\n');
 
   try {

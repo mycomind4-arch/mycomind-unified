@@ -26,6 +26,19 @@ def plan_swarm(task: str) -> dict[str, Any]:
     matched = [name for name, words in DIMENSIONS.items() if any(w in text for w in words)]
     bulk = bool(BULK.search(text))
     complexity = len(matched) + (2 if bulk else 0)
+    specialist_map = {
+        'research': ('mycomind_researcher', 'Researcher', 'Collect independent, source-grounded findings and counter-evidence.'),
+        'implementation': ('mycomind_developer', 'Developer', 'Own one isolated implementation workstream and add focused tests.'),
+        'verification': ('mycomind_qa_reviewer', 'QA Reviewer', 'Independently inspect acceptance criteria, behavior and regressions without editing.'),
+        'content': ('mycomind_content_strategist', 'Content Strategist', 'Structure the requested written deliverable and verify claims against supplied evidence.'),
+        'data': ('mycomind_library_curator', 'Library Curator', 'Find compatible reusable packages, datasets and source assets; report provenance and constraints.')
+    }
+    suggested_specialists = [
+        {'agent': specialist_map[dimension][0], 'name': specialist_map[dimension][1], 'workstream': dimension, 'objective': specialist_map[dimension][2]}
+        for dimension in matched if dimension in specialist_map
+    ]
+    if 'security' in text or 'permission' in text or 'credential' in text:
+        suggested_specialists.append({'agent': 'mycomind_security_reviewer', 'name': 'Security Reviewer', 'workstream': 'security', 'objective': 'Independently review trust boundaries, secrets, authorization and unsafe execution.'})
     if complexity <= 1 and not bulk:
         cap, mode = 1, "single-agent"
     elif complexity <= 2:
@@ -40,6 +53,7 @@ def plan_swarm(task: str) -> dict[str, Any]:
         "mode": mode,
         "max_concurrent_agents": cap,
         "suggested_workstreams": matched,
+        "suggested_specialists": suggested_specialists[:6],
         "bulk_work_detected": bulk,
         "parallelism_reason": (
             "Parallelize only independent work that shortens the critical path; "
@@ -57,6 +71,8 @@ def coordinator_instructions(plan: dict[str, Any]) -> str:
     return f"""ADAPTIVE SWARM POLICY
 Task sizing recommendation: {plan['mode']}; maximum concurrent specialist threads for this run: {cap}.
 Potential independent workstreams: {workstreams}.
+Suggested specialist matches: {', '.join(item['name'] + ' (' + item['workstream'] + ')' for item in plan.get('suggested_specialists', [])) or 'none; remain coordinator-led'}.
+These are recommendations, not mandatory spawns. Assign only specialists whose independent output shortens the critical path or materially improves quality. Give each a narrow objective, acceptance criteria and explicit read-only/writer boundary.
 You are the accountable coordinator. Decide whether delegation is actually useful.
 Create temporary, task-specific specialist assignments when the task needs expertise or independent parallel work; do not force the permanent roster onto every task. Give each specialist a narrow objective, relevant context only, expected artifact/answer, and a clear boundary. Keep independent investigations in parallel; sequence dependent implementation steps. Use separate specialist contexts and send concise findings/artifacts back to the coordinator, not entire transcripts.
 For code changes, assign one writer per overlapping file area. Have independent reviewers inspect after implementation. Reconcile conflicting findings before reporting.

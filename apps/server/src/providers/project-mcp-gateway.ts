@@ -20,6 +20,9 @@ import { ensureGitHubToken, getEnabledPluginRuntimeConfigurations, getPluginRunt
 import { listApprovedFilesystemRoots, listApprovedDirectory, readApprovedFile, writeApprovedFile, createApprovedFile, createApprovedDirectory, moveApprovedFile, searchApprovedFiles, copyApprovedFile } from './local-filesystem';
 import { documentTools, callDocumentTool } from './document-tools';
 import { createToolApproval } from '../approval-store';
+import { getAgentProfile } from '../agents/agent-config';
+import { isAgentToolAllowed } from '../agents/agent-tool-policy';
+import { classifyConnectedToolRisk, requestConnectedToolApproval, toolSchemaFingerprint } from '../tool-risk';
 import { getWorkspaceCheckPlan } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
 import { searchWeb } from '../web-search';
@@ -32,7 +35,7 @@ import { describeCapabilities, describeBuiltinSkills, describePersistentSkills, 
 import { validatePackCatalog, type PromptPackRecord } from '../../../../packages/prompt-pack-engine/src/index';
 import { missingCapabilityManifest, parsePackageJsonManifest, parsePyProjectManifest, resolveInternalDependencyEdges, type CapabilityManifestMetadata } from './capability-manifests';
 
-type GatewayTool = { serverId: string; toolName: string };
+type GatewayTool = { serverId: string; toolName: string; pluginName: string };
 type Upstream = { client: Client; transport: StdioClientTransport };
 
 // A gateway is scoped to exactly one managed project or one private conversation.
@@ -62,8 +65,8 @@ const filesystemTools = [
 // Agents may search shared global memory and their current workspace scope.
 // Agent-created records are always tentative; only owner APIs can create confirmed decisions.
 const memoryTools = [
-  { name: 'mycomind_memory_search', description: 'Search MycoMind persistent memory. Results include source and confidence; older superseded records are excluded. Searches global memory plus only this project or conversation.', inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['query'], additionalProperties: false } },
-  { name: 'mycomind_memory_save', description: 'Save a tentative project/conversation finding, fact, checkpoint or handoff to MycoMind local persistent memory. Agent-created entries are always marked unverified and cannot replace owner-confirmed global decisions.', inputSchema: { type: 'object', properties: { title: { type: 'string', minLength: 1, maxLength: 240 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, memoryType: { type: 'string', enum: ['project_fact','finding','checkpoint','handoff','observation'] } }, required: ['title','content','memoryType'], additionalProperties: false } }
+  { name: 'mycomind_memory_search', description: 'Search MycoMind persistent memory. Results include source and confidence; older superseded records are excluded. Agent conversations additionally search that agent private memory, isolated from other agent identities.', inputSchema: { type: 'object', properties: { query: { type: 'string', minLength: 1, maxLength: 300 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['query'], additionalProperties: false } },
+  { name: 'mycomind_memory_save', description: 'Save a tentative project/conversation finding, fact, checkpoint or handoff to MycoMind local persistent memory. In an agent-owned conversation, the record is saved only to that agent private memory scope. Agent-created entries are always marked unverified and cannot replace owner-confirmed global decisions.', inputSchema: { type: 'object', properties: { title: { type: 'string', minLength: 1, maxLength: 240 }, content: { type: 'string', minLength: 1, maxLength: 12000 }, memoryType: { type: 'string', enum: ['project_fact','finding','checkpoint','handoff','observation'] } }, required: ['title','content','memoryType'], additionalProperties: false } }
 ];
 
 const webTools = [
@@ -102,9 +105,9 @@ async function callReasoningTool(name:string,args:Record<string,unknown>) {
 const browserTools = [
   { name: 'mycomind_browser_navigate', description: 'Open a website in MycoMind’s controlled browser. Supports local MycoMind development URLs and public HTTP(S) websites. Private LAN addresses are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
   { name: 'mycomind_browser_inspect', description: 'Read the current browser page title, URL, visible text and interactive elements.', inputSchema: { type: 'object', properties: { maxText: { type: 'integer', minimum: 100, maximum: 20000 } }, additionalProperties: false } },
-  { name: 'mycomind_browser_click', description: 'Click an element in the current browser page using a CSS selector or Playwright text selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
+  { name: 'mycomind_browser_click', description: 'Follow a normal HTTP(S) link only. Buttons, form submission and other potentially consequential clicks are blocked; the agent must ask the owner to perform them.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
   { name: 'mycomind_browser_fill', description: 'Fill a form field in the current browser page using a CSS selector.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 }, value: { type: 'string', maxLength: 10000 } }, required: ['selector','value'], additionalProperties: false } },
-  { name: 'mycomind_browser_press', description: 'Press a keyboard key while an element or the page is focused.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
+  { name: 'mycomind_browser_press', description: 'Use safe navigation keys only (arrows, PageUp/PageDown, Home, End, Escape, Tab). Enter, Space and action keys are blocked to prevent accidental form submission.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
   { name: 'mycomind_browser_back', description: 'Navigate back one page in the controlled browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_browser_screenshot', description: 'Capture a screenshot of the current browser viewport.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
 ];
@@ -192,18 +195,41 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
     return { url: page.url(), title: await page.title(), text, elements };
   }
   if (name === 'mycomind_browser_click') {
-    await page.locator(String(args.selector || '')).first().click({ timeout: 10000 });
-    return { clicked: String(args.selector), url: page.url(), title: await page.title() };
+    const selector = String(args.selector || '');
+    const locator = page.locator(selector).first();
+    const link = await locator.evaluate((element: any) => ({
+      tag: String(element.tagName || '').toLowerCase(),
+      href: element.getAttribute('href') || ''
+    }));
+    if (link.tag !== 'a' || !link.href) throw new Error('Only ordinary anchor links may be followed. Buttons and form actions require the owner to perform the final interaction.');
+    const targetUrl = new URL(link.href, page.url()).toString();
+    const safeTarget = await assertSafeBrowserUrl(targetUrl, Boolean(allowedLocalOrigin));
+    await page.goto(safeTarget.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    return { followedLink: safeTarget.toString(), url: page.url(), title: await page.title() };
   }
   if (name === 'mycomind_browser_fill') {
-    await page.locator(String(args.selector || '')).first().fill(String(args.value ?? ''), { timeout: 10000 });
-    return { filled: String(args.selector) };
+    const selector = String(args.selector || '');
+    const locator = page.locator(selector).first();
+    const field = await locator.evaluate((element: any) => ({
+      type: String(element.getAttribute('type') || '').toLowerCase(),
+      name: String(element.getAttribute('name') || ''),
+      autocomplete: String(element.getAttribute('autocomplete') || ''),
+      label: String(element.getAttribute('aria-label') || element.getAttribute('placeholder') || '')
+    }));
+    if (field.type === 'password' || /password|secret|token|api.?key|credit.?card|card.?number|cvv|cvc|bank.?account/i.test([field.name, field.autocomplete, field.label].join(' '))) {
+      throw new Error('Filling credential, token or payment fields is blocked. The owner must enter sensitive values directly.');
+    }
+    await locator.fill(String(args.value ?? ''), { timeout: 10000 });
+    return { filled: selector };
   }
   if (name === 'mycomind_browser_press') {
+    const key = String(args.key || '');
+    const safeKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End','Escape','Tab']);
+    if (!safeKeys.has(key)) throw new Error('This key can submit or change external state. Only safe navigation keys are available to agents.');
     const selector = String(args.selector || '');
-    if (selector) await page.locator(selector).first().press(String(args.key), { timeout: 10000 });
-    else await page.keyboard.press(String(args.key));
-    return { pressed: String(args.key), url: page.url() };
+    if (selector) await page.locator(selector).first().press(key, { timeout: 10000 });
+    else await page.keyboard.press(key);
+    return { pressed: key, url: page.url() };
   }
   if (name === 'mycomind_browser_back') {
     await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
@@ -277,14 +303,20 @@ const taskHandoffTools = [
 
 async function callMemoryTool(name: string, args: Record<string, unknown>) {
   const isConversation = workspaceContext.startsWith('conversation:');
-  const scopeType = isConversation ? 'conversation' : 'project';
-  const scopeId = isConversation ? workspaceContext.slice('conversation:'.length) : workspaceContext;
+  const workspaceId = isConversation ? workspaceContext.slice('conversation:'.length) : workspaceContext;
+  const conversationAgent = isConversation
+    ? sqlite.prepare('SELECT agent_id FROM conversations WHERE id=?').get(workspaceId) as { agent_id: string | null } | undefined
+    : undefined;
+  const agentId = conversationAgent?.agent_id || undefined;
+  const scopeType = agentId ? 'agent' : isConversation ? 'conversation' : 'project';
+  const scopeId = agentId || workspaceId;
   if (name === 'mycomind_memory_search') {
     const query = String(args.query || '').trim();
     if (!query) throw new Error('Enter a memory search query.');
     return searchDurableMemory(query, {
       projectId: isConversation ? undefined : scopeId,
-      conversationId: isConversation ? scopeId : undefined,
+      conversationId: isConversation && !agentId ? scopeId : isConversation ? workspaceId : undefined,
+      agentId,
       limit: Number(args.limit || 12)
     });
   }
@@ -554,6 +586,11 @@ async function main() {
     workspaceContext = 'conversation:' + conversationId;
   }
   await assertWorkspaceContext();
+  const activeConversationId = workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined;
+  const activeConversation = activeConversationId
+    ? sqlite.prepare('SELECT agent_id FROM conversations WHERE id=?').get(activeConversationId) as { agent_id: string | null } | undefined
+    : undefined;
+  const activeAgentProfile = activeConversation?.agent_id ? getAgentProfile(activeConversation.agent_id) : undefined;
   // Resolve GitHub CLI credentials from the user's OS keyring in this gateway process.
   // Never persist the token in Antigravity's MCP configuration.
   ensureGitHubToken();
@@ -573,10 +610,10 @@ async function main() {
         const listed = await client.listTools();
         for (const tool of listed.tools) {
           const alias = toolAlias(plugin.id, tool.name);
-          aliases.set(alias, { serverId: plugin.id, toolName: tool.name });
+          aliases.set(alias, { serverId: plugin.id, toolName: tool.name, pluginName: plugin.name });
           tools.push({
             name: alias,
-            description: `[${plugin.name} / ${tool.name}] ${tool.description || 'Connected local MCP tool.'}`,
+            description: `[${plugin.name} / ${tool.name}] ${tool.description || 'Connected local MCP tool.'}${classifyConnectedToolRisk(tool.name, tool.description || '') === 'low' ? '' : ' [Owner approval required: calling this tool only queues the exact action; it does not execute it.]'}`,
             inputSchema: tool.inputSchema
           });
         }
@@ -584,10 +621,14 @@ async function main() {
         console.error(`[mycomind-local-gateway] ${plugin.id} unavailable:`, error instanceof Error ? error.message : 'connection failed');
       }
     }
-    return { tools };
+    return { tools: activeAgentProfile ? tools.filter(tool => isAgentToolAllowed(activeAgentProfile.toolPolicy, tool.name)) : tools };
   });
 
   server.setRequestHandler(CallToolRequestSchema, async request => {
+    if (activeAgentProfile && !isAgentToolAllowed(activeAgentProfile.toolPolicy, request.params.name)) {
+      audit('agent-tool-policy', request.params.name, 'failed', 0, 'AGENT_TOOL_NOT_ALLOWED');
+      return { content: [{ type: 'text', text: 'This agent profile is not permitted to use that tool. Ask the owner to update its explicit tool policy.' }], isError: true };
+    }
     if (request.params.name === 'mycomind_capability_search') {
       const args = (request.params.arguments || {}) as Record<string, unknown>;
       const query = String(args.query || '').trim();
@@ -700,11 +741,19 @@ async function main() {
     try {
       const client = await upstream(entry.serverId);
       const listed = await client.listTools();
-      if (!listed.tools.some(tool => tool.name === entry.toolName)) {
+      const toolSpec = listed.tools.find(tool => tool.name === entry.toolName);
+      if (!toolSpec) {
         audit(entry.serverId, entry.toolName, 'failed', Date.now() - started, 'UPSTREAM_TOOL_REMOVED');
         return { content: [{ type: 'text', text: 'The connected plugin no longer exposes this tool. Refresh the tool list.' }], isError: true };
       }
-      const result = await client.callTool({ name: entry.toolName, arguments: (request.params.arguments || {}) as Record<string, unknown> });
+      const args = (request.params.arguments || {}) as Record<string, unknown>;
+      const approval = requestConnectedToolApproval({
+        pluginId: entry.serverId, pluginName: entry.pluginName, toolName: entry.toolName,
+        description: toolSpec.description || 'Connected MCP tool action.', args, inputSchema: toolSpec.inputSchema,
+        agentId: activeAgentProfile?.id, conversationId: activeConversationId
+      });
+      if (approval) return { content: [{ type: 'text', text: JSON.stringify(approval, null, 2) }] };
+      const result = await client.callTool({ name: entry.toolName, arguments: args });
       audit(entry.serverId, entry.toolName, result.isError ? 'failed' : 'succeeded', Date.now() - started, result.isError ? 'UPSTREAM_TOOL_ERROR' : null);
       return result;
     } catch {

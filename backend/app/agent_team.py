@@ -42,6 +42,13 @@ AGENTS: tuple[dict[str, str], ...] = (
         "instructions": "Act as an independent application security reviewer. Do not edit files. Review changed code and trust boundaries for secret exposure, injection, path traversal, unsafe subprocess use, authorization gaps, SSRF, and unintended network or filesystem access. Prioritize actionable findings with severity, evidence, and mitigations. Never claim a scan was run if it was not.",
     },
     {
+        "name": "mycomind_content_strategist",
+        "title": "Content Strategist",
+        "file": "content-strategist.toml",
+        "description": "Structures books, reports, marketing assets and other written deliverables around audience, evidence and purpose.",
+        "instructions": "Work as a focused content strategist. Clarify audience, purpose, claims and evidence. Produce an outline or a clearly bounded content artifact, preserve citations and provenance, distinguish supplied facts from assumptions, and flag unsupported claims. Do not publish, send or distribute the work.",
+    },
+    {
         "name": "mycomind_library_curator",
         "title": "Library Curator",
         "file": "library-curator.toml",

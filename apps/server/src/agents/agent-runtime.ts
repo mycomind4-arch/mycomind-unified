@@ -18,7 +18,9 @@ export function resolveAgentModelProfile(args: {
   taskClass: AgentTaskClass;
   configuredModel?: string;
   requestedConcurrency?: number;
+  requestedSpecialists?: number;
   configuredTimeoutMs?: number;
+  configuredReasoningEffort?: AgentModelProfile['reasoningEffort'];
 }): AgentModelProfile {
   const limits: Record<AgentTaskClass, { concurrency: number; specialists: number; timeout: number; reasoning: AgentModelProfile['reasoningEffort'] }> = {
     simple: { concurrency: 1, specialists: 0, timeout: 5 * 60_000, reasoning: 'low' },
@@ -34,10 +36,10 @@ export function resolveAgentModelProfile(args: {
     : limit.timeout;
   return {
     model: args.configuredModel?.trim() || MODEL_DEFAULT,
-    reasoningEffort: limit.reasoning,
+    reasoningEffort: args.configuredReasoningEffort || limit.reasoning,
     maxConcurrentAgents: Math.max(1, Math.min(limit.concurrency, requested, 6)),
     timeoutMs: timeout,
-    maxSpecialists: Math.max(0, Math.min(limit.specialists, requested, 6))
+    maxSpecialists: Math.max(0, Math.min(limit.specialists, Number.isFinite(args.requestedSpecialists) ? Math.floor(args.requestedSpecialists!) : requested, 6))
   };
 }
 

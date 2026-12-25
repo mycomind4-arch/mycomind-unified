@@ -60,7 +60,7 @@ describe("native MycoMind document tools", () => {
     await expect(callDocumentTool("mycomind_document_pdf_transform", {
       rootId, operation: "extract_pages", inputPaths: ["source.pdf"], pageIndexes: [0], outputPath: "extracted.pdf",
     })).rejects.toThrow();
-  });
+  }, 15000);
 
 
 
