@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { materializeAgentProfiles, prepareAgentTeam } from './agent-team-bridge';
+import { materializeAgentProfiles, prepareAgentTeam, selectRelevantAgentProfiles } from './agent-team-bridge';
 import { createAgentProfile } from './agents/agent-config';
 import { sqlite } from './db';
 
@@ -29,8 +29,8 @@ describe('legacy Python agent-team bridge', () => {
     expect(result.plan.max_concurrent_agents).toBeLessThanOrEqual(6);
     expect(result.instructions).toContain('ADAPTIVE SWARM POLICY');
     expect(result.customAgents.some(agent => agent.id === profile.id)).toBe(false);
-    expect(result.customAgents.some(agent => agent.id === 'autonomous-entrepreneur')).toBe(true);
-    expect(result.instructions).toContain('OWNER-DEFINED SPECIALIST PROFILES AVAILABLE TO THIS RUN');
+    expect(result.customAgents.some(agent => agent.id === 'autonomous-entrepreneur')).toBe(false);
+    expect(result.customAgents.every(agent => agent.role === 'developer' || agent.role === 'reviewer')).toBe(true);
     expect(result.architectureContext).toContain('OWNER-APPROVED ARCHITECTURE DECISIONS');
     expect(result.architectureContext).toContain('Native persistent memory is a core service');
 
@@ -38,11 +38,7 @@ describe('legacy Python agent-team bridge', () => {
     const metadata = JSON.parse(await readFile(join(directory, '.mycomind', 'agent-team.json'), 'utf8'));
     expect(installed).toContain('mycomind_developer');
     expect(metadata.agents).toHaveLength(result.roster.agents.length);
-    const customFile = result.customAgents.find(agent => agent.id === 'autonomous-entrepreneur');
-    expect(customFile).toBeDefined();
-    const customRole = await readFile(join(directory, '.codex', 'agents', customFile!.file), 'utf8');
-    expect(customRole).toContain('Autonomous Entrepreneur');
-    expect(customRole).toContain('business');
+    expect(result.instructions).toContain('ADAPTIVE SWARM POLICY');
     sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
   });
 });
@@ -66,6 +62,111 @@ describe('owner-defined dynamic specialist profiles', () => {
       expect(await readFile(ownerFile, 'utf8')).toContain('owner-custom');
     } finally {
       sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
+    }
+  });
+});
+
+describe('task-aware custom specialist selection', () => {
+  it('selects the task-matched profile and honors planner, owner and active-agent limits', () => {
+    const researcher = createAgentProfile({
+      name: 'Legal Research Specialist', description: 'Researches legal authorities and primary source provenance.',
+      systemPrompt: 'Research legal sources, verify jurisdiction and cite controlling authority.', role: 'research'
+    });
+    const content = createAgentProfile({
+      name: 'Content Strategist', description: 'Writes reports and structures presentations.',
+      systemPrompt: 'Create clear reports from verified evidence.', role: 'creative'
+    });
+    const security = createAgentProfile({
+      name: 'Security Reviewer', description: 'Reviews authorization, credentials and trust boundaries.',
+      systemPrompt: 'Review security and permission boundaries.', role: 'reviewer'
+    });
+    const generic = createAgentProfile({
+      name: 'General MycoMind Main', description: 'Provides broad general assistance across many tasks.',
+      systemPrompt: 'Coordinate general work and help the owner.', role: 'general'
+    });
+    try {
+      const plan = {
+        mode: 'balanced-swarm', max_concurrent_agents: 3,
+        suggested_workstreams: ['research','verification','security'],
+        suggested_specialists: [
+          { agent: 'mycomind_researcher', name: 'Researcher', workstream: 'research', objective: 'Research authorities.' },
+          { agent: 'mycomind_security_reviewer', name: 'Security Reviewer', workstream: 'security', objective: 'Review trust boundaries.' }
+        ],
+        bulk_work_detected: false, parallelism_reason: 'Independent research and security review.',
+        execution_performed: false as const, runtime: 'codex-native-subagents'
+      };
+      const selected = selectRelevantAgentProfiles([researcher, content, security, generic], 'Research legal authorities and source provenance', plan, { maxSpecialists: 1 });
+      expect(selected.map(profile => profile.id)).toEqual([researcher.id]);
+      const builtinResearcher = { ...researcher, id: 'builtin-researcher-test', builtin: true };
+      expect(selectRelevantAgentProfiles([builtinResearcher], 'Research legal authorities', plan, { maxSpecialists: 2 })).toEqual([]);
+      expect(selectRelevantAgentProfiles([researcher, security], 'Research legal authorities', plan, { activeAgentId: researcher.id, maxSpecialists: 3 }).map(profile => profile.id)).not.toContain(researcher.id);
+      expect(selectRelevantAgentProfiles([researcher, security], 'Research legal authorities', { ...plan, mode: 'single-agent', max_concurrent_agents: 1 }, { maxSpecialists: 3 })).toEqual([]);
+    } finally {
+      for (const profile of [researcher, content, security, generic]) sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
+    }
+  });
+
+  it('materializes only the owner profile selected for the current task and planner workstream', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mycomind-agent-profile-selection-'));
+    const researcher = createAgentProfile({
+      name: 'Regulatory Researcher', description: 'Researches regulatory requirements and primary sources.',
+      systemPrompt: 'Research the relevant regulations and cite primary sources.', role: 'research'
+    });
+    const designer = createAgentProfile({
+      name: 'Book Designer', description: 'Designs book covers and interiors.',
+      systemPrompt: 'Design book interiors and covers.', role: 'creative'
+    });
+    const plan = {
+      mode: 'small-parallel',
+      max_concurrent_agents: 2,
+      suggested_workstreams: ['research'],
+      suggested_specialists: [{ agent: 'mycomind_researcher', name: 'Researcher', workstream: 'research', objective: 'Research official requirements.' }],
+      bulk_work_detected: false,
+      parallelism_reason: 'Parallel source gathering.',
+      execution_performed: false as const,
+      runtime: 'codex-native-subagents'
+    };
+    try {
+      const selected = await materializeAgentProfiles(directory, {
+        task: 'Research state regulatory requirements and primary sources',
+        plan,
+        maxSpecialists: 1
+      });
+      expect(selected.map(agent => agent.id)).toContain(researcher.id);
+      expect(selected.map(agent => agent.id)).not.toContain(designer.id);
+      expect(await readFile(join(directory, '.codex', 'agents', 'mycomind-profile-' + researcher.id + '.toml'), 'utf8'))
+        .toContain('Regulatory Researcher');
+      await expect(readFile(join(directory, '.codex', 'agents', 'mycomind-profile-' + designer.id + '.toml'), 'utf8'))
+        .rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      for (const profile of [researcher, designer]) sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
+    }
+  });
+
+  it('selects a business profile for a matching research/data workstream without loading unrelated creative profiles', () => {
+    const business = createAgentProfile({
+      name: 'Acquisition Analyst', description: 'Finds acquisition targets and evaluates business market opportunities.',
+      systemPrompt: 'Research acquisition targets and validate business economics.', role: 'business'
+    });
+    const creative = createAgentProfile({
+      name: 'Book Designer', description: 'Designs book interiors and cover layouts.',
+      systemPrompt: 'Create book layouts and publishing assets.', role: 'creative'
+    });
+    try {
+      const plan = {
+        mode: 'small-parallel', max_concurrent_agents: 2,
+        suggested_workstreams: ['research','data'],
+        suggested_specialists: [{ agent: 'mycomind_researcher', name: 'Researcher', workstream: 'research', objective: 'Research targets.' }],
+        bulk_work_detected: false, parallelism_reason: 'Target research.',
+        execution_performed: false as const, runtime: 'codex-native-subagents'
+      };
+      const selected = selectRelevantAgentProfiles([business, creative], 'Research business acquisition targets and market opportunities', plan);
+      expect(selected.map(profile => profile.id)).toContain(business.id);
+      expect(selected.map(profile => profile.id)).not.toContain(creative.id);
+      expect(selectRelevantAgentProfiles([business], 'Research legal authorities and jurisdiction', plan))
+        .not.toContain(business);
+    } finally {
+      for (const profile of [business, creative]) sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
     }
   });
 });

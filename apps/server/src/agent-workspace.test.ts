@@ -54,6 +54,30 @@ describe('persistent agent workspace', () => {
     expect(context).not.toContain('Document Packet Assembly Skill');
   });
 
+  it('reserves a bounded share for task-relevant skills under a caller-supplied context budget', async () => {
+    const root = await tempRoot();
+    const skillDir = join(root, 'skills', 'budgeted-research');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), [
+      '---',
+      'name: Budgeted Research',
+      'description: Research primary sources and legal authorities.',
+      '---',
+      '## Purpose',
+      'Retrieve and assess primary source evidence.',
+      '## Source status',
+      '**RECOVERED**',
+      '## Operating workflow',
+      'Compare official sources and record provenance.',
+      '## Safety and quality boundaries',
+      'Do not invent sources.'
+    ].join('\n'));
+    const context = await loadAgentWorkspaceContext(root, 'Research primary sources and legal authorities', 6_000);
+    expect(context.length).toBeLessThanOrEqual(6_000);
+    expect(context).toContain('MYCOMIND PERSISTENT AGENT FOUNDATION');
+    expect(context).toContain('Budgeted Research');
+  });
+
   it('discovers task-relevant skills from the persistent MycoMind skill directory', async () => {
     const root = await tempRoot();
     const skillDir = join(root, 'skills', 'fundflow-grant-writing-os');

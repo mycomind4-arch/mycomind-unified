@@ -137,7 +137,7 @@ describe('Antigravity chat and project-run routing', () => {
     const conversation = createConversation('Legal research agent', profile.id);
     vi.mocked(prepareAgentTeam).mockResolvedValueOnce({
       roster: { enabled: true, backend: 'codex', max_concurrent_specialists: 2, agents: [], coordination: 'test', permissions_note: 'Inherited permissions' },
-      plan: { mode: 'parallel', max_concurrent_agents: 2, suggested_workstreams: ['legal research'], bulk_work_detected: false, parallelism_reason: 'Independent sources', execution_performed: false, runtime: 'codex-native-subagents' },
+      plan: { mode: 'parallel', max_concurrent_agents: 2, suggested_workstreams: ['legal research'], suggested_specialists: [], bulk_work_detected: false, parallelism_reason: 'Independent sources', execution_performed: false, runtime: 'codex-native-subagents' },
       instructions: 'TEAM COORDINATOR INSTRUCTIONS',
       architectureContext: 'OWNER-APPROVED ARCHITECTURE CONTEXT',
       customAgents: []
@@ -156,7 +156,7 @@ describe('Antigravity chat and project-run routing', () => {
     expect(capturedPrompt).toContain('You are a careful legal research specialist.');
     expect(capturedPrompt).toContain('TEAM COORDINATOR INSTRUCTIONS');
     expect(capturedPrompt).toContain('OWNER-APPROVED ARCHITECTURE CONTEXT');
-    expect(prepareAgentTeam).toHaveBeenCalledWith(expect.any(String), 'Research the legal requirements and cite controlling authorities.', { activeAgentId: profile.id });
+    expect(prepareAgentTeam).toHaveBeenCalledWith(expect.any(String), 'Research the legal requirements and cite controlling authorities.', { activeAgentId: profile.id, maxSpecialists: 1 });
   });
 
   it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {

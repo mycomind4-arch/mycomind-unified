@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolve, relative, sep } from 'node:path';
-import { listAgentProfiles } from './agents/agent-config';
+import { listAgentProfiles, type AgentProfile } from './agents/agent-config';
 
 const execFileAsync = promisify(execFile);
 
@@ -19,6 +19,7 @@ export type AgentTeamContext = {
     mode: string;
     max_concurrent_agents: number;
     suggested_workstreams: string[];
+    suggested_specialists: Array<{ agent: string; name: string; workstream: string; objective: string }>;
     bulk_work_detected: boolean;
     parallelism_reason: string;
     execution_performed: false;
@@ -79,7 +80,55 @@ export async function listAgentRoleMetadata(): Promise<Array<{ name: string; tit
  * Only MycoMind-owned files are updated or retired; user-authored role files are
  * left untouched. These are prompts/configuration, not separate permission sandboxes.
  */
-export async function materializeAgentProfiles(projectPath: string, activeAgentId?: string): Promise<AgentTeamContext['customAgents']> {
+const ROLE_WORKSTREAMS: Record<string, string[]> = {
+  research: ['research'],
+  developer: ['implementation'],
+  reviewer: ['verification', 'security'],
+  creative: ['content'],
+  specialist: ['data'],
+  business: ['research', 'data']
+};
+const PROFILE_STOP_WORDS = new Set(['the','and','for','with','from','that','this','into','about','agent','agents','specialist','specialists','mycomind','expert','assistant','system','work']);
+const BUSINESS_INTENT_WORDS = new Set(['business','acquisition','revenue','deal','finance','company','startup','sales','customer','investment','profit','pricing','offer','pipeline','cashflow','cash-flow','fundflow']);
+
+function profileTokens(value: string): Set<string> {
+  return new Set((value.toLowerCase().match(/[a-z0-9][a-z0-9._/-]{2,}/g) || []).filter(token => !PROFILE_STOP_WORDS.has(token)));
+}
+
+/** Rank custom owner profiles against the task and Python planner workstreams. */
+export function selectRelevantAgentProfiles(
+  profiles: readonly AgentProfile[],
+  task: string,
+  plan: AgentTeamContext['plan'],
+  options: { activeAgentId?: string; maxSpecialists?: number } = {}
+): AgentProfile[] {
+  const plannerLimit = Math.max(0, Math.min(6, Math.floor(plan.max_concurrent_agents || 0)));
+  const configuredLimit = Number.isFinite(options.maxSpecialists) ? Math.max(0, Math.floor(options.maxSpecialists!)) : plannerLimit;
+  const limit = Math.min(plannerLimit, configuredLimit, 6);
+  if (!limit || plan.mode === 'single-agent') return [];
+
+  const taskWords = profileTokens(task);
+  const recommendations = plan.suggested_specialists || [];
+  const ranked = profiles.flatMap(profile => {
+    if (!profile.enabled || profile.builtin || profile.id === options.activeAgentId || profile.role === 'general') return [];
+    const roleWorkstreams = ROLE_WORKSTREAMS[profile.role] || [];
+    if (profile.role === 'business' && ![...taskWords].some(token => BUSINESS_INTENT_WORDS.has(token))) return [];
+    const matchedWorkstreams = recommendations.filter(item => roleWorkstreams.includes(item.workstream));
+    const matchedName = [...profileTokens(profile.name)].filter(token => taskWords.has(token)).length;
+    const matchedDescription = [...profileTokens(profile.description)].filter(token => taskWords.has(token)).length;
+    const matchedSkills = profile.skills.reduce((count, skill) => count + ([...profileTokens(skill)].some(token => taskWords.has(token)) ? 1 : 0), 0);
+    const matchedEngines = profile.engines.reduce((count, engine) => count + ([...profileTokens(engine)].some(token => taskWords.has(token)) ? 1 : 0), 0);
+    const score = matchedWorkstreams.length * 100 + matchedName * 14 + matchedSkills * 18 + matchedEngines * 12 + matchedDescription * 4;
+    if (score < 16) return [];
+    return [{ profile, score, matchedWorkstreams: matchedWorkstreams.length }];
+  }).sort((a, b) => b.score - a.score || b.matchedWorkstreams - a.matchedWorkstreams || a.profile.name.localeCompare(b.profile.name));
+  return ranked.slice(0, limit).map(item => item.profile);
+}
+
+export async function materializeAgentProfiles(
+  projectPath: string,
+  options: { activeAgentId?: string; task?: string; plan?: AgentTeamContext['plan']; maxSpecialists?: number } = {}
+): Promise<AgentTeamContext['customAgents']> {
   const agentsDir = resolve(projectPath, '.codex', 'agents');
   const codexDir = resolve(projectPath, '.codex');
   await mkdir(codexDir, { recursive: true });
@@ -88,7 +137,11 @@ export async function materializeAgentProfiles(projectPath: string, activeAgentI
   await mkdir(agentsDir, { recursive: true });
   const agentsInfo = await lstat(agentsDir);
   if (!agentsInfo.isDirectory() || agentsInfo.isSymbolicLink()) throw new Error('Project .codex/agents directory must be a real directory.');
-  const profiles = listAgentProfiles().filter(profile => profile.id !== activeAgentId).slice(0, 6);
+  const fallbackPlan: AgentTeamContext['plan'] = options.plan || {
+    mode: 'single-agent', max_concurrent_agents: 1, suggested_workstreams: [], suggested_specialists: [],
+    bulk_work_detected: false, parallelism_reason: 'No task plan was supplied.', execution_performed: false, runtime: 'codex-native-subagents'
+  };
+  const profiles = selectRelevantAgentProfiles(listAgentProfiles(), options.task || '', fallbackPlan, options);
   const desired = new Set(profiles.map(profile => 'mycomind-profile-' + profile.id + '.toml'));
   for (const entry of await readdir(agentsDir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.startsWith('mycomind-profile-') || !entry.name.endsWith('.toml')) continue;
@@ -134,7 +187,7 @@ export async function materializeAgentProfiles(projectPath: string, activeAgentI
 }
 
 /** Connects the existing Python agent roster/planner and canonical architecture records to an active run. */
-export async function prepareAgentTeam(projectPath: string, task: string, options: { activeAgentId?: string } = {}): Promise<AgentTeamContext> {
+export async function prepareAgentTeam(projectPath: string, task: string, options: { activeAgentId?: string; maxSpecialists?: number } = {}): Promise<AgentTeamContext> {
   const project = await realpath(resolve(projectPath));
   const projectInfo = await lstat(project);
   if (!projectInfo.isDirectory() || projectInfo.isSymbolicLink()) throw new Error('Agent-team project path must resolve to a real directory.');
@@ -158,7 +211,7 @@ export async function prepareAgentTeam(projectPath: string, task: string, option
   if (!parsed.roster?.enabled || !Array.isArray(parsed.roster.agents) || !parsed.plan || !parsed.instructions) {
     throw new Error('The legacy agent-team bridge returned an incomplete configuration.');
   }
-  const customAgents = await materializeAgentProfiles(project, options.activeAgentId);
+  const customAgents = await materializeAgentProfiles(project, { ...options, task, plan: parsed.plan });
   const dynamicInstructions = customAgents.length
     ? '\n\nOWNER-DEFINED SPECIALIST PROFILES AVAILABLE TO THIS RUN\n' + customAgents.map(agent => '- ' + agent.name + ' (' + agent.role + '): ' + agent.file).join('\n') + '\nSelect only profiles that match independent workstreams. The active coordinator profile is excluded.'
     : '';

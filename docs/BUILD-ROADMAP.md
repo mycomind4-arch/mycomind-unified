@@ -316,3 +316,12 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [x] Found and cleaned 54 orphaned MCP roots (174 total process-tree members, approximately 237.5 MB combined RSS). The roots were adopted by PID 1 and the gateway roots had no HTTP listener; after cleanup, zero orphaned MycoMind MCP roots remained.
 - [x] EOF acceptance: the Original Tools server exited cleanly using the configured MycoMind Python venv; the project gateway completed a live unified capability search through `StdioClientTransport`, returned the GitHub schema and source counts, then exited cleanly on client disconnect. Zero orphan roots remained afterward.
 - [x] Focused tests: 22/22 passed; monorepo TypeScript typecheck and `git diff --check` passed. Live MCP searches returned the expected FundFlow prompt-pack/persistent-skill records and the Researcher role. A live gateway search returned the actual `github_search_code` schema from the enabled Original MycoMind Tools server. The same sources are combined in one gateway `mycomind_capability_search`; live end-to-end smoke returned the connected `github_search_code` schema and reported 50 library entries, 51 Prompt Packs, four built-in skills, 26 persistent skills, seven agent roles and 218 native/live MCP tool schemas. The current verified-learning store contains zero records, so learning search is integrated but has no existing results yet. No full suite, production build, commit, push or deployment was performed.
+
+### Shared context and specialist selection — 2026-12-24
+
+- [x] Route conversation and project runs through the same provenance-aware context source policy and character-budgeted assembler.
+- [x] De-duplicate identical context sections, prioritize current/relevant records, bound each source and preserve task-relevant skill space in workspace loading.
+- [x] Select owner-defined specialist profiles from native Python planner workstreams and task/profile relevance; exclude the active coordinator, general and disabled profiles, and respect specialist budgets.
+- [x] Add focused acceptance coverage for assembler ordering/budget, workspace skill budgeting, selected-profile materialization and conversation/project routing.
+- [ ] Certify live specialist spawn/completion and real project-run journeys. Static planning/materialization and mocked tests do not prove live provider execution.
+- [ ] Measure prompt-token/cost savings and retrieval quality against a documented baseline before claiming performance gains.

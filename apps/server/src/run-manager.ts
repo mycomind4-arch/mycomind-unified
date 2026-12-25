@@ -1,5 +1,6 @@
 import './config/paths';
 import { buildProjectEnvironmentContext } from './agent-environment';
+import { assembleAgentContext, createAgentContextSections } from './agent-context';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -95,7 +96,8 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     : 'antigravity';
   const researchMode = /\b(deep research|comprehensive research|research report)\b/i.test(prompt);
   const taskClass = classifyAgentTask(prompt, researchMode);
-  let maxConcurrentAgents = resolveAgentModelProfile({ taskClass, configuredModel: model }).maxConcurrentAgents;
+  const agentRuntimeProfile = resolveAgentModelProfile({ taskClass, configuredModel: model });
+  let maxConcurrentAgents = agentRuntimeProfile.maxConcurrentAgents;
   const getSessionId = (provider: CodingProvider): string | null => {
     const sessionProvider = provider === 'antigravity' ? antigravitySessionProvider : provider;
     const saved = sqlite.prepare('SELECT session_id FROM project_agent_sessions WHERE project_id = ? AND provider = ?').get(project.id, sessionProvider) as { session_id: string } | undefined;
@@ -120,13 +122,12 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     record(id, 'message', { text: reason ? `Switching coding engine to ${provider}: ${reason}` : `Coding engine selected: ${provider}.` });
     if (reason) record(id, 'agent.integration.warning', { message: `${reason} MycoMind selected ${provider} as the next available free coding agent.` });
   };
-  const getAgentOptions = (): CodingAgentOptions => ({ maxConcurrentAgents, taskClass, taskHandoffId: taskHandoffByRun.get(id), researchMode });
+  const getAgentOptions = (): CodingAgentOptions => ({ maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, taskClass, taskHandoffId: taskHandoffByRun.get(id), researchMode });
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
     try { record(id, 'world-model.project-state', recordProjectRunStarted(project.id,id)); } catch (error) { record(id, 'world-model.warning', { message: error instanceof Error ? error.message : 'Could not update project world state.' }); }
-    let coordinatedPrompt = prompt;
-    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
+    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt, 11_000);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
     const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
@@ -136,22 +137,42 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'project', scopeId: project.id });
     const environmentContext = buildProjectEnvironmentContext({ scopeType: 'project', scopeId: project.id });
     const reasoningInstructions = 'Before substantial project work, use mycomind_environment_inspect; if missing or stale, call mycomind_environment_scan. Inspect existing architecture and dependencies before proposing changes. For consequential choices, formulate at least two viable action plans and use mycomind_world_model_compare_plans when relevant variables exist. Distinguish observed facts from hypotheses, state assumptions and uncertainty, and after verified execution record material outcomes with mycomind_world_model_observe. These tools simulate or observe; they do not execute plans.';
-    const continuityContext = [agentWorkspaceContext, triadContext, evolutionContext, taskContext, memoryContext, capabilityContext, cognitionContext, environmentContext, worldModelContext, reasoningInstructions].filter(Boolean).join('\n\n');
-    if (continuityContext) coordinatedPrompt = `${continuityContext}\n\nCURRENT PROJECT TASK\n${prompt}`;
+    const contextSections = createAgentContextSections({
+      foundation: agentWorkspaceContext,
+      taskContinuity: taskContext,
+      durableMemory: memoryContext,
+      verifiedLearnings: capabilityContext,
+      agentTriad: triadContext,
+      agentEvolution: evolutionContext,
+      cognitiveRecords: cognitionContext,
+      environment: environmentContext,
+      worldModel: worldModelContext,
+      reasoningPolicy: reasoningInstructions,
+      environmentKind: 'project'
+    });
+    let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 32_000 }).text;
     const activeHandoffId = taskHandoffByRun.get(id);
-    if (activeHandoffId) coordinatedPrompt = `MYCOMIND ACTIVE TASK HANDOFF ID: ${activeHandoffId}\nThe orchestrator records progress and independent verification. Do not claim tests or verification passed unless the verifier confirms them.\n\n${coordinatedPrompt}`;
     if (mode === 'codex' && activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
-        const team = await prepareAgentTeam(project.path, prompt);
+        const team = await prepareAgentTeam(project.path, prompt, { maxSpecialists: agentRuntimeProfile.maxSpecialists });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         record(id, 'agent.roster', { backend: team.roster.backend, agents: team.roster.agents.map(agent => ({ name: agent.name, title: agent.title })), maxConcurrentSpecialists: team.roster.max_concurrent_specialists });
-        record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
-        coordinatedPrompt = `${team.architectureContext}\n\n${continuityContext}\n\nACTIVE TASK HANDOFF ID: ${taskHandoffByRun.get(id)}\n\n${team.instructions}\n\nUSER TASK\n${prompt}`;
+        record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, selectedProfiles: team.customAgents.map(agent => ({ id: agent.id, name: agent.name, role: agent.role })), bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
+        contextSections.push(
+          { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
+          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 2_600 }
+        );
+        continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown agent-team bridge error.';
-        record(id, 'agent.integration.warning', { message: `Legacy specialist orchestration could not be loaded; continuing with the primary Codex agent. ${message}` });
+        record(id, 'agent.integration.warning', { message: 'Legacy specialist orchestration could not be loaded; continuing with the primary Codex agent. ' + message });
       }
     }
+    const coordinatedPrompt = [
+      activeHandoffId ? 'MYCOMIND ACTIVE TASK HANDOFF ID: ' + activeHandoffId + '\nThe orchestrator records progress and independent verification. Do not claim tests or verification passed unless the verifier confirms them.' : '',
+      continuityContext,
+      'CURRENT PROJECT TASK\n' + prompt
+    ].filter(Boolean).join('\n\n');
     if (mode === 'codex') {
       preRef = await createRunCheckpoint(project.path, id);
       sqlite.prepare('UPDATE runs SET pre_ref = ? WHERE id = ?').run(preRef, id);

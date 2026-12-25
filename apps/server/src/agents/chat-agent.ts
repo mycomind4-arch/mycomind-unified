@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { buildProjectEnvironmentContext } from '../agent-environment';
+import { assembleAgentContext, createAgentContextSections } from '../agent-context';
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { sqlite } from '../db';
@@ -84,7 +85,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       maxSpecialists: agentRuntimeProfile.maxSpecialists
     });
     runStartedAt = Date.now();
-    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt);
+    const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt, 11_000);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
     const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, agentId: agentProfile?.id, limit: 8 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
@@ -94,7 +95,19 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'conversation', scopeId: id });
     const environmentContext = buildProjectEnvironmentContext({ scopeType: 'conversation', scopeId: id });
     const reasoningInstructions = 'For substantial work in this isolated workspace, inspect its environment inventory and scan it if missing or stale. Inspect the scoped world model before consequential planning; compare competing plans with the simulator when suitable variables exist. Separate observations from hypotheses, state uncertainty, and record verified outcomes. Simulation is not execution.';
-    const continuityContext = [agentWorkspaceContext, triadContext, evolutionContext, taskContext, memoryContext, capabilityContext, cognitionContext, environmentContext, worldModelContext, reasoningInstructions].filter(Boolean).join('\n\n');
+    const contextSections = createAgentContextSections({
+      foundation: agentWorkspaceContext,
+      taskContinuity: taskContext,
+      durableMemory: memoryContext,
+      verifiedLearnings: capabilityContext,
+      agentTriad: triadContext,
+      agentEvolution: evolutionContext,
+      cognitiveRecords: cognitionContext,
+      environment: environmentContext,
+      worldModel: worldModelContext,
+      reasoningPolicy: reasoningInstructions,
+      environmentKind: 'conversation'
+    });
     const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
     const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'conversation', workspaceId: id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
     const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });
@@ -103,35 +116,38 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     // confirmed global preferences, so they remain available in later chats.
     saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
     const agentProfileContext = agentProfile ? [
-      `ACTIVE AGENT IDENTITY: ${agentProfile.name} (profile v${agentProfile.version})`,
-      `ROLE: ${agentProfile.role}. PREFERRED MODEL: ${agentRuntimeProfile.model}. REASONING: ${agentRuntimeProfile.reasoningEffort}. MAX SPECIALISTS: ${agentRuntimeProfile.maxSpecialists}. TIME BUDGET: ${Math.round(agentRuntimeProfile.timeoutMs / 60000)} minutes.`,
+      'ACTIVE AGENT IDENTITY: ' + agentProfile.name + ' (profile v' + agentProfile.version + ')',
+      'ROLE: ' + agentProfile.role + '. PREFERRED MODEL: ' + agentRuntimeProfile.model + '. REASONING: ' + agentRuntimeProfile.reasoningEffort + '. MAX SPECIALISTS: ' + agentRuntimeProfile.maxSpecialists + '. TIME BUDGET: ' + Math.round(agentRuntimeProfile.timeoutMs / 60000) + ' minutes.',
       agentProfile.description,
-      `ASSIGNED SKILLS: ${agentProfile.skills.join(', ') || 'task-selected from the shared skill library'}.`,
-      `ASSIGNED ENGINES: ${agentProfile.engines.join(', ') || 'select from the verified shared engine catalog'}.`,
+      'ASSIGNED SKILLS: ' + (agentProfile.skills.join(', ') || 'task-selected from the shared skill library') + '.',
+      'ASSIGNED ENGINES: ' + (agentProfile.engines.join(', ') || 'select from the verified shared engine catalog') + '.',
       'AGENT OPERATING MANDATE (apply throughout this conversation):',
       agentProfile.systemPrompt,
       'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.'
     ].join('\n\n') : '';
-    let coordinatedPrompt = [
-      agentProfileContext,
-      continuityContext,
-      `CURRENT USER TASK\n${prompt}`
-    ].filter(Boolean).join('\n\n');
+    if (agentProfileContext) contextSections.push({
+      id: 'active-agent-profile', title: 'Active sidebar agent identity and mandate',
+      source: 'owner-configured agent profile', content: agentProfileContext, priority: 100, maxChars: 13_500
+    });
+    let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
+    let coordinatedPrompt = [continuityContext, 'CURRENT USER TASK\n' + prompt].filter(Boolean).join('\n\n');
 
     if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
       try {
-        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id });
+        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
-        // Preserve the active coordinator profile as well as the team context.
-        // The Codex setup path must not replace the sidebar agent's identity/mandate.
+        // Add team-only sources to the shared context policy without replacing
+        // the profile, memory, skills or current-task context.
+        contextSections.push(
+          { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
+          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 2_600 }
+        );
+        continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
         coordinatedPrompt = [
-          team.architectureContext,
-          agentProfileContext,
           continuityContext,
-          `ACTIVE TASK HANDOFF ID: ${handoff.id}`,
-          team.instructions,
-          `ACTIVE PROFILE EXECUTION CEILING: ${agentRuntimeProfile.maxConcurrentAgents} concurrent specialist workers; ${agentRuntimeProfile.maxSpecialists} total assignments. The active profile budget overrides the general task plan.`,
-          `USER TASK\n${prompt}`
+          'ACTIVE TASK HANDOFF ID: ' + handoff.id,
+          'ACTIVE PROFILE EXECUTION CEILING: ' + agentRuntimeProfile.maxConcurrentAgents + ' concurrent specialist workers; ' + agentRuntimeProfile.maxSpecialists + ' total assignments. The active profile budget overrides the general task plan.',
+          'CURRENT USER TASK\n' + prompt
         ].filter(Boolean).join('\n\n');
       } catch (error) {
         console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
