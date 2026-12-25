@@ -240,7 +240,7 @@ Acceptance: the agent retains a stable identity across restarts/upgrades, applie
 - [x] Add a built-in MCP provider exposing catalog, spec and dossier retrieval plus deterministic tools.
 - [ ] Complete provider/plugin-manager integration tests and final monorepo typecheck/build.
 - [ ] Convert the remaining source-backed workflows into versioned prompt definitions, specialist tool schemas and domain-specific engines.
-- [ ] Recover the 22 pointer-only prompt-pack sources and review the three review-required archives before activation.
+- [ ] Recover the original Google Docs bodies for the 22 pointer-only records and reconcile them against the new reconstructed specs; review the three review-required systems before any activation.
 - [ ] Add compact in-app skill discovery/install/update controls and portable installable bundles.
 
 Acceptance: MycoMind can discover a prompt-pack capability, load only its relevant source instructions, execute deterministic engines through callable tools, preserve provenance and source gaps, and keep proprietary prompt text in the user's local data home.
@@ -326,6 +326,25 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [ ] Certify live specialist spawn/completion and real project-run journeys. Static planning/materialization and mocked tests do not prove live provider execution.
 - [ ] Measure prompt-token/cost savings and retrieval quality against a documented baseline before claiming performance gains.
 
+
+## 2026-12-24 — Prompt-pack reconstruction and new reusable engines
+
+- [x] Reconcile desktop Skills/Systems/Plan PDFs and local source archives before rebuilding missing specifications.
+- [x] Create 22 clearly labeled, private reconstructed specifications while preserving original-source status as pointer-only.
+- [x] Install 16 lower-risk reconstructed skills in MycoMind and Codex; keep six regulated/ambiguous/parent records uninstalled and blocked.
+- [x] Add FundFlow replacement workflow documents without claiming recovery of its original missing prompts.
+- [x] Add niche opportunity scoring, campaign metrics and prompt-pack quality-audit engines/tools.
+- [x] Add catalog validation for reconstructed status and original source recovery status.
+- [ ] Recover original Google Docs bodies and reconcile against reconstructed specifications.
+- [ ] Validate all tools through the long-running app provider after restart; fresh-process MCP smoke tests passed.
+- Intermediate full-suite run: 57/60 test files executed and 243 tests passed; three suites failed before test execution on a SQLite syntax error in the then-in-progress `business-operator.ts` work.
+- At this intermediate checkpoint, the root typecheck reported five diagnostics in the then-in-progress `business-operator.test.ts`; the later Autonomous Entrepreneur checkpoint below records the subsequent fixes and passing root typecheck.
+- [x] Capability compatibility validation: 34 packages, 90 dependency ranges, five workspace edges, 53 export targets, zero issues.
+- [x] Skills-only execution audit: 55/55 skills metadata-valid, 324 tool references, zero unresolved tools, 55/55 Codex mirrors byte-identical.
+- [x] Fresh MCP smoke: 23 tools; all tested new-engine references resolved; all 22 reconstructed records retain pointer-only original-source status; held financial/IP/legal and NovaForge records remain blocked.
+- [ ] Run the root production build locally.
+- Subsequent published baseline: GitHub Actions for `1c9447472285148c2915917b56671a7c7b65d04a` passed root TypeScript, the full automated test suite, tool/component acceptance checks and the production build.
+
 ### Autonomous Entrepreneur — bounded operator-loop foundation — 2026-12-24
 
 - [x] Add durable owner objectives and one-per-local-day operator cycle ledger.
@@ -334,6 +353,6 @@ Acceptance: the agent can discover a capability from one coherent index, inspect
 - [x] Persist the agent’s report in a dedicated operating journal and convert bounded structured output into deduplicated opportunity/experiment proposals.
 - [x] Keep agent-created opportunities at hypothesis and experiments at proposed; require explicit owner confirmation to promote or approve.
 - [x] Add compact controls, objectives, pipeline review and latest report to the existing Autonomous Entrepreneur chat.
-- [x] Focused operator/API tests 23/23 and root TypeScript typecheck passed.
 - [ ] Certify real scheduled provider execution, cancellation, restart recovery and daylight-saving/timezone behavior.
-- [ ] Add an operator pause/kill switch for an active cycle and measure costs/outcomes; no autonomous spending, outreach or publishing is enabled. Provider usage cost is not yet metered.
+- [ ] Add an operator pause/kill switch for an active cycle and measure costs/outcomes; no autonomous spending, outreach or publishing is enabled.
+- Focused verification: 23/23 operator/API tests passed; root TypeScript typecheck passed. Full repository suite and production build remain for post-push CI.

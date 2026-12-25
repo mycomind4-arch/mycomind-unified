@@ -16,7 +16,7 @@ Status meanings:
 |---|---|---|
 | Component-foundry and Prompt Pack metadata search | `apps/server/src/providers/capability-exchange.ts` and existing catalog sources | Federated read-only search; no source catalog is copied or activated |
 | Built-in document skills | `BUILT_IN_SKILLS` in `apps/server/src/agent-workspace.ts` | Four definitions searchable; task-context retrieval remains relevance-bounded |
-| Persistent specialist skill metadata | `listPersistentSkillMetadata` reads bounded frontmatter from `~/.mycomind/workspace/agent/skills` | 26 installed skills discovered locally; symlink entries rejected, marked `installed_unreviewed`; no execution or trust promotion |
+| Persistent specialist skill metadata | `listPersistentSkillMetadata` reads bounded frontmatter from `~/.mycomind/workspace/agent/skills` | 55 installed skills discovered locally; symlink entries rejected, marked `installed_unreviewed`; no execution or trust promotion |
 | Specialist role metadata | `listAgentRoleMetadata` reads the canonical `roster()` from `backend/app/agent_team.py` | Eight role definitions searchable; read-only metadata bridge, no project configuration or agent spawn; execution remains separately unverified |
 | Live MCP tool schemas | `mycomind_live_tool_search` in `project-mcp-gateway.ts` calls `tools/list` on enabled MCP servers and includes native gateway schemas | Live discovery at query time; external schemas are bounded and marked `external-untrusted`; discovery does not invoke tools or certify execution |
 | Verified capability learnings | `searchCapabilityLearnings` and `describeVerifiedCapabilityLearnings` | Federates only records written after independent verification passed; includes passed checks and reusable asset paths; past success is not current proof |
@@ -35,7 +35,7 @@ Status meanings:
 | Project-run integration | `apps/server/src/run-manager.ts` invokes `prepareAgentTeam`, records roster/plan events and supplies adaptive instructions to Codex | Partially integrated; real specialist delegation has not been certified end-to-end |
 | Specialist activity events | Codex adapter maps sub_agent_activity lifecycle events into agent activity updates | Mapping covered by unit tests; live event behavior remains unverified |
 | Ordinary conversation delegation | chat-agent runs Codex in a private conversation workspace, calls prepareAgentTeam and uses the shared context assembler | Integrated in code; active sidebar-agent identity/mandate is preserved across successful Codex team setup; task-specific custom profiles are selected from planner workstreams and bounded by owner budget; live native specialist execution remains unverified |
-| Task-specific agent creation | selectRelevantAgentProfiles in agent-team-bridge.ts combines Python planner workstreams with task matches from profile name, description, skills and engines | Implemented and locally tested; excludes disabled, built-in, active-coordinator and general profiles, requires business intent for business profiles, and caps materialization by planner and owner specialist budgets. Actual provider spawn remains separately unverified |
+| Task-specific agent creation | selectRelevantAgentProfiles in agent-team-bridge.ts combines Python planner workstreams with task matches from profile name, description, skills and engines | Implemented and locally tested; excludes disabled, active-coordinator and general profiles, requires business intent for business profiles, and caps materialization by planner and owner specialist budgets. Actual provider spawn remains separately unverified |
 | Independent QA/security | Role definitions and task-aware review profile exist | Reviewer identity/evidence attribution and separation from implementers still need runtime enforcement |
 | Model routing and execution budgets | `apps/server/src/agents/agent-runtime.ts`, Codex adapter, chat-agent and run-manager | Raw user task is classified before context composition; class is propagated explicitly through provider routing, and task-class concurrency ceilings apply to both conversation and project runs. Codex subagent model/timeout/budget controls are implemented; per-agent token/cost metering, least-cost multi-provider selection and live delegation remain open |
 
@@ -256,16 +256,16 @@ Verification note: focused filesystem tests were added for filename search, opti
 - Per-agent token/cost metering, independent reviewer attribution/separation and single-writer conflict enforcement remain incomplete.
 
 
-## Prompt-pack capability library — 2026-12-23
+## Prompt-pack capability library — 2026-12-24
 
 | Capability | Evidence | Status / gap |
 |---|---|---|
-| Source catalog | `packages/prompt-pack-engine/catalog.seed.json`; local `~/.mycomind/prompt-packs/catalog.json` | 51 systems, editions and prompt-library records; source completeness is explicit; 22 pointer-only records remain uninstalled. |
-| Prompt-pack skills | `scripts/install-prompt-pack-library.mjs`; `~/.agents/skills/mycomind-*/SKILL.md` and `~/.mycomind/workspace/agent/skills/` | 26 skills installed and mirrored into Codex's user skill directory; three review-required systems and pointer-only packs are not activated. |
+| Source catalog | `packages/prompt-pack-engine/catalog.seed.json`; local `~/.mycomind/prompt-packs/catalog.json` | 64 systems, editions and prompt-library records; 22 records now have reconstructed local specs while their original sourceRecoveryStatus remains pointer-only; NovaForge source status is recovered but review-required. |
+| Prompt-pack skills | `scripts/install-prompt-pack-library.mjs`; `~/.agents/skills/mycomind-*/SKILL.md` and `~/.mycomind/workspace/agent/skills/` | 55 skills installed and mirrored into Codex's user skill directory, including 16 reconstructed workflows; six higher-risk or unresolved reconstructed records remain uninstalled, and three review-required systems remain blocked. The 13 MailaPDF build-prompt skills are source-grounded architecture guides, not deployed vertical applications. |
 | Source dossier retrieval | Local `~/.mycomind/prompt-packs/dossiers/*.txt` | 28 PDF dossiers extracted to text; original archive files remain unchanged; retrieval is chunked. |
 | Build-spec retrieval | Local `~/.mycomind/prompt-packs/specs/` | 35 Markdown specifications copied; no missing registered spec files. |
-| Deterministic prompt-pack engines | `packages/prompt-pack-engine/src/index.ts` | Catalog validation/search, workflow gate, problem-priority score, Proof or Kill verdict, amortization, FundFlow scorecard, billable capacity, true rate, offer margin, pipeline forecast and cash forecast implemented; further domain engines require source-specific verification. |
-| MCP tool surface | `apps/server/src/providers/mycomind-prompt-packs-mcp.ts`; built-in registration in `plugin-manager.ts` | Fifteen tools defined for catalog discovery, source search/reading, workflow gates and deterministic calculations; live provider integration test pending. |
+| Deterministic prompt-pack engines | `packages/prompt-pack-engine/src/index.ts` | Catalog validation/search, workflow gate, problem-priority score, Proof or Kill verdict, amortization, FundFlow scorecard, billable capacity, true rate, offer margin, pipeline forecast, cash forecast, AcquireFlow SDE normalization and evidence-backed deal triage, niche opportunity scoring, campaign metrics and prompt-pack quality audit implemented; further domain engines require source-specific verification. |
+| MCP tool surface | `apps/server/src/providers/mycomind-prompt-packs-mcp.ts`; built-in registration in `plugin-manager.ts` | Twenty-three tools defined for catalog discovery, source search/reading, workflow gates and deterministic calculations; fresh-process MCP smoke tests passed for source read/search and AcquireFlow calculations. Any long-running app provider should be restarted to load the updated tool schema. |
 | Public source/IP isolation | Data stored under `~/.mycomind/prompt-packs`, outside the repository | Proprietary source text is not copied into the public Git repository. |
 
 See `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md` for the complete source/recovery boundary and next implementation steps.
@@ -282,14 +282,14 @@ See `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md` for the complete source/recovery bo
 | Malware scanner service | services/document-malware-scanner | ClamAV HTTP service, Docker Compose and mocked service tests; not started, configured or production-certified |
 | Native MCP tools | apps/server/src/providers/document-tools.ts, registered by project-mcp-gateway.ts | Nine document tools, including read-only remote-approval status. Remote Docling/Anthropic operations use one-time high-risk owner approvals bound to file/provider fingerprints; all local file operations require owner-approved filesystem roots |
 | Binary filesystem operations | readApprovedBinaryFile() / createApprovedBinaryFile() in local-filesystem.ts | Bounded reads, read-write root requirement, symlink/path checks, 0600 no-overwrite output creation |
-| Document skills | backend/app/skills/document-*.md; dynamic retrieval in agent-workspace.ts | Four built-in skills plus 26 prompt-pack skills are available through task-matched retrieval from the persistent MycoMind skill directory; system/runtime/permission boundaries remain higher priority |
+| Document skills | backend/app/skills/document-*.md; dynamic retrieval in agent-workspace.ts | Four built-in skills plus 55 prompt-pack skills are available through task-matched retrieval from the persistent MycoMind skill directory; system/runtime/permission boundaries remain higher priority |
 | Source licensing | Each extracted package's LICENSE-MAILMYPDF and UPSTREAM-NOTICES.md | Extracted from local MailMyPDF commit d10dac47e831060bd2437306b4bd30271f67a994 under preserved MIT notice; Supabase vault, billing and mailing code excluded |
 
 Historical extraction verification 2026-12-23: document intelligence 16/16, security 3/3, packet 2/2, malware service 23/23 and earlier agent-workspace/filesystem/document suites passed. Compatibility continuation: focused agent-workspace/document-tool regression suite passed 14/14; monorepo typecheck passed after the application source fixes and again after the final test-only additions. No live scanner, Docling or Anthropic service was configured or called. See docs/DOCUMENT-CAPABILITY-TOOLKIT.md for provider setup and remaining gaps.
 
 ## Cross-conversation continuity update - 2026-12-23
 
-The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (6 pages) are the source conversations for the capability-acquisition program. Their consolidated next steps are recorded in ~/Desktop/plan.pdf and the canonical live roadmap. The 26 prompt-pack skills now load natively from the persistent MycoMind skill directory; no separate skill runtime was introduced. See docs/PROMPT-PACK-CAPABILITY-LIBRARY.md.
+The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (6 pages) are the source conversations for the capability-acquisition program. Their consolidated next steps are recorded in ~/Desktop/plan.pdf and the canonical live roadmap. The 55 prompt-pack skills now load natively from the persistent MycoMind skill directory; no separate skill runtime was introduced. See docs/PROMPT-PACK-CAPABILITY-LIBRARY.md.
 
 
 ## First user-facing agent identity — 2026-12-24
@@ -430,17 +430,30 @@ The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (
 - apps/server/src/agent-context.ts defines one canonical source policy and deterministic assembler used by both ordinary conversations and project runs. Sources are provenance-labelled; priority, task relevance and freshness determine ordering; exact normalized duplicates are removed; each source and the overall retrieved context are character-bounded.
 - Conversation and project run paths now supply the same identity/skills, task handoffs, durable memory, verified learnings, triad, evolution, cognitive records, environment, world-model and reasoning-policy sources. Codex team setup adds architecture and task delegation sections through the same assembler instead of replacing earlier context.
 - loadAgentWorkspaceContext accepts a caller budget and reserves explicit room for task-relevant persistent skills, rather than allowing foundation files to consume the complete caller budget.
-- Custom specialist materialization now uses the existing Python planner's suggested workstreams plus task/profile text matching. It excludes disabled profiles, built-in profiles, the active coordinator and general profiles; business-role agents also require explicit business-intent terms. Selection is bounded by both the planner concurrency ceiling and the owner-configured total specialist budget.
+- Custom specialist materialization now uses the existing Python planner's suggested workstreams plus task/profile text matching. It excludes disabled profiles, the active coordinator and general profiles; business-role agents also require explicit business-intent terms. Selection is bounded by both the planner concurrency ceiling and the owner-configured total specialist budget.
 - Project run plan events now record which custom profiles were selected. Provider remains Codex-native for custom specialist definitions; live spawn/completion remains unverified.
-- Focused local verification: agent context, workspace skills, bridge/materialization and chat-routing suites passed 24/24 tests across four files. Root TypeScript typecheck and git diff --check passed. Full root suite and production build were not rerun locally due sustained host load.
+- Focused local verification: agent context, workspace skills, bridge/materialization and chat-routing suites passed 24/24 tests across four files. git diff --check passed. The local TypeScript check completed successfully (exit code 0). Full root suite and production build were not rerun locally due sustained host load; use post-push GitHub CI as the broad regression/build gate.
+
+
+### 2026-12-24 — Reconstructed prompt-pack specifications and reusable engines
+
+- Reconciled the desktop Skills, Systems and Plan PDFs with the private Legacy-Asset-Productization recovery archive before rebuilding missing documentation. Confirmed that several entries previously treated as missing have existing source dossiers/build specs; Distressed Property and OptiLife remain review-required, and NovaForge remains review-required.
+- Created 22 owner-local reconstructed capability specifications for records whose original Google Docs bodies are still unavailable. Each spec is explicitly marked reconstructed, not original, and retains sourceRecoveryStatus=pointer_only. Six higher-risk or unresolved items remain uninstalled: AI Wealth Optimization, OptiTax, DSR Service Businesses (acronym unresolved), IP Mint, Prompt Packs Collection parent, and AI IP Holding Company assets. Sixteen lower-risk reconstructed skills are installed locally and mirrored for Codex.
+- Created FundFlow replacement workflow documentation for Proposal Project Manager and Donor Cultivation Tracker. These are newly authored replacements, not the missing original prompts; FundFlow remains partial.
+- Added three deterministic engines/tools: evidence-backed niche opportunity scoring, descriptive marketing campaign metrics, and a ten-check prompt-pack quality audit. Quality audit never activates a pack.
+- Added reconstructed status validation and capability-exchange blocking for reconstructed records that are not installed.
+- Focused prompt-pack suite: 20/20 tests passed. Final root typecheck is blocked by five TypeScript diagnostics in the separate untracked business-operator.test.ts; the three full-suite import failures share an SQLite syntax error in business-operator.ts. These unrelated files were left untouched.
+- Original source archives and Google Drive pointers were not modified. No commit, push or deployment was performed.
+
+- NovaForge source recovery: extracted 10 PDFs from the owner archive (9 unique source texts, one exact duplicate) into the private prompt-pack library, generated a source manifest with SHA-256 hashes, and registered bounded source reads plus a review spec. The pack remains review-required because Phase-0 consumable/non-transferable token rules conflict with later payout/slot-machine mechanics.
 
 ## Autonomous Entrepreneur operating loop — 2026-12-24
 
 | Capability | Evidence | Status / limits |
 |---|---|---|
 | Durable operator control plane | apps/server/src/business-operator.ts; SQLite settings/objectives/cycles | Implemented; local single-owner API, schedule defaults disabled |
-| Daily cycle scheduling | Local-time IANA timezone calculation, one-per-agent/local-date unique key, 60-second due poll | Implemented in code; actual timer/provider/restart certification remains |
-| Bounded execution | Existing Autonomous Entrepreneur profile and runConversationAgent timeout override, one concurrent worker and zero child specialists | Implemented; live provider cycle not yet certified |
+| Daily cycle scheduling | Local-time IANA timezone calculation, one-per-agent/local-date unique key, 60-second due poll | Implemented in code; actual timer/provider/restart/DST certification remains |
+| Bounded execution | Existing Autonomous Entrepreneur profile and runConversationAgent with timeout override, one concurrent worker and zero child specialists | Implemented; local provider run not yet certified |
 | Persistent operating journal | Dedicated agent-owned conversation persisted in SQLite | Implemented in code; real provider cycle not yet exercised |
 | Opportunity pipeline | Deduplicated SQLite proposals with buyer/problem/offer/channel/source refs/validation test/kill criteria | Agent proposals always start as hypothesis; not verified business opportunities |
 | Experiment pipeline | Deduplicated proposed experiments linked to opportunities | Starts proposed; owner confirmation changes status to owner_approved, but no experiment execution is provided |
@@ -449,3 +462,5 @@ The desktop archives ~/Desktop/skills.pdf (46 pages) and ~/Desktop/systems.pdf (
 | Business outcome measurement | Cycle report and proposal records | No verified revenue/customer/outcome attribution yet; do not market as a revenue-generating autonomous service |
 
 Focused local verification: 23/23 tests passed across business-operator.test.ts and app.test.ts; root TypeScript typecheck and git diff --check passed. Full monorepo suite/build remain for post-push CI acceptance. AI provider usage cost is not metered and must not be represented as zero.
+
+- Prompt-pack capability verification: 55 persistent skills audited; 55/55 metadata-valid, 324 tool references, zero unresolved tools, zero missing registered spec/dossier files, and 55/55 Codex mirrors byte-identical. Fresh MCP check exposed 23 tools, listed 22 reconstructed records, resolved tested engine references, and kept NovaForge/held regulated records blocked.

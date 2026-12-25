@@ -27,7 +27,7 @@ export function describeCapabilities(library: readonly LibraryEntry[], packs: re
       name: pack.name, version: null, source: 'prompt-packs/catalog.json',
       status: pack.status, description: pack.description,
       dependencies: [...(pack.engineIds || [])], tools: [...(pack.toolNames || [])],
-      activation: (pack.status === 'pointer_only' || pack.status === 'review_required' ? 'blocked' : 'not_assessed') as 'blocked' | 'not_assessed'
+      activation: (pack.status === 'pointer_only' || pack.status === 'review_required' || (pack.status === 'reconstructed' && !pack.skillInstalled) ? 'blocked' : 'not_assessed') as 'blocked' | 'not_assessed'
     }))
   ];
 }
@@ -73,6 +73,11 @@ export const promptPackEngineTools: Readonly<Record<string, string>> = Object.fr
   'proof-or-kill-verdict': 'mycomind_proof_or_kill_verdict',
   'fundflow-opportunity-score': 'mycomind_fundflow_opportunity_score',
   'problem-priority-score': 'mycomind_problem_priority_score',
+  'acquireflow-sde-normalization': 'mycomind_acquireflow_sde_normalize',
+  'acquireflow-deal-triage': 'mycomind_acquireflow_triage',
+  'niche-opportunity-score': 'mycomind_niche_opportunity_score',
+  'marketing-campaign-metrics': 'mycomind_marketing_campaign_metrics',
+  'prompt-pack-quality-audit': 'mycomind_prompt_pack_quality_audit',
 });
 export function declaredPromptPackEngines(toolNames: readonly string[]) {
   const available = new Set(toolNames);

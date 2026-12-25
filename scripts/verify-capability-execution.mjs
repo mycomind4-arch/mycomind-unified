@@ -30,7 +30,7 @@ for (const file of walk(skillRoot, f => path.basename(f) === 'SKILL.md')) {
   const description = metadata.match(/^description:\s*(.+)$/m)?.[1]?.trim();
   const required = ['## Purpose', '## Source status', '## Operating workflow', '## Safety and quality boundaries'];
   const missingSections = required.filter(section => !raw.includes(section));
-  const status = raw.match(/\*\*(RECOVERED|SOURCE_BOUNDED|PARTIAL|REVIEW_REQUIRED|POINTER_ONLY)\*\*/)?.[1] || null;
+  const status = raw.match(/\*\*(RECOVERED|SOURCE_BOUNDED|PARTIAL|RECONSTRUCTED|REVIEW_REQUIRED|POINTER_ONLY)\*\*/)?.[1] || null;
   const referencedTools = [...new Set(raw.match(/mycomind_[a-z0-9_]+/g) || [])];
   const unresolvedTools = referencedTools.filter(tool => !knownToolNames.has(tool));
   const sourceRefs = [...raw.matchAll(/~\/.mycomind\/prompt-packs\/(?:specs|dossiers)\/([^\s)]+)/g)].map(m => m[0]);
@@ -45,6 +45,7 @@ for (const file of walk(skillRoot, f => path.basename(f) === 'SKILL.md')) {
   skills.push({ path: relative, name: name || null, sourceStatus: status, toolReferences: referencedTools.length, unresolvedTools, missingSections, missingSources, status: localIssues.length ? 'review_required' : 'metadata_valid', issues: localIssues });
 }
 const packagesDir = path.join(root, 'packages');
+if (process.env.MYCOMIND_VERIFY_SKILLS_ONLY !== '1') {
 for (const dirName of fs.readdirSync(packagesDir)) {
   const dir = path.join(packagesDir, dirName);
   const manifestPath = path.join(dir, 'package.json');
@@ -64,6 +65,7 @@ for (const dirName of fs.readdirSync(packagesDir)) {
   } else {
     packageResults.push({ package: dirName, packageName: manifest.name, status: 'unverified_no_test_script', testFiles: 0 });
   }
+}
 }
 const counts = {
   skills: skills.length,

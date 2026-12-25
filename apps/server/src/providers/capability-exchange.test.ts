@@ -22,6 +22,13 @@ describe('capability exchange metadata', () => {
       expect(describeCapabilities([], [pack(status)])[0].activation).toBe('blocked');
     expect(searchCapabilities(describeCapabilities([], [pack('partial')]), '', 0).items).toHaveLength(1);
   });
+  it('allows installed reconstructed skills but blocks reconstructed records held from installation', () => {
+    const installed={...pack('reconstructed'),skillInstalled:true,sourceRecoveryStatus:'pointer_only' as const,specFile:'SAMPLE-RECONSTRUCTION.md'};
+    const held={...installed,skillInstalled:false};
+    expect(describeCapabilities([], [installed])[0].activation).toBe('not_assessed');
+    expect(describeCapabilities([], [held])[0].activation).toBe('blocked');
+    expect(describeCapabilities([], [installed])[0].status).toBe('reconstructed');
+  });
 });
 
 describe('capability reference resolution', () => {
