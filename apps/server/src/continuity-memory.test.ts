@@ -163,6 +163,9 @@ describe('continuity memory archive', () => {
     expect(getTaskHandoff(interrupted.id)?.next_action).toContain('last verified checkpoint');
     const resumed = createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation, title: 'Resume interrupted conversation task', objective: 'Continue from the paused handoff.', resumedFrom: interrupted.id });
     expect(resumed.resumed_from).toBe(interrupted.id);
+    expect(() => createTaskHandoff({ workspaceType: 'project', workspaceId: projectA, title: 'Wrong workspace', objective: 'Attempt cross-workspace resume.', resumedFrom: interrupted.id })).toThrow(/original workspace/);
+    expect(() => createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation + '-other', title: 'Wrong conversation', objective: 'Attempt cross-conversation resume.', resumedFrom: interrupted.id })).toThrow(/original workspace/);
+
     const resumedContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: conversation });
     expect(resumedContext).toContain('Resume interrupted conversation task');
     expect(resumedContext).toContain('TASK ' + interrupted.id + ' [paused]');

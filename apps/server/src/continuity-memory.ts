@@ -295,7 +295,11 @@ export function getTaskHandoff(id:string):TaskHandoff|null{return(sqlite.prepare
 export function createTaskHandoff(i:{workspaceType:'project'|'conversation';workspaceId:string;sourceRunId?:string|null;title:string;objective:string;resumedFrom?:string|null}):TaskHandoff{
  const id=randomUUID(),now=new Date().toISOString(),title=redactMemoryText(i.title.trim()).slice(0,240),objective=redactMemoryText(i.objective.trim()).slice(0,12000);
  if(!i.workspaceId.trim()||!title||!objective)throw new Error('Task handoff workspace, title and objective are required.');
- if(i.resumedFrom&&!getTaskHandoff(i.resumedFrom))throw new Error('The task being resumed does not exist.');
+ if(i.resumedFrom){
+  const prior=getTaskHandoff(i.resumedFrom);
+  if(!prior)throw new Error('The task being resumed does not exist.');
+  if(prior.workspace_type!==i.workspaceType||prior.workspace_id!==i.workspaceId)throw new Error('A task can only be resumed in its original workspace.');
+ }
  sqlite.prepare("INSERT INTO task_handoffs (id,workspace_type,workspace_id,source_run_id,title,objective,status,current_state,completed_work_json,blockers_json,evidence_json,next_action,resumed_from,created_at,updated_at) VALUES (?,?,?,?,?,?,'active','Task started.','[]','[]','[]',?,?,?,?)").run(id,i.workspaceType,i.workspaceId,i.sourceRunId||null,title,objective,'Execute the objective, record progress, and verify the result.',i.resumedFrom||null,now,now);
  return getTaskHandoff(id)!;
 }
