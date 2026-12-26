@@ -21,6 +21,33 @@ async function waitForExit(processId: string) {
   throw new Error('Local process did not finish within the test window.');
 }
 
+async function runInFreshManager(source: string, extraEnv: Record<string, string>) {
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', source], {
+    cwd: process.cwd(),
+    env: { ...process.env, ...extraEnv },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout?.on('data', chunk => { stdout += String(chunk); });
+  child.stderr?.on('data', chunk => { stderr += String(chunk); });
+  const [code] = await once(child, 'close') as [number | null, NodeJS.Signals | null];
+  if (code !== 0) throw new Error('Fresh process-manager subprocess failed: ' + stderr);
+  const line = stdout.trim().split(/\r?\n/).at(-1);
+  if (!line) throw new Error('Fresh process-manager subprocess did not return a process record.');
+  return JSON.parse(line) as { processId: string; pid: number | null; status: string };
+}
+
+async function startInFreshManager(input: { rootId: string; cwd: string; executable: string; args: string[]; reason: string; timeoutMs?: number }) {
+  const source = `import { startLocalProcess } from './apps/server/src/providers/local-process-manager.ts'; const input = JSON.parse(process.env.MYCOMIND_E2E_PROCESS_REQUEST); const started = await startLocalProcess(input); console.log(JSON.stringify(started));`;
+  return runInFreshManager(source, { MYCOMIND_E2E_PROCESS_REQUEST: JSON.stringify(input) });
+}
+
+async function startApprovedInFreshManager(approvalId: string) {
+  const source = `import { approveAndExecute } from './apps/server/src/approval-manager.ts'; const result = await approveAndExecute(process.env.MYCOMIND_E2E_APPROVAL_ID); console.log(JSON.stringify(result.process));`;
+  return runInFreshManager(source, { MYCOMIND_E2E_APPROVAL_ID: approvalId });
+}
+
 describe('native local process manager', () => {
   beforeAll(async () => {
     const base = await mkdtemp(join(tmpdir(), 'mycomind-local-process-'));
@@ -78,7 +105,7 @@ describe('native local process manager', () => {
     const approvalManager = await import('../approval-manager');
     const execution = await approvalManager.approveAndExecute(approvalId);
     if (!('process' in execution) || !execution.process || !('processId' in execution.process)) throw new Error('Approval did not start a local process.');
-    expect(execution.process.status).toBe('running');
+    expect(['running','succeeded']).toContain(execution.process.status);
     const finished = await waitForExit(execution.process.processId);
     expect(finished.status).toBe('succeeded');
     expect(approvalManager.getApprovals('all').find(item => item.id === approvalId)?.status).toBe('executed');
@@ -172,6 +199,58 @@ describe('native local process manager', () => {
     } finally {
       delete process.env.MYCOMIND_TEST_SECRET;
     }
+  });
+
+  it('finishes the original owner approval when its process completes after a manager restart', async () => {
+    await writeFile(join(root, 'approval-restart.txt'), 'temporary approval fixture');
+    await writeFile(join(root, 'approval-restart.mjs'), "import { unlinkSync } from 'node:fs'; setTimeout(() => { unlinkSync('approval-restart.txt'); process.stdout.write('APPROVAL_RESUMED_AFTER_RESTART'); }, 1400);\n");
+    const request = await manager.requestLocalProcessStart({
+      rootId, cwd: '.', executable: 'npm', args: ['exec', '--offline', '--', 'node', 'approval-restart.mjs'],
+      reason: 'Run a delayed disposable cleanup after the original owner approval.'
+    });
+    if (request.status !== 'approval_required' || !('approvalId' in request)) throw new Error('Expected a high-risk approval request.');
+    const started = await startApprovedInFreshManager(request.approvalId);
+    expect(started.status).toBe('running');
+    expect(approvalStore.getToolApproval(request.approvalId)?.status).toBe('executing');
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('succeeded');
+    expect(approvalStore.getToolApproval(request.approvalId)?.status).toBe('executed');
+    await expect(readFile(join(root, 'approval-restart.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('reattaches to a running native process after a manager restart and captures its completion', async () => {
+    await writeFile(join(root, 'restart-resume.mjs'), "import { writeFileSync } from 'node:fs'; setTimeout(() => { writeFileSync('restart-resume.marker', 'resumed'); process.stdout.write('RESUMED_AFTER_MANAGER_RESTART'); }, 1400);\n");
+    const started = await startInFreshManager({ rootId, cwd: '.', executable: 'node', args: ['restart-resume.mjs'], reason: 'Verify a native process continues across a manager restart.', timeoutMs: 10000 });
+    expect(started.status).toBe('running');
+    expect(started.pid).toBeTruthy();
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    expect(manager.getLocalProcessStatus(started.processId)?.status).toBe('running');
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('succeeded');
+    expect(finished.exitCode).toBe(0);
+    expect(finished.output).toContain('RESUMED_AFTER_MANAGER_RESTART');
+    expect(await readFile(join(root, 'restart-resume.marker'), 'utf8')).toBe('resumed');
+  });
+
+  it('can cancel a reattached process after the manager restarts', async () => {
+    await writeFile(join(root, 'restart-cancel.mjs'), "setInterval(() => process.stdout.write('REATTACHED_TICK\\n'), 100);\n");
+    const started = await startInFreshManager({ rootId, cwd: '.', executable: 'node', args: ['restart-cancel.mjs'], reason: 'Verify cancellation works after native process reattachment.', timeoutMs: 15000 });
+    expect(started.status).toBe('running');
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    expect(manager.stopLocalProcess(started.processId)?.status).toBe('running');
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('cancelled');
+    expect(finished.output).toContain('Cancellation requested');
+  });
+
+  it('enforces native process timeouts even while the manager is offline', async () => {
+    await writeFile(join(root, 'restart-timeout.mjs'), "setInterval(() => {}, 1000);\n");
+    const started = await startInFreshManager({ rootId, cwd: '.', executable: 'node', args: ['restart-timeout.mjs'], reason: 'Verify supervisor timeout enforcement across manager restart.', timeoutMs: 1200 });
+    expect(started.status).toBe('running');
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('timed_out');
   });
 
   it('terminates a verified orphaned process group after a server restart', async () => {

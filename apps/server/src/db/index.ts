@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT N
 CREATE TABLE IF NOT EXISTS plugins (id TEXT PRIMARY KEY, name TEXT NOT NULL, command TEXT NOT NULL, args_json TEXT NOT NULL DEFAULT '[]', env_keys_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS project_mcp_invocations (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, server_id TEXT NOT NULL, tool_name TEXT NOT NULL, status TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, error_code TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS approved_filesystem_roots (id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, access TEXT NOT NULL CHECK(access IN ('read','read-write')), created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS local_process_runs (id TEXT PRIMARY KEY, approval_id TEXT, root_id TEXT NOT NULL, cwd TEXT NOT NULL, executable TEXT NOT NULL, args_json TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('low','medium','high')), status TEXT NOT NULL CHECK(status IN ('running','succeeded','failed','cancelled','timed_out','interrupted')), pid INTEGER, started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, duration_ms INTEGER NOT NULL DEFAULT 0, timeout_at TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, conversation_id TEXT, process_token TEXT);
+CREATE TABLE IF NOT EXISTS local_process_runs (id TEXT PRIMARY KEY, approval_id TEXT, root_id TEXT NOT NULL, cwd TEXT NOT NULL, executable TEXT NOT NULL, args_json TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('low','medium','high')), status TEXT NOT NULL CHECK(status IN ('running','succeeded','failed','cancelled','timed_out','interrupted')), pid INTEGER, started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, duration_ms INTEGER NOT NULL DEFAULT 0, timeout_at TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, conversation_id TEXT, process_token TEXT, supervisor_pid INTEGER, log_path TEXT, status_path TEXT, started_path TEXT);
 CREATE INDEX IF NOT EXISTS idx_local_process_runs_root_started ON local_process_runs(root_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_local_process_runs_approval ON local_process_runs(approval_id);
 CREATE INDEX IF NOT EXISTS idx_project_mcp_invocations_project ON project_mcp_invocations(project_id, created_at);
@@ -80,6 +80,10 @@ function addColumnIfMissing(table: string, column: string, statement: string) {
 // retired later through an explicit, backed-up migration.
 addColumnIfMissing('runs', 'mode', "ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'");
 addColumnIfMissing('local_process_runs', 'process_token', 'ALTER TABLE local_process_runs ADD COLUMN process_token TEXT');
+addColumnIfMissing('local_process_runs', 'supervisor_pid', 'ALTER TABLE local_process_runs ADD COLUMN supervisor_pid INTEGER');
+addColumnIfMissing('local_process_runs', 'log_path', 'ALTER TABLE local_process_runs ADD COLUMN log_path TEXT');
+addColumnIfMissing('local_process_runs', 'status_path', 'ALTER TABLE local_process_runs ADD COLUMN status_path TEXT');
+addColumnIfMissing('local_process_runs', 'started_path', 'ALTER TABLE local_process_runs ADD COLUMN started_path TEXT');
 addColumnIfMissing('conversations', 'agent_thread_id', 'ALTER TABLE conversations ADD COLUMN agent_thread_id TEXT');
 addColumnIfMissing('conversations', 'agent_id', 'ALTER TABLE conversations ADD COLUMN agent_id TEXT REFERENCES agents(id)');
 addColumnIfMissing('agents', 'role', "ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT 'specialist'");

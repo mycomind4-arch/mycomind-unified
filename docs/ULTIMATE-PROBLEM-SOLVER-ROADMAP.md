@@ -612,7 +612,7 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added risk classification and exact-command approval for destructive, publication, system-changing and external-network operations. Approval manager and API cancellation now support native local processes.
 - Persisted process metadata, bounded output and exit status in SQLite. Added `AGENTS.md` operating instructions so new agents use MycoMind's native process tools rather than Desktop Commander.
 - Verification: process/approval tests 9/9 and root typecheck passed.
-- Explicit boundaries: child processes inherit local user permissions (not an OS sandbox); server-restart continuation is not guaranteed and lost handles are marked interrupted; macOS app launching is supported through a restricted `open -a` allowlist, but arbitrary desktop GUI control is not yet certified.
+- At this earlier checkpoint, child processes inherited local user permissions (not an OS sandbox), server-restart continuation was not guaranteed, and lost handles were marked interrupted. The later detached-supervisor phase below supersedes the server-restart limitation. macOS app launching remains restricted to an `open -a` allowlist; arbitrary desktop GUI control is not yet certified.
 
 
 ### 2026-12-26 — Phase 5 workforce hardening; live certification pending
@@ -714,13 +714,13 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added startup recovery for process records left running by a prior server instance. On macOS/Linux, recovery verifies both the process-group identity and the unique inherited token before sending SIGTERM to the orphaned group; a delayed SIGKILL is sent only if the same identity is still verifiable. Stale/legacy records without a verifiable owner token are marked interrupted without signaling an untrusted PID.
 - Linked interrupted approved runs to a failed approval result so the UI does not imply an operation remains executable or completed.
 - Verification: native process-manager suite 9/9 passed, including a real detached orphan-process recovery test; fresh monorepo TypeScript typecheck and `git diff --check` both passed after the final test addition.
-- Limitations: this is restart cleanup, not transparent continuation/resume of arbitrary processes; child processes still inherit the local OS user's permissions and are not sandboxed.
+- At this earlier checkpoint this was restart cleanup, not continuation. The later detached-supervisor phase below adds API-server restart reattachment for supervised commands. Child processes still inherit the local OS user's permissions and are not sandboxed.
 
 ### 2026-12-26 — Native process approval HTTP lifecycle
 
 - Added an API-level integration test using a temporary approved workspace and real process execution. It checks pending listing, rejection without execution, approval of the requested command, successful completion, replay rejection and recorded history.
 - Verification: focused native process-manager suite passed 10/10. This exercises the HTTP handlers in-process, not a browser-driven UI or a separately running server.
-- Remaining: live browser approval interaction and broader MycoCommander acceptance; process restart cleanup is not transparent resume.
+- At this checkpoint, live browser approval interaction and broader MycoCommander acceptance remained open; both were certified in later phases below.
 
 ### 2026-12-26 — Native process cancellation UI
 
@@ -753,11 +753,19 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Browser inspection now marks ordinary HTTP(S) links with a `download` attribute or recognized file extension. The Browser workspace exposes a destination selector and Download action for those links.
 - Download names are sanitized; files are staged inside the approved root and linked atomically to a collision-safe destination so existing files are never overwritten. Private-network/SSRF checks remain enabled. Files above 2 GB are rejected from retention after the browser download completes.
 - Verification: browser download integration 2/2 passed using installed Chrome and a loopback fixture; shared MCP gateway test confirmed the new tool is available to ordinary conversation workspaces; root TypeScript typecheck and `git diff --check` passed; full suite 69 files / 342 tests passed; capability inventory 60/60 skills valid, 394 tool references resolved, 30 package test suites passed; tool acceptance passed 149 schemas / 29 categories; component acceptance and embedded Chrome acceptance passed.
-- Limitations: this is direct-file downloading, not a full streaming playlist/segmented-media pipeline. The 2 GB check occurs after Chromium completes the download, so it is a retention limit rather than a pre-transfer bandwidth cap. Chrome remains headless and rendered in the MycoMind workspace, not a standalone visible desktop Chrome window. Transparent native-process continuation, broad desktop GUI control and OS-level isolation remain open.
+- Limitations: this is direct-file downloading, not a full streaming playlist/segmented-media pipeline. The 2 GB check occurs after Chromium completes the download, so it is a retention limit rather than a pre-transfer bandwidth cap. Chrome remains headless and rendered in the MycoMind workspace, not a standalone visible desktop Chrome window. API-server restart continuation is now verified for supervisor-managed native processes; host-reboot recovery, broad desktop GUI control and OS-level isolation remain open.
 
 ### 2026-12-26 — Live approval-to-execution UI certification
 
-- Added `npm run test:acceptance:approvals`, a repeatable end-to-end test that starts an isolated MycoMind API and Vite UI with a temporary home/database, creates a high-risk native-process approval for a disposable fixture, opens real Chrome, navigates to Approvals, approves the exact command, and verifies the persisted result in History.
+- Added `npm run test:acceptance:approvals`, a repeatable end-to-end test that starts an isolated MycoMind API and Vite UI with a temporary home/database, creates a high-risk native-process approval for a disposable fixture, opens real Chrome, navigates to Approvals, approves the exact command, deliberately restarts the API while the detached supervisor continues, and verifies reattachment and the persisted result in History.
 - The approved command is confined to the disposable test root; the test verifies it does not execute before approval, succeeds after approval, removes only its fixture, and leaves no browser page errors. Failure cleanup rejects pending requests or cancels executing ones and removes the temporary root/home.
-- Verification: approval UI acceptance passed; status `executed`, process status `succeeded`, exit code 0, fixture removed, zero browser page errors. The test is now part of the mandatory acceptance set for future major capability changes.
-- Remaining MycoCommander gaps: durable reattachment/continuation of long-running native processes after server restart, broader local desktop app/GUI interaction, OS-level process sandboxing and separate visible Chrome window.
+- Verification: approval UI acceptance passed across a real API restart; status `executed`, process status `succeeded`, exit code 0, fixture removed, zero browser page errors. The test is now part of the mandatory acceptance set for future major capability changes.
+- Remaining MycoCommander gaps: recovery after host reboot, processes that deliberately escape the supervised process group, broader local desktop app/GUI interaction, OS-level process sandboxing and separate visible Chrome window.
+
+### 2026-12-26 — Durable native-process supervisor and restart reattachment
+
+- Replaced direct API-owned child pipes with a detached native supervisor. The supervisor owns the command process group, persists a bounded output log, writes an atomic completion record, enforces timeouts independently of the API server, and handles cancellation signals.
+- Each run stores supervisor PID, command PID, token, and private log/status/start paths alongside its existing process/approval record. On API restart, MycoMind reattaches only when process-group identity, the exact supervisor script path, and the per-run ownership token match. The original approval is completed after the recovered process exits, even when the approval callback lived in the old server process.
+- If the supervisor is missing, only a command process group with the matching ownership token may be signaled; legacy or unverifiable PIDs are not signaled. Completed-run artifacts are removed after output and status are persisted to SQLite.
+- Added restart simulations covering successful continuation/output recovery, cancellation after reattachment, timeout enforcement while the API is offline, and completion of the original high-risk approval. Focused native process manager suite passed 15/15; full regression passed 69 files / 346 tests; root typecheck, all five acceptance suites, and `npm run build` passed. The production build emitted only the existing large-chunk advisory for PDF/BookStudio assets.
+- Scope boundary: this supports MycoMind API-server restarts while the host remains running. It does not survive host reboot, and it does not contain arbitrary child processes that deliberately escape the supervisor's process group. This is process supervision, not an OS sandbox.

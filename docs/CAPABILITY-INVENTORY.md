@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-26 (native process safety and restart cleanup; focused process-manager suite 9/9 and fresh root typecheck passed)
+**Last inspected:** 2026-12-26 (detached native supervisor, API-restart reattachment, 15/15 focused process tests, full suite 69/346, root typecheck and all five acceptance suites passed)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -606,7 +606,7 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Shell interpreters and inline Node/Python execution are blocked. Executable catalog is explicit; npm scripts must exist in the current `package.json`; process working directories and file-operation paths must remain within an approved read-write root.
 - High-risk commands are not started until the owner approves the exact command. Approval execution revalidates the root and command before spawning.
 - The runner is not an OS sandbox: child processes inherit the local user's permissions. The tool description and `AGENTS.md` state this explicitly.
-- Process metadata/output persist, but a child process is not yet guaranteed to survive/recover across a MycoMind server restart. A session without its in-memory process handle is marked `interrupted`, and any linked approval is failed honestly. Durable resumable background jobs remain Phase 6 work.
+- At this earlier checkpoint, process metadata/output persisted but a child process was not yet guaranteed to survive/recover across a MycoMind server restart. The later detached-supervisor section below supersedes that limitation for supervised native commands. Durable resumable agent/background jobs remain separate Phase 6 work.
 - The embedded browser and scoped native filesystem are existing foundations. macOS app launching is now supported through a restricted `open -a` allowlist; native graphical interaction with arbitrary desktop applications is still not certified.
 
 
@@ -756,7 +756,7 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - The native process runner now requires exact owner approval for package downloads/installers and remote Git operations, and passes child processes only a minimal runtime/OS environment rather than the full server environment.
 - Each launched process now receives a unique ownership token persisted with its process record. Startup recovery verifies the process group and token before terminating an orphan; legacy/unverifiable PIDs are never signaled. Linked approvals are marked failed when process control is lost.
-- Focused native process-manager suite: 9/9 passed, including detached orphan termination; fresh root TypeScript typecheck passed after the test addition. Remaining: complete live end-to-end certification, transparent process resume, broad local-app interaction, and OS-level isolation (not claimed).
+- Earlier native process-manager checkpoint: 9/9 passed, including detached orphan termination. This is superseded by the 15/15 restart-supervisor verification below. Remaining: host-reboot recovery, processes that escape the supervised group, broad local-app interaction, and OS-level isolation (not claimed).
 
 
 ## 2026-12-26 — MycoCommander browser download acceptance
@@ -766,12 +766,21 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Filenames are sanitized; collision-safe atomic linking prevents overwrite. Private-network targets remain blocked. Files larger than 2 GB are rejected from retention after completion; this is not a pre-transfer streaming cap.
 - Real-Chrome download integration: 2/2 passed (download, duplicate-name handling, unapproved/read-only root rejection, private-network block, link classification). Shared gateway discovery assertion passed. Root typecheck passed.
 - Current full regression: 69/69 test files, 342/342 tests passed. Tool acceptance: 149 schemas / 29 categories. Component acceptance passed staged package typecheck/build and Chrome desktop/mobile interaction. Embedded browser acceptance passed navigation, inspection, screenshot, click/back, tab lifecycle and SSRF guard. Skill/package verifier: 60/60 skills metadata-valid, 394 references resolved, 30 package suites passed, 34 packages accounted for.
-- Still not certified: standalone visible Chrome, direct browser handling for streaming/segmented video, full media download/edit workflow, transparent native-process continuation, live multi-provider specialist collaboration and OS-level process sandboxing.
+- Still not certified: standalone visible Chrome, direct browser handling for streaming/segmented video, full media download/edit workflow, host-reboot recovery, processes that escape the supervised process group, live multi-provider specialist collaboration and OS-level process sandboxing.
 
 
 ## 2026-12-26 — Approval UI end-to-end acceptance
 
-- Added `npm run test:acceptance:approvals`. It boots API and web servers with a fresh temporary `MYCOMIND_HOME`, creates an approved read-write test root and a high-risk `rm` request against one disposable fixture, then drives the actual Chrome UI through Approvals and History.
+- Added `npm run test:acceptance:approvals`. It boots API and web servers with a fresh temporary `MYCOMIND_HOME`, creates an approved read-write test root and a high-risk cleanup command against one disposable fixture, then drives actual Chrome through Approvals and History while deliberately restarting the API during execution.
 - The test asserts the fixture remains before owner approval, the UI exposes the exact approval, the command executes only after the owner clicks `Approve & run once`, the resulting process succeeds with exit code 0, the fixture is removed, and the page reports no runtime errors.
-- Verified result: `status=executed`, `processStatus=succeeded`, `exitCode=0`, `fixtureRemoved=true`, `browserPageErrors=0`. Temporary servers, browser and files are cleaned up after the run.
-- This certifies the approval UI to native process execution lifecycle for the tested disposable command. It does not certify process continuation after a server restart or broader desktop app automation.
+- Verified result across API restart: `status=executed`, `processStatus=succeeded`, `exitCode=0`, `fixtureRemoved=true`, `browserPageErrors=0`. Temporary servers, browser and files are cleaned up after the run.
+- This certifies the approval UI to native process execution lifecycle for the tested disposable command. It does not certify broader desktop app automation.
+
+
+## 2026-12-26 — Durable native-process supervisor
+
+- Native process execution now runs under a detached supervisor process independent of the MycoMind API server. It writes a bounded output log, atomic status record, and startup identity file under the database home; the supervisor retains the timeout while the API is offline.
+- On API restart, the process manager verifies supervisor process-group ID, exact `local-process-supervisor.mjs` command path and per-run environment token before reattaching. It restores output/status and resumes polling; cancellation works after reattachment. Original high-risk approval records are finalized after the recovered process completes.
+- If the supervisor is gone, MycoMind only signals the command group if its per-run token is verified. Legacy/unverifiable PIDs are never signaled. Completion output is persisted to SQLite and temporary run artifacts are deleted.
+- Focused process-manager suite: 15/15 passed, including success/output reattachment, cancellation after reattachment, timeout while the API is offline, and original approval completion after restart. Full regression: 69 files / 346 tests. Root typecheck, tool/component/browser/approval acceptance and production `npm run build` all passed; Vite emitted only the large PDF/BookStudio chunk advisory. Existing orphan cleanup, command restrictions, minimized environment, and HTTP approval lifecycle tests also pass.
+- Boundaries: API-server restart recovery is supported while the host remains running; host reboot and children that escape their process group are not covered. No OS-level sandbox is claimed.

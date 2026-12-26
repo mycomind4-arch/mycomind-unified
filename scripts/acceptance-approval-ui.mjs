@@ -15,6 +15,8 @@ const workspaceRoot = join(e2eHome, 'workspace');
 await mkdir(workspaceRoot, { recursive: true });
 const fixturePath = join(workspaceRoot, 'fixture.txt');
 await writeFile(fixturePath, 'temporary approval UI fixture\n');
+const delayedCleanupScript = join(workspaceRoot, 'approval-ui-fixture.mjs');
+await writeFile(delayedCleanupScript, "import { unlinkSync } from 'node:fs'; setTimeout(() => { unlinkSync('fixture.txt'); process.stdout.write('APPROVAL_UI_FIXTURE_REMOVED'); }, 3000);\n");
 
 async function freePort() {
   const server = createServer();
@@ -76,8 +78,9 @@ let browser;
 let rootId = '';
 let approvalId = '';
 let success = false;
+const startApi = () => spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/index.ts'], { cwd: projectRoot, env, stdio: 'ignore' });
 try {
-  api = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/index.ts'], { cwd: projectRoot, env, stdio: 'ignore' });
+  api = startApi();
   web = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'apps/web/vite.config.ts', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], { cwd: projectRoot, env, stdio: 'ignore' });
   await waitFor('http://127.0.0.1:' + apiPort + '/health', api);
   await waitFor('http://127.0.0.1:' + webPort + '/', web);
@@ -91,8 +94,8 @@ try {
 
   const { requestLocalProcessStart } = await import('../apps/server/src/providers/local-process-manager.ts');
   const request = await requestLocalProcessStart({
-    rootId, cwd: '.', executable: 'rm', args: ['fixture.txt'],
-    reason: 'Remove the temporary approval UI fixture after owner review.'
+    rootId, cwd: '.', executable: 'npm', args: ['exec', '--offline', '--', 'node', 'approval-ui-fixture.mjs'],
+    reason: 'Run the temporary fixture cleanup only after owner approval.'
   });
   assert.equal(request.status, 'approval_required');
   if (request.status !== 'approval_required') throw new Error('High-risk fixture command did not require approval.');
@@ -109,12 +112,17 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('http://127.0.0.1:' + webPort + '/', { waitUntil: 'domcontentloaded' });
   await page.getByText('Approvals', { exact: true }).first().click();
-  const card = page.locator('.approval-card').filter({ hasText: 'rm fixture.txt' });
+  const card = page.locator('.approval-card').filter({ hasText: 'approval-ui-fixture.mjs' });
   await card.waitFor({ timeout: 20_000 });
   const approve = card.getByRole('button', { name: 'Approve & run once' });
   assert.equal(await approve.count(), 1);
   await approve.click();
   await page.getByText('Approved. The check is running; status and output will update here.').waitFor({ timeout: 10_000 });
+
+  // Restart only the API process while the detached native supervisor keeps the command alive.
+  await stop(api);
+  api = startApi();
+  await waitFor('http://127.0.0.1:' + apiPort + '/health', api);
 
   let completed = null;
   for (let attempt = 0; attempt < 40; attempt += 1) {
@@ -131,13 +139,13 @@ try {
 
   await page.getByRole('button', { name: 'History' }).click();
   await page.waitForTimeout(500);
-  const historyText = await page.locator('.approval-card').filter({ hasText: 'rm fixture.txt' }).innerText();
+  const historyText = await page.locator('.approval-card').filter({ hasText: 'approval-ui-fixture.mjs' }).innerText();
   assert.match(historyText, /Executed/);
   assert.deepEqual(pageErrors, []);
   success = true;
   console.log(JSON.stringify({
     status: 'passed',
-    workflow: 'real Chrome UI -> Approvals -> exact owner approval -> native process execution -> history',
+    workflow: 'real Chrome UI -> Approvals -> exact owner approval -> API restart -> supervisor reattachment -> process completion -> History',
     approvalStatus: completed.status,
     processStatus: completed.process.status,
     exitCode: completed.process.exitCode,

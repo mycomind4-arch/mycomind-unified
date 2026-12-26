@@ -155,7 +155,7 @@ Acceptance: core MycoMind memory, local file work and agent coordination still f
 - [x] Added local read APIs: GET /api/continuity/tasks and GET /api/continuity/tasks/:id.
 - [x] The handoff retrieval tool includes recent source-run events or recent conversation messages so the agent can recover from actual evidence.
 - [x] Focused tests cover status transitions, progress/evidence capture, workspace isolation, restart recovery, API retrieval and task-scoped gateway access.
-- [ ] Verify a real process restart with an interrupted live run and complete a browser-driven resume journey. This has not yet been simulated against a live agent run.
+- [ ] Verify a real process restart with an interrupted live agent run and complete a browser-driven resume journey. Native command supervision and API-server restart reattachment are now tested; a live agent-run browser-driven resume journey remains outstanding.
 
 
 ## Shared MycoMind UI system — 2026-12-20
@@ -500,15 +500,22 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Added persisted per-process ownership tokens and startup recovery that verifies process-group identity before terminating orphaned process trees; unverifiable legacy PIDs are never signaled.
 - Interrupted approval-backed processes now receive a failed approval outcome.
 - Focused process-manager tests: 9/9 passed, including a detached orphan-process recovery test. Fresh root TypeScript typecheck and `git diff --check` passed after the final test addition.
-- Transparent process continuation, broad desktop GUI control and OS-level sandboxing remain incomplete.
+- At this earlier checkpoint, transparent process continuation was incomplete; the later native-supervisor phase below adds API-server restart reattachment. Broad desktop GUI control and OS-level sandboxing remain incomplete.
 
 ### 2026-12-26 — MycoCommander browser downloads
 - Enabled Playwright downloads and exposed an explicit native MCP/API action that saves only to an owner-approved read-write root.
 - Added link download classification and a Browser workspace destination selector/Download action; sanitized filenames and collision-safe no-overwrite persistence retain SSRF checks.
 - Real Chrome download tests: 2/2; shared gateway discovery, TypeScript, and full regression 69/69 files / 342/342 tests passed. Tool, component and browser acceptance passed.
-- Limitations: direct files only; the 2 GB retention check happens after transfer; this does not complete streaming video acquisition, standalone Chrome UI, process continuation, general desktop control or OS sandboxing.
+- Limitations: direct files only; the 2 GB retention check happens after transfer; this does not complete streaming video acquisition, standalone Chrome UI, host-reboot recovery, general desktop control or OS sandboxing.
 
 ### 2026-12-26 — Approval UI acceptance
-- Added `npm run test:acceptance:approvals`, which boots an isolated API/UI, creates a disposable high-risk process approval, drives Chrome through Approvals and History, and verifies that the process runs only after the owner approves.
-- Verified: executed approval, succeeded process, exit code 0, only the disposable fixture removed, zero page errors. The test cleans up its temporary servers and data.
-- Native process reattachment after restart, broad desktop GUI control and OS sandboxing remain open.
+- Added `npm run test:acceptance:approvals`, which boots an isolated API/UI, creates a disposable high-risk process approval, drives Chrome through Approvals and History, restarts the API while the detached supervisor continues, and verifies reattachment after owner approval.
+- Verified across API restart: executed approval, succeeded process, exit code 0, only the disposable fixture removed, zero page errors. The test cleans up its temporary servers and data.
+- Native process recovery after host reboot, child processes that escape their supervised process group, broad desktop GUI control and OS sandboxing remain open.
+
+### 2026-12-26 — Native process continuation across API restarts
+- Added a detached supervisor for every native process. It persists bounded output and atomic completion state, enforces timeouts while the API is offline, and handles stop requests independently of the server.
+- Startup reattaches only after verifying the supervisor PID's process group, exact supervisor script path and per-run ownership token. It restores logs/status and completes the original high-risk approval after the recovered process exits.
+- If the supervisor is missing, only a child process group with the matching token is terminated; unverifiable legacy PIDs are left untouched and marked interrupted. Completed-run files are cleaned after SQLite captures the result.
+- Focused native process suite: 15/15 passed, including reattachment, output recovery, post-restart cancellation, offline timeout and approval completion. Full regression passed 69 files / 346 tests; root typecheck, all five acceptance suites and production `npm run build` passed. Vite emitted only the large PDF/BookStudio chunk advisory.
+- Boundaries: this handles API-server restart, not host reboot or escaped process groups. It is not an OS-level sandbox.

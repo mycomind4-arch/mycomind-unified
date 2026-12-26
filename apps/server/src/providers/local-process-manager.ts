@@ -1,9 +1,10 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { constants } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { constants, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile, realpath } from 'node:fs/promises';
-import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { sqlite } from '../db';
+import { dbPath, sqlite } from '../db';
 import { listApprovedFilesystemRoots } from './local-filesystem';
 import { createToolApproval, finishToolApproval, getToolApproval } from '../approval-store';
 
@@ -11,7 +12,10 @@ export type LocalProcessRisk = 'low' | 'medium' | 'high';
 export type LocalProcessStatus = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out' | 'interrupted';
 export type LocalProcessRequest = { rootId: string; cwd?: string; executable: string; args?: string[]; reason: string; timeoutMs?: number };
 export type LocalProcessSnapshot = { processId: string; approvalId: string | null; rootId: string; cwd: string; executable: string; args: string[]; risk: LocalProcessRisk; status: LocalProcessStatus; pid: number | null; startedAt: string; finishedAt: string | null; exitCode: number | null; durationMs: number; timeoutAt: string; output: string; reason: string };
-type ActiveProcess = { child: ChildProcess; startedMs: number; cancelRequested: boolean; timedOut: boolean; finalized: boolean; timeout: ReturnType<typeof setTimeout>; forceKill?: ReturnType<typeof setTimeout>; snapshot: LocalProcessSnapshot; onComplete?: (snapshot: LocalProcessSnapshot) => void };
+type SupervisorStatus = { exitCode: number | null; cancelled: boolean; timedOut: boolean; error?: string | null; finishedAt: string; interrupted?: boolean };
+type ActiveProcess = { supervisorPid: number; childPid: number | null; processToken: string; logPath: string; statusPath: string; startedPath: string; startedMs: number; cancelRequested: boolean; timedOut: boolean; finalized: boolean; poll: ReturnType<typeof setInterval>; forceKill?: ReturnType<typeof setTimeout>; snapshot: LocalProcessSnapshot; onComplete?: (snapshot: LocalProcessSnapshot) => void };
+const SUPERVISOR_SCRIPT = fileURLToPath(new URL('./local-process-supervisor.mjs', import.meta.url));
+const PROCESS_RUNS_ROOT = join(dirname(dbPath), 'process-runs');
 const activeProcesses = new Map<string, ActiveProcess>();
 const MAX_OUTPUT = 24_000;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
@@ -26,10 +30,10 @@ const safeChildEnvironmentKeys = new Set([
 
 function buildChildEnvironment(processToken: string) {
   return {
+    MYCOMIND_PROCESS_TOKEN: processToken,
     ...Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
       value !== undefined && (safeChildEnvironmentKeys.has(key) || key.startsWith('LC_'))
-    )),
-    MYCOMIND_PROCESS_TOKEN: processToken
+    ))
   };
 }
 
@@ -130,24 +134,123 @@ function persist(snapshot: LocalProcessSnapshot) {
     .run(snapshot.status, snapshot.finishedAt, snapshot.exitCode, snapshot.pid, snapshot.output, snapshot.timeoutAt, snapshot.durationMs, snapshot.processId);
 }
 
-function signalProcess(child: ChildProcess, signal: NodeJS.Signals) {
-  try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, signal); else child.kill(signal); }
-  catch { try { child.kill(signal); } catch { /* Already exited. */ } }
+function isProcessArtifactPath(filePath: string | null | undefined) {
+  if (!filePath) return false;
+  const relativePath = relative(PROCESS_RUNS_ROOT, resolve(filePath));
+  return Boolean(relativePath) && !relativePath.startsWith('..') && !isAbsolute(relativePath);
 }
 
-function finish(active: ActiveProcess, exitCode: number | null, errorText = '') {
+function readJsonFile<T>(filePath: string | null | undefined): T | null {
+  if (!isProcessArtifactPath(filePath)) return null;
+  try {
+    const info = lstatSync(filePath!);
+    if (!info.isFile() || info.isSymbolicLink()) return null;
+    return JSON.parse(readFileSync(filePath!, 'utf8')) as T;
+  } catch { return null; }
+}
+
+function readProcessOutput(filePath: string | null | undefined) {
+  if (!isProcessArtifactPath(filePath)) return '';
+  try {
+    const info = lstatSync(filePath!);
+    if (!info.isFile() || info.isSymbolicLink()) return '';
+    return readFileSync(filePath!, 'utf8').slice(-MAX_OUTPUT);
+  } catch { return ''; }
+}
+
+function cleanupRunArtifacts(logPath: string | null | undefined) {
+  if (!isProcessArtifactPath(logPath)) return;
+  const runDirectory = dirname(logPath!);
+  try {
+    const info = lstatSync(runDirectory);
+    if (info.isDirectory() && !info.isSymbolicLink()) rmSync(runDirectory, { recursive: true, force: true });
+  } catch { /* History and output remain persisted in SQLite. */ }
+}
+
+function signalOwnedGroup(pid: number | null, token: string, signal: NodeJS.Signals) {
+  if (!pid || !isOwnedProcessGroup(pid, token)) return false;
+  try { process.kill(-pid, signal); return true; } catch { return false; }
+}
+
+function finish(active: ActiveProcess, result: SupervisorStatus | { exitCode: number | null; cancelled?: boolean; timedOut?: boolean; error?: string | null; finishedAt?: string; interrupted?: boolean }) {
   if (active.finalized) return;
   active.finalized = true;
-  clearTimeout(active.timeout);
+  clearInterval(active.poll);
   if (active.forceKill) clearTimeout(active.forceKill);
-  if (errorText) active.snapshot.output = (active.snapshot.output + '\n' + errorText).slice(-MAX_OUTPUT);
-  active.snapshot.exitCode = exitCode;
-  active.snapshot.finishedAt = new Date().toISOString();
-  active.snapshot.durationMs = Date.now() - active.startedMs;
-  active.snapshot.status = active.cancelRequested ? 'cancelled' : active.timedOut ? 'timed_out' : exitCode === 0 ? 'succeeded' : 'failed';
+  active.snapshot.output = readProcessOutput(active.logPath) || active.snapshot.output;
+  if (result.error && !active.snapshot.output.includes(result.error)) active.snapshot.output = (active.snapshot.output + '\n' + result.error).slice(-MAX_OUTPUT);
+  active.snapshot.exitCode = result.exitCode;
+  active.snapshot.finishedAt = result.finishedAt || new Date().toISOString();
+  active.snapshot.durationMs = Math.max(0, Date.parse(active.snapshot.finishedAt) - active.startedMs);
+  active.snapshot.status = result.interrupted ? 'interrupted' : result.cancelled || active.cancelRequested ? 'cancelled' : result.timedOut || active.timedOut ? 'timed_out' : result.exitCode === 0 ? 'succeeded' : 'failed';
   persist(active.snapshot);
-  active.onComplete?.({ ...active.snapshot, args: [...active.snapshot.args] });
+  cleanupRunArtifacts(active.logPath);
+  if (active.onComplete) active.onComplete({ ...active.snapshot, args: [...active.snapshot.args] });
+  else if (active.snapshot.approvalId) {
+    const approvalStatus = active.snapshot.status === 'succeeded' ? 'executed' : active.snapshot.status === 'cancelled' ? 'cancelled' : 'failed';
+    finishToolApproval(active.snapshot.approvalId, approvalStatus, active.snapshot, ['failed','timed_out','interrupted'].includes(active.snapshot.status) ? active.snapshot.output : undefined);
+  }
   activeProcesses.delete(active.snapshot.processId);
+}
+
+function refreshActive(active: ActiveProcess) {
+  if (active.finalized) return;
+  const output = readProcessOutput(active.logPath);
+  if (output !== active.snapshot.output) {
+    active.snapshot.output = output;
+    persist(active.snapshot);
+  }
+  const result = readJsonFile<SupervisorStatus>(active.statusPath);
+  if (result?.finishedAt) {
+    finish(active, result);
+    return;
+  }
+  if (!isPidAlive(active.supervisorPid)) {
+    signalOwnedGroup(active.childPid, active.processToken, 'SIGTERM');
+    const childPid = active.childPid;
+    const token = active.processToken;
+    const forceKill = setTimeout(() => signalOwnedGroup(childPid, token, 'SIGKILL'), 3000);
+    forceKill.unref();
+    finish(active, { exitCode: null, interrupted: true, error: 'The verified process supervisor exited without writing a completion record; the run was marked interrupted.' });
+  }
+}
+
+function activateProcess(snapshot: LocalProcessSnapshot, metadata: { supervisorPid: number; childPid: number | null; processToken: string; logPath: string; statusPath: string; startedPath: string }, onComplete?: (snapshot: LocalProcessSnapshot) => void) {
+  const active = {
+    supervisorPid: metadata.supervisorPid,
+    childPid: metadata.childPid,
+    processToken: metadata.processToken,
+    logPath: metadata.logPath,
+    statusPath: metadata.statusPath,
+    startedPath: metadata.startedPath,
+    startedMs: Date.parse(snapshot.startedAt),
+    cancelRequested: false,
+    timedOut: false,
+    finalized: false,
+    poll: undefined as unknown as ReturnType<typeof setInterval>,
+    snapshot,
+    onComplete
+  } satisfies ActiveProcess;
+  active.poll = setInterval(() => refreshActive(active), 250);
+  active.poll.unref();
+  activeProcesses.set(snapshot.processId, active);
+  refreshActive(active);
+  return active;
+}
+
+async function waitForSupervisorStart(startedPath: string, statusPath: string, supervisorPid: number) {
+  const deadline = Date.now() + 7000;
+  while (Date.now() < deadline) {
+    const started = readJsonFile<{ supervisorPid: number; childPid: number | null; startedAt: string }>(startedPath);
+    if (started?.supervisorPid === supervisorPid && started.childPid) return started;
+    if (readJsonFile<SupervisorStatus>(statusPath)?.finishedAt) {
+      const startedBeforeExit = readJsonFile<{ supervisorPid: number; childPid: number | null; startedAt: string }>(startedPath);
+      if (startedBeforeExit?.supervisorPid === supervisorPid) return startedBeforeExit;
+    }
+    try { process.kill(supervisorPid, 0); } catch { throw new Error('The native process supervisor exited before it could start the command.'); }
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 25));
+  }
+  throw new Error('Timed out waiting for the native process supervisor to start the command.');
 }
 
 async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>, options: { approvalId?: string; conversationId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
@@ -157,21 +260,43 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
   const timeoutAt = new Date(startedMs + input.timeoutMs).toISOString();
   const processToken = randomUUID();
   const env = buildChildEnvironment(processToken);
-  const child = spawn(input.executable, input.args, { cwd: input.cwd, env, detached: process.platform !== 'win32', shell: false, stdio: ['ignore','pipe','pipe'], windowsHide: true });
-  const snapshot: LocalProcessSnapshot = { processId, approvalId: options.approvalId || null, rootId: input.rootId, cwd: input.cwd, executable: input.executable, args: [...input.args], risk: input.risk, status: 'running', pid: child.pid || null, startedAt, finishedAt: null, exitCode: null, durationMs: 0, timeoutAt, output: '', reason: input.reason };
-  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id,process_token)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', child.pid || null, startedAt, timeoutAt, '', input.reason, options.conversationId || null, processToken);
-  const active: ActiveProcess = { child, startedMs, cancelRequested: false, timedOut: false, finalized: false, timeout: setTimeout(() => { active.timedOut = true; signalProcess(child, 'SIGTERM'); active.forceKill = setTimeout(() => signalProcess(child, 'SIGKILL'), 3000); }, input.timeoutMs), snapshot, onComplete: options.onComplete };
-  activeProcesses.set(processId, active);
-  const append = (chunk: Buffer | string) => {
-    snapshot.output = (snapshot.output + String(chunk)).slice(-MAX_OUTPUT);
+  const runDirectory = join(PROCESS_RUNS_ROOT, processId);
+  mkdirSync(runDirectory, { recursive: true, mode: 0o700 });
+  const logPath = join(runDirectory, 'output.log');
+  const statusPath = join(runDirectory, 'status.json');
+  const startedPath = join(runDirectory, 'started.json');
+  writeFileSync(logPath, '', { mode: 0o600 });
+  const snapshot: LocalProcessSnapshot = { processId, approvalId: options.approvalId || null, rootId: input.rootId, cwd: input.cwd, executable: input.executable, args: [...input.args], risk: input.risk, status: 'running', pid: null, startedAt, finishedAt: null, exitCode: null, durationMs: 0, timeoutAt, output: '', reason: input.reason };
+  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id,process_token,supervisor_pid,log_path,status_path,started_path)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', null, startedAt, timeoutAt, '', input.reason, options.conversationId || null, processToken, null, logPath, statusPath, startedPath);
+  let supervisorPid: number | null = null;
+  try {
+    const supervisor = spawn(process.execPath, [SUPERVISOR_SCRIPT, JSON.stringify({ executable: input.executable, args: input.args, cwd: input.cwd, timeoutMs: input.timeoutMs, logPath, statusPath, startedPath })], {
+      cwd: input.cwd, env, detached: process.platform !== 'win32', shell: false, stdio: 'ignore', windowsHide: true
+    });
+    if (!supervisor.pid) throw new Error('The native process supervisor did not receive a PID.');
+    supervisorPid = supervisor.pid;
+    supervisor.unref();
+    sqlite.prepare('UPDATE local_process_runs SET supervisor_pid=? WHERE id=?').run(supervisorPid, processId);
+    const started = await waitForSupervisorStart(startedPath, statusPath, supervisorPid);
+    if (!readJsonFile<SupervisorStatus>(statusPath)?.finishedAt && !isOwnedSupervisor(supervisorPid, processToken)) throw new Error('The native process supervisor identity could not be verified.');
+    snapshot.pid = started.childPid;
+    sqlite.prepare('UPDATE local_process_runs SET pid=?,supervisor_pid=? WHERE id=?').run(snapshot.pid, supervisorPid, processId);
+    const active = activateProcess(snapshot, { supervisorPid, childPid: snapshot.pid, processToken, logPath, statusPath, startedPath }, options.onComplete);
+    return { ...active.snapshot, args: [...active.snapshot.args] };
+  } catch (error) {
+    if (supervisorPid && isOwnedSupervisor(supervisorPid, processToken)) {
+      try { process.kill(supervisorPid, 'SIGTERM'); } catch { /* Supervisor exited during startup. */ }
+    }
+    const message = error instanceof Error ? error.message : 'The native process supervisor failed to start.';
+    snapshot.status = 'failed';
+    snapshot.finishedAt = new Date().toISOString();
+    snapshot.durationMs = Date.now() - startedMs;
+    snapshot.output = (readProcessOutput(logPath) + '\n' + message).slice(-MAX_OUTPUT);
     persist(snapshot);
-  };
-  child.stdout?.on('data', append);
-  child.stderr?.on('data', append);
-  child.once('error', error => finish(active, null, error.message));
-  child.once('close', code => finish(active, code));
-  return { ...snapshot, args: [...snapshot.args] };
+    cleanupRunArtifacts(logPath);
+    throw new Error(message);
+  }
 }
 
 export async function startLocalProcess(input: LocalProcessRequest, options: { approvalId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
@@ -201,18 +326,18 @@ function rowToSnapshot(row: any): LocalProcessSnapshot {
 }
 
 export function getLocalProcessStatus(processId: string): LocalProcessSnapshot | null {
-  const row = sqlite.prepare('SELECT * FROM local_process_runs WHERE id=?').get(processId) as any;
+  let row = sqlite.prepare('SELECT * FROM local_process_runs WHERE id=?').get(processId) as any;
   if (!row) return null;
   if (row.status === 'running' && !activeProcesses.has(processId)) {
-    sqlite.prepare("UPDATE local_process_runs SET status='interrupted',finished_at=?,duration_ms=? WHERE id=? AND status='running'").run(new Date().toISOString(), Math.max(0, Date.now() - Date.parse(row.started_at)), processId);
-    const interrupted = rowToSnapshot(sqlite.prepare('SELECT * FROM local_process_runs WHERE id=?').get(processId));
-    if (interrupted.approvalId) finishToolApproval(interrupted.approvalId, 'failed', interrupted, 'Local process control was lost after the MycoMind server restarted; the run is marked interrupted.');
-    return interrupted;
+    recoverInterruptedLocalProcesses();
+    row = sqlite.prepare('SELECT * FROM local_process_runs WHERE id=?').get(processId) as any;
   }
-  const snapshot = rowToSnapshot(row);
   const active = activeProcesses.get(processId);
-  if (active) snapshot.durationMs = Date.now() - active.startedMs;
-  return snapshot;
+  if (active) {
+    refreshActive(active);
+    return { ...active.snapshot, args: [...active.snapshot.args], durationMs: Math.max(0, Date.now() - active.startedMs) };
+  }
+  return rowToSnapshot(row);
 }
 
 export function getLocalProcessByApprovalId(approvalId: string): LocalProcessSnapshot | null {
@@ -226,15 +351,43 @@ export function listLocalProcesses(rootId: string, limit = 30) {
 }
 
 export function stopLocalProcess(processId: string): LocalProcessSnapshot | null {
-  const active = activeProcesses.get(processId);
+  let active = activeProcesses.get(processId);
+  if (!active) {
+    getLocalProcessStatus(processId);
+    active = activeProcesses.get(processId);
+  }
   if (!active) return getLocalProcessStatus(processId);
   if (active.snapshot.status !== 'running') return { ...active.snapshot };
   active.cancelRequested = true;
-  active.snapshot.output = (active.snapshot.output + '\nCancellation requested; stopping the process tree.').slice(-MAX_OUTPUT);
-  persist(active.snapshot);
-  signalProcess(active.child, 'SIGTERM');
-  active.forceKill = setTimeout(() => signalProcess(active.child, 'SIGKILL'), 3000);
+  if (isOwnedSupervisor(active.supervisorPid, active.processToken)) {
+    try { process.kill(active.supervisorPid, 'SIGTERM'); } catch { signalOwnedGroup(active.childPid, active.processToken, 'SIGTERM'); }
+  } else {
+    signalOwnedGroup(active.childPid, active.processToken, 'SIGTERM');
+  }
+  active.forceKill = setTimeout(() => {
+    if (isOwnedSupervisor(active.supervisorPid, active.processToken)) {
+      try { process.kill(active.supervisorPid, 'SIGKILL'); } catch { /* Supervisor exited. */ }
+    }
+    signalOwnedGroup(active.childPid, active.processToken, 'SIGKILL');
+  }, 5000);
+  active.forceKill.unref();
   return { ...active.snapshot };
+}
+
+function isPidAlive(pid: number) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+function isOwnedSupervisor(pid: number, token: string) {
+  if (!Number.isInteger(pid) || pid <= 0 || !token || process.platform === 'win32') return false;
+  try {
+    const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8', timeout: 1000 }).trim();
+    if (Number(group) !== pid) return false;
+    const command = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: 1000 });
+    if (!command.includes(SUPERVISOR_SCRIPT)) return false;
+    const environment = execFileSync('ps', ['eww', '-p', String(pid)], { encoding: 'utf8', timeout: 1000 });
+    return environment.includes(`MYCOMIND_PROCESS_TOKEN=${token}`);
+  } catch { return false; }
 }
 
 function isOwnedProcessGroup(pid: number, token: string): boolean {
@@ -249,35 +402,70 @@ function isOwnedProcessGroup(pid: number, token: string): boolean {
   }
 }
 
+function applySupervisorResult(snapshot: LocalProcessSnapshot, result: SupervisorStatus) {
+  snapshot.exitCode = result.exitCode;
+  snapshot.finishedAt = result.finishedAt || new Date().toISOString();
+  snapshot.durationMs = Math.max(0, Date.parse(snapshot.finishedAt) - Date.parse(snapshot.startedAt));
+  snapshot.status = result.cancelled ? 'cancelled' : result.timedOut ? 'timed_out' : result.exitCode === 0 ? 'succeeded' : 'failed';
+  snapshot.output = readProcessOutput((sqlite.prepare('SELECT log_path FROM local_process_runs WHERE id=?').get(snapshot.processId) as { log_path?: string } | undefined)?.log_path) || snapshot.output;
+  persist(snapshot);
+  cleanupRunArtifacts((sqlite.prepare('SELECT log_path FROM local_process_runs WHERE id=?').get(snapshot.processId) as { log_path?: string } | undefined)?.log_path);
+  if (snapshot.approvalId) {
+    const approvalStatus = snapshot.status === 'succeeded' ? 'executed' : snapshot.status === 'cancelled' ? 'cancelled' : 'failed';
+    finishToolApproval(snapshot.approvalId, approvalStatus, snapshot, ['failed','timed_out'].includes(snapshot.status) ? snapshot.output : undefined);
+  }
+}
+
 export function recoverInterruptedLocalProcesses(): number {
-  const rows = sqlite.prepare("SELECT id,pid,process_token,started_at,approval_id FROM local_process_runs WHERE status='running'").all() as Array<{ id: string; pid: number | null; process_token: string | null; started_at: string; approval_id: string | null }>;
+  const rows = sqlite.prepare("SELECT * FROM local_process_runs WHERE status='running'").all() as any[];
   let recovered = 0;
   for (const row of rows) {
     if (activeProcesses.has(row.id)) continue;
-    let terminationRequested = false;
-    if (row.pid && row.process_token && isOwnedProcessGroup(row.pid, row.process_token)) {
-      try {
-        process.kill(-row.pid, 'SIGTERM');
-        terminationRequested = true;
-        const pid = row.pid;
-        const token = row.process_token;
-        const forceKill = setTimeout(() => {
-          if (isOwnedProcessGroup(pid, token)) {
-            try { process.kill(-pid, 'SIGKILL'); } catch { /* Process exited between identity check and signal. */ }
-          }
-        }, 3000);
-        forceKill.unref();
-      } catch { /* The process exited between identity check and signal. */ }
+    const token = row.process_token || '';
+    const started = readJsonFile<{ supervisorPid: number; childPid: number | null; startedAt: string }>(row.started_path);
+    const supervisorPid = row.supervisor_pid || started?.supervisorPid || null;
+    const childPid = row.pid || started?.childPid || null;
+    const result = readJsonFile<SupervisorStatus>(row.status_path);
+    if (result?.finishedAt) {
+      const snapshot = rowToSnapshot(row);
+      snapshot.pid = childPid;
+      applySupervisorResult(snapshot, result);
+      recovered += 1;
+      continue;
     }
-    const message = terminationRequested
-      ? 'MycoMind restarted; the verified orphaned process group received SIGTERM and will be force-stopped if it remains identifiable.'
-      : row.process_token
-        ? 'MycoMind restarted; no matching owned process group remained, so the run was marked interrupted.'
+    if (supervisorPid && token && isOwnedSupervisor(supervisorPid, token)) {
+      const snapshot = rowToSnapshot(row);
+      snapshot.pid = childPid;
+      snapshot.output = readProcessOutput(row.log_path) || snapshot.output;
+      sqlite.prepare('UPDATE local_process_runs SET pid=?,supervisor_pid=?,output=? WHERE id=?').run(childPid, supervisorPid, snapshot.output, row.id);
+      activateProcess(snapshot, {
+        supervisorPid, childPid, processToken: token,
+        logPath: row.log_path, statusPath: row.status_path, startedPath: row.started_path
+      });
+      recovered += 1;
+      continue;
+    }
+    const childTerminationRequested = childPid ? signalOwnedGroup(childPid, token, 'SIGTERM') : false;
+    if (childTerminationRequested) {
+      const pid = childPid!;
+      const processToken = token;
+      const forceKill = setTimeout(() => signalOwnedGroup(pid, processToken, 'SIGKILL'), 3000);
+      forceKill.unref();
+    }
+    const message = childTerminationRequested
+      ? 'MycoMind restarted but the durable supervisor was lost; the verified command process group received SIGTERM and will be force-stopped if still identifiable.'
+      : token
+        ? 'MycoMind restarted; no matching owned supervisor or command process remained, so the run was marked interrupted.'
         : 'MycoMind restarted; this older process has no ownership token, so it was marked interrupted without signaling an unverified PID.';
-    sqlite.prepare("UPDATE local_process_runs SET status='interrupted',finished_at=?,duration_ms=?,output=substr(output || char(10) || ?,-24000) WHERE id=? AND status='running'")
-      .run(new Date().toISOString(), Math.max(0, Date.now() - Date.parse(row.started_at)), message, row.id);
-    const interrupted = getLocalProcessStatus(row.id);
-    if (row.approval_id && interrupted) finishToolApproval(row.approval_id, 'failed', interrupted, message);
+    const snapshot = rowToSnapshot(row);
+    snapshot.pid = childPid;
+    snapshot.status = 'interrupted';
+    snapshot.finishedAt = new Date().toISOString();
+    snapshot.durationMs = Math.max(0, Date.now() - Date.parse(row.started_at));
+    snapshot.output = (readProcessOutput(row.log_path) || snapshot.output) + '\n' + message;
+    persist(snapshot);
+    cleanupRunArtifacts(row.log_path);
+    if (row.approval_id) finishToolApproval(row.approval_id, 'failed', snapshot, message);
     recovered += 1;
   }
   return recovered;
