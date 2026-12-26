@@ -1,7 +1,7 @@
 # MycoMind Ultimate Problem Solver — Operating Mandate & Roadmap
 
 **Status:** Living engineering directive
-**Last audited:** 2026-12-24
+**Last audited:** 2026-12-26
 **Repository:** MyCoMind-Unified
 **Branch:** main
 
@@ -557,3 +557,14 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - [ ] Build task-specific acceptance contracts and independent verifiers for browser, research, document, coding, media, embedded systems, and business workflows.
 - [ ] Reconcile catalog presence, current server availability, agent policy, credentials and successful invocation into one truthful capability-health view; do not equate catalog count with usable capability.
 - No changes were staged or committed; no push or deployment was performed.
+
+
+### 2026-12-26 — Master autonomous engineering directive adopted
+
+- Owner authorized execution of the consolidated 13-phase Master Autonomous Engineering Directive and requested a commit/push after each completed phase.
+- Saved the complete directive at `docs/MASTER-AUTONOMOUS-ENGINEERING-DIRECTIVE.md`.
+- Updated root `AGENTS.md` so every future agent is explicitly required to read and follow the master directive alongside the canonical roadmap and architecture rules.
+- Repository baseline before this change: branch `main`, HEAD `68cc049`, working tree clean, local branch aligned with `origin/main`; remote is `https://github.com/mycomind4-arch/mycomind-unified.git`.
+- The repository already contains substantial native foundations. This directive is an execution/quality mandate, not authorization to replace existing architecture or weaken the established local-first, owner-approval, filesystem, credential, sandbox, or verification boundaries.
+- Phase 0 (directive persistence and agent onboarding) is implemented; pending validation and commit/push.
+- Phase 1 (deep operational audit and capability matrix) is next. Existing documentation baselines must be reconciled against current runtime code and tests; prior claims of implementation are not new certification.
