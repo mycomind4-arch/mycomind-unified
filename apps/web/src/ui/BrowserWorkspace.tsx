@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Globe, MousePointer2, RefreshCw, S
 
 type BrowserStatus = { open: boolean; url: string; title: string; loading?: boolean };
 type BrowserTab = { index: number; url: string; title: string; active: boolean };
-type BrowserInspection = { url: string; title: string; text: string; links: { text: string; href: string }[]; inputs: { tag: string; type: string; name: string; placeholder: string; text: string; selector: string }[] };
+type BrowserInspection = { url: string; title: string; text: string; links: { text: string; href: string; downloadable: boolean }[]; inputs: { tag: string; type: string; name: string; placeholder: string; text: string; selector: string }[] };
 
 export function BrowserWorkspace() {
   const [status, setStatus] = useState<BrowserStatus>({ open: false, url: '', title: '' });
@@ -14,6 +14,9 @@ export function BrowserWorkspace() {
   const [tick, setTick] = useState(0);
   const [inspection, setInspection] = useState<BrowserInspection | null>(null);
   const [showInspector, setShowInspector] = useState(false);
+  const [downloadRoots, setDownloadRoots] = useState<{ id: string; path: string }[]>([]);
+  const [downloadRootId, setDownloadRootId] = useState('');
+  const [notice, setNotice] = useState('');
   const viewportRef = useRef<HTMLDivElement>(null);
 
   const refreshStatus = useCallback(async () => {
@@ -39,6 +42,7 @@ export function BrowserWorkspace() {
     setBusy(true);
     setError('');
     try {
+      setNotice('');
       const response = await fetch('/api/browser/' + path, {
         method: path === 'status' || path === 'tabs' || path === 'inspect' || path === 'screenshot' ? 'GET' : 'POST',
         headers: body ? { 'content-type': 'application/json' } : undefined,
@@ -48,6 +52,7 @@ export function BrowserWorkspace() {
       if (!response.ok) throw new Error(data?.error || 'Browser action failed.');
       if (data?.open !== undefined) setStatus(data);
       if (path === 'inspect') { setInspection(data); setShowInspector(true); }
+      if (path === 'download' && data?.downloaded) setNotice('Saved ' + data.filename + ' (' + data.bytes + ' bytes).');
       setTick(value => value + 1);
       void refreshStatus();
       void refreshTabs();
@@ -58,7 +63,15 @@ export function BrowserWorkspace() {
     } finally { setBusy(false); }
   }, [refreshStatus, refreshTabs]);
 
-  useEffect(() => { void refreshStatus(); void refreshTabs(); }, [refreshStatus, refreshTabs]);
+  useEffect(() => {
+    void refreshStatus();
+    void refreshTabs();
+    void fetch('/api/filesystem/roots').then(response => response.json()).then(data => {
+      const roots = (data.roots || []).filter((root: { id: string; path: string; access: string }) => root.access === 'read-write');
+      setDownloadRoots(roots);
+      setDownloadRootId(current => current || roots[0]?.id || '');
+    }).catch(() => undefined);
+  }, [refreshStatus, refreshTabs]);
   useEffect(() => {
     if (!status.open) return;
     const timer = window.setInterval(() => setTick(value => value + 1), 1400);
@@ -113,12 +126,13 @@ export function BrowserWorkspace() {
     </div>
     <div className="embedded-browser-tabs">{tabs.length ? tabs.map(tab => <div className={'embedded-browser-tab ' + (tab.active ? 'active' : '')} key={tab.index}><button className="embedded-browser-tab-select" onClick={() => void act('switch-tab', { index: tab.index })}><span className="embedded-browser-tab-dot"/><span>{tab.title || 'New tab'}</span></button><button className="embedded-browser-tab-close" title="Close tab" onClick={() => void act('close-tab', { index: tab.index })}>×</button></div>) : <span className="embedded-browser-no-tabs">No tabs open</span>}<button className="embedded-browser-new-tab" title="New tab" onClick={() => void act('new-tab')}><span>+</span></button></div>
     {error ? <div className="embedded-browser-error">{error}</div> : null}
+    {notice ? <div className="embedded-browser-notice" role="status">{notice}</div> : null}
     <div className="embedded-browser-layout">
       <div className="embedded-browser-screen" ref={viewportRef} tabIndex={0} onWheel={scrollViewport} onKeyDown={keyViewport}>
         {status.open ? <img key={tick} src={'/api/browser/screenshot?v=' + tick} alt="Live embedded browser viewport. Click the page to interact; scroll to move through it." onClick={clickViewport} draggable={false}/> : <div className="embedded-browser-empty"><Globe size={34}/><b>Your browser is ready</b><span>Enter a website above, or ask MycoMind to open one.</span><button onClick={() => { setAddress('https://www.google.com'); void act('open', { url: 'https://www.google.com' }); }}>Open web search</button></div>}
         {busy ? <div className="embedded-browser-working">Working…</div> : null}
       </div>
-      {showInspector && inspection ? <aside className="embedded-browser-inspector"><div><b>Page inspection</b><button onClick={() => setShowInspector(false)}><X size={14}/></button></div><h3>{inspection.title}</h3><p>{inspection.url}</p><details open><summary>Page text</summary><pre>{inspection.text}</pre></details><details><summary>Links ({inspection.links.length})</summary>{inspection.links.map((link, index) => <a key={index} href={link.href} target="_blank" rel="noreferrer">{link.text || link.href}</a>)}</details><details><summary>Form controls ({inspection.inputs.length})</summary>{inspection.inputs.map((input,index)=><div className="embedded-browser-control" key={index}><b>{input.tag} · {input.type}</b><small>{input.selector || input.name || input.placeholder || input.text || 'No selector available'}</small></div>)}</details></aside> : null}
+      {showInspector && inspection ? <aside className="embedded-browser-inspector"><div><b>Page inspection</b><button onClick={() => setShowInspector(false)}><X size={14}/></button></div><h3>{inspection.title}</h3><p>{inspection.url}</p><label className="embedded-browser-download-target">Save downloads to <select aria-label="Download destination" value={downloadRootId} onChange={event => setDownloadRootId(event.target.value)}><option value="">Choose approved folder</option>{downloadRoots.map(root => <option key={root.id} value={root.id}>{root.path.split('/').filter(Boolean).slice(-2).join('/')}</option>)}</select></label>{downloadRoots.length===0?<small>Approve a read-write folder in Workspace settings to enable downloads.</small>:null}<details open><summary>Page text</summary><pre>{inspection.text}</pre></details><details><summary>Links ({inspection.links.length})</summary>{inspection.links.map((link, index) => <div className="embedded-browser-inspected-link" key={index}><a href={link.href} target="_blank" rel="noreferrer">{link.text || link.href}</a>{link.downloadable?<button disabled={!downloadRootId || busy} onClick={() => void act('download', { url: link.href, rootId: downloadRootId })}>Download</button>:null}</div>)}</details><details><summary>Form controls ({inspection.inputs.length})</summary>{inspection.inputs.map((input,index)=><div className="embedded-browser-control" key={index}><b>{input.tag} · {input.type}</b><small>{input.selector || input.name || input.placeholder || input.text || 'No selector available'}</small></div>)}</details></aside> : null}
     </div>
     <footer className="embedded-browser-foot"><span><MousePointer2 size={13}/> Click the page to interact · scroll to move</span><span>Shared agent session · local Chrome</span></footer>
   </section>;

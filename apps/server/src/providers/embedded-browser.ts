@@ -1,7 +1,11 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { existsSync } from 'node:fs';
+import { link, realpath, stat, unlink } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { listApprovedFilesystemRoots } from './local-filesystem';
 
 const chromeCandidates = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -74,7 +78,7 @@ async function ensurePage(): Promise<Page> {
     const executablePath = chromeCandidates.find(existsSync);
     if (!executablePath) throw new Error('Install Google Chrome or Chromium to use the embedded browser.');
     browser = await chromium.launch({ headless: true, executablePath, args: ['--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check'] });
-    context = await browser.newContext({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 1, acceptDownloads: false, ignoreHTTPSErrors: false });
+    context = await browser.newContext({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 1, acceptDownloads: true, ignoreHTTPSErrors: false });
     await context.route('**/*', async route => { try { await assertSafeRequest(route.request().url()); await route.continue(); } catch { await route.abort('blockedbyclient'); } });
     page = await context.newPage();
     page.setDefaultTimeout(12000);
@@ -198,7 +202,13 @@ export async function browserInspect() {
     url: location.href,
     title: document.title,
     text: (document.body?.innerText || '').slice(0, 30000),
-    links: Array.from(document.querySelectorAll('a[href]')).slice(0, 100).map(a => ({ text: (a.textContent || '').trim().slice(0, 180), href: (a as HTMLAnchorElement).href })),
+    links: Array.from(document.querySelectorAll('a[href]')).slice(0, 100).map(a => {
+      const href = (a as HTMLAnchorElement).href;
+      const url = new URL(href, location.href);
+      const downloadable = ['http:', 'https:'].includes(url.protocol)
+        && (a.hasAttribute('download') || /\.(pdf|zip|7z|rar|tar|gz|docx?|xlsx?|pptx?|csv|txt|json|xml|mp4|m4v|mov|mkv|webm|mp3|m4a|wav|flac|png|jpe?g|gif|webp|dmg|pkg|exe)$/i.test(url.pathname));
+      return { text: (a.textContent || '').trim().slice(0, 180), href, downloadable };
+    }),
     inputs: Array.from(document.querySelectorAll('input,textarea,select,button')).slice(0, 100).map(el => ({
       tag: el.tagName.toLowerCase(),
       type: (el as HTMLInputElement).type || '',
@@ -233,6 +243,69 @@ export async function browserGetLinkTarget(selector: string) {
 export async function browserScreenshot() {
   const current = await ensurePage();
   return Buffer.from(await current.screenshot({ type: 'jpeg', quality: 78, animations: 'disabled' }));
+}
+
+function safeDownloadName(value: string) {
+  const name = basename(value).replace(/[\u0000-\u001f\u007f]/g, '').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 180);
+  if (!name || name === '.' || name === '..' || /^\.env($|\.)/i.test(name) || /^(credentials|secret)/i.test(name)) {
+    throw new Error('The downloaded filename is not safe to save.');
+  }
+  return name;
+}
+
+export async function browserDownload(value: unknown, rootId: string) {
+  const root = listApprovedFilesystemRoots().find(item => item.id === rootId);
+  if (!root || root.access !== 'read-write') throw new Error('Choose an owner-approved read-write folder before downloading.');
+  const rootPath = await realpath(root.path);
+  const rootInfo = await stat(rootPath);
+  if (!rootInfo.isDirectory()) throw new Error('The approved download destination is no longer a directory.');
+
+  const target = normalizeUrl(value);
+  await assertSafeRequest(target);
+  const current = await ensurePage();
+  const downloadEvent = current.waitForEvent('download', { timeout: 30_000 });
+  try {
+    await current.goto(target, { waitUntil: 'commit', timeout: 30_000 });
+  } catch (error) {
+    // Chromium reports a navigation abort when a response becomes a download.
+    if (!String(error).includes('net::ERR_ABORTED') && !String(error).includes('Download is starting')) {
+      await downloadEvent.catch(() => undefined);
+      throw error;
+    }
+  }
+  const download = await downloadEvent;
+  const failure = await download.failure();
+  if (failure) throw new Error('The browser download failed: ' + failure);
+  const filename = safeDownloadName(download.suggestedFilename());
+  const stagingPath = join(rootPath, '.mycomind-download-' + randomUUID() + '.part');
+  let saved = false;
+  let destination = join(rootPath, filename);
+  try {
+    await download.saveAs(stagingPath);
+    const info = await stat(stagingPath);
+    if (!info.isFile() || info.size > 2 * 1024 * 1024 * 1024) {
+      throw new Error('The download is not a regular file or exceeds the 2 GB browser-download limit.');
+    }
+    const extension = filename.includes('.') ? filename.slice(filename.lastIndexOf('.')) : '';
+    const stem = extension ? filename.slice(0, -extension.length) : filename;
+    for (let suffix = 1; suffix <= 100; suffix += 1) {
+      try {
+        await link(stagingPath, destination);
+        saved = true;
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        destination = join(rootPath, stem + ' (' + suffix + ')' + extension);
+      }
+    }
+    if (!saved) throw new Error('Could not find an unused filename for this download.');
+    await unlink(stagingPath);
+    return { downloaded: true, filename: basename(destination), relativePath: basename(destination), bytes: info.size, source: target, rootId };
+  } catch (error) {
+    await unlink(stagingPath).catch(() => undefined);
+    if (saved) await unlink(destination).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function browserClose() {

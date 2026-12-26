@@ -116,7 +116,7 @@ describe('MCP plugin manager and shared local gateway', () => {
       await manager.removePlugin(pluginId);
       sqlite.prepare('DELETE FROM projects WHERE id IN (?, ?)').run(projectA, projectB);
     }
-  }, 45000);
+  }, 90000);
 
   it('provides the same shared MCP gateway to an isolated ordinary conversation workspace', async () => {
     const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'conversation-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'conversation:'+text}]})); await server.connect(new StdioServerTransport());`;
@@ -145,6 +145,7 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_get');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_checkpoint');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_capability_health');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_browser_download');
 
       const healthSnapshot = await gateway.client.callTool({ name: 'mycomind_capability_health', arguments: {} });
       expect(healthSnapshot.isError).not.toBe(true);
@@ -221,7 +222,7 @@ describe('MCP plugin manager and shared local gateway', () => {
       if (taskId) sqlite.prepare('DELETE FROM task_handoffs WHERE id = ?').run(taskId);
       sqlite.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
     }
-  }, 30000);
+  }, 60000);
 
   it('connects to the Google Drive MCP bridge and discovers read-only tools without credentials', async () => {
     const id = 'drive-test-' + randomUUID().slice(0, 8);

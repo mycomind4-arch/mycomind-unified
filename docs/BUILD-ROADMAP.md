@@ -501,3 +501,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Interrupted approval-backed processes now receive a failed approval outcome.
 - Focused process-manager tests: 9/9 passed, including a detached orphan-process recovery test. Fresh root TypeScript typecheck and `git diff --check` passed after the final test addition.
 - Transparent process continuation, broad desktop GUI control and OS-level sandboxing remain incomplete.
+
+### 2026-12-26 — MycoCommander browser downloads
+- Enabled Playwright downloads and exposed an explicit native MCP/API action that saves only to an owner-approved read-write root.
+- Added link download classification and a Browser workspace destination selector/Download action; sanitized filenames and collision-safe no-overwrite persistence retain SSRF checks.
+- Real Chrome download tests: 2/2; shared gateway discovery, TypeScript, and full regression 69/69 files / 342/342 tests passed. Tool, component and browser acceptance passed.
+- Limitations: direct files only; the 2 GB retention check happens after transfer; this does not complete streaming video acquisition, standalone Chrome UI, process continuation, general desktop control or OS sandboxing.

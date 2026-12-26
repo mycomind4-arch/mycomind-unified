@@ -41,7 +41,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
-import { browserAction, browserClose, browserCloseTab, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
+import { browserAction, browserClose, browserCloseTab, browserDownload, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
 import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle, cancelBusinessOperatorCycle, emergencyStopBusinessOperator } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -190,6 +190,11 @@ app.post('/api/browser/field-info', async c => {
 app.get('/api/browser/inspect', async c => {
   try { return c.json(await browserInspect()); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not inspect the current page.' }, 400); }
+});
+app.post('/api/browser/download', async c => {
+  const body = await c.req.json<{ url?: string; rootId?: string }>().catch(() => ({} as { url?: string; rootId?: string }));
+  try { return c.json(await browserDownload(body.url, String(body.rootId || ''))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser download failed.' }, 400); }
 });
 app.get('/api/browser/screenshot', async c => {
   try { const image = await browserScreenshot(); return c.body(new Uint8Array(image), 200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); }

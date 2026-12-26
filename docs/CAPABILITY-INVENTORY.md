@@ -757,3 +757,13 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - The native process runner now requires exact owner approval for package downloads/installers and remote Git operations, and passes child processes only a minimal runtime/OS environment rather than the full server environment.
 - Each launched process now receives a unique ownership token persisted with its process record. Startup recovery verifies the process group and token before terminating an orphan; legacy/unverifiable PIDs are never signaled. Linked approvals are marked failed when process control is lost.
 - Focused native process-manager suite: 9/9 passed, including detached orphan termination; fresh root TypeScript typecheck passed after the test addition. Remaining: complete live end-to-end certification, transparent process resume, broad local-app interaction, and OS-level isolation (not claimed).
+
+
+## 2026-12-26 — MycoCommander browser download acceptance
+
+- Embedded Chrome now accepts download events and exposes `mycomind_browser_download` through the shared MCP gateway. The operation requires an exact owner-approved read-write root and a public HTTP(S) URL (or the exact local origin already opened in the session).
+- The browser inspector flags links with a download attribute or recognized file extension; the Browser workspace lets the owner choose the approved destination and start the download.
+- Filenames are sanitized; collision-safe atomic linking prevents overwrite. Private-network targets remain blocked. Files larger than 2 GB are rejected from retention after completion; this is not a pre-transfer streaming cap.
+- Real-Chrome download integration: 2/2 passed (download, duplicate-name handling, unapproved/read-only root rejection, private-network block, link classification). Shared gateway discovery assertion passed. Root typecheck passed.
+- Current full regression: 69/69 test files, 342/342 tests passed. Tool acceptance: 149 schemas / 29 categories. Component acceptance passed staged package typecheck/build and Chrome desktop/mobile interaction. Embedded browser acceptance passed navigation, inspection, screenshot, click/back, tab lifecycle and SSRF guard. Skill/package verifier: 60/60 skills metadata-valid, 394 references resolved, 30 package suites passed, 34 packages accounted for.
+- Still not certified: standalone visible Chrome, direct browser handling for streaming/segmented video, full media download/edit workflow, transparent native-process continuation, live multi-provider specialist collaboration and OS-level process sandboxing.

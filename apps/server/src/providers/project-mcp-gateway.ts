@@ -234,6 +234,7 @@ const browserTools = [
   { name: 'mycomind_browser_switch_tab', description: 'Switch the shared visible browser to a tab by its zero-based index from mycomind_browser_tabs.', inputSchema: { type: 'object', properties: { index: { type: 'integer', minimum: 0, maximum: 30 } }, required: ['index'], additionalProperties: false } },
   { name: 'mycomind_browser_close_tab', description: 'Close a browser tab by zero-based index, or close the active tab when index is omitted.', inputSchema: { type: 'object', properties: { index: { type: 'integer', minimum: 0, maximum: 30 } }, additionalProperties: false } },
   { name: 'mycomind_browser_screenshot', description: 'Capture the current viewport of the shared visible browser.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_browser_download', description: 'Download a public HTTP(S) file through the shared Chrome browser into an owner-approved read-write folder. Requires the exact approved rootId and URL. Saves without overwriting existing files, rejects unsafe filenames and refuses to retain files larger than 2 GB. Use only when the user requested the download.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 4096 }, rootId: { type: 'string', minLength: 1 } }, required: ['url','rootId'], additionalProperties: false } },
   { name: 'mycomind_browser_close', description: 'Close the shared visible browser session and release the Chromium process.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
 ];
 
@@ -364,6 +365,15 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
   if (name === 'mycomind_browser_switch_tab') return browserApi('switch-tab', { index: Number(args.index) });
   if (name === 'mycomind_browser_close_tab') return browserApi('close-tab', args.index === undefined ? {} : { index: Number(args.index) });
   if (name === 'mycomind_browser_close') return browserApi('close', {});
+  if (name === 'mycomind_browser_download') {
+    const url = String(args.url || '');
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase();
+    const host = hostname.startsWith('[') ? hostname.slice(1, -1) : hostname;
+    const local = ['localhost','127.0.0.1','::1'].includes(host);
+    const target = await assertSafeBrowserUrl(url, local && Boolean(allowedLocalOrigin && parsed.origin === allowedLocalOrigin));
+    return browserApi('download', { url: target.toString(), rootId: String(args.rootId || '') });
+  }
   if (name === 'mycomind_browser_screenshot') {
     const response = await fetch(browserApiBase + '/api/browser/screenshot');
     if (!response.ok) throw new Error('The shared embedded browser screenshot is unavailable.');

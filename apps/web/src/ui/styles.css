@@ -544,6 +544,7 @@ html[data-theme="light"] .theme-switch button.active { background: #171717; colo
 .embedded-browser-tab-dot{width:7px;height:7px;border-radius:50%;background:#9b7acb}
 .embedded-browser-tab small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto;color:#777080;font-size:9px}
 .embedded-browser-error{padding:8px 10px;border:1px solid #59383b;border-radius:7px;background:#1b1013;color:#e0a5ab;font-size:10px}
+.embedded-browser-notice{padding:8px 10px;border:1px solid #315445;border-radius:7px;background:#101b16;color:#9bd1ad;font-size:10px}
 .embedded-browser-layout{display:flex;flex:1;min-height:240px;gap:10px;overflow:hidden}
 .embedded-browser-screen{position:relative;flex:1;min-width:0;min-height:0;display:grid;place-items:center;overflow:auto;border:1px solid #302b38;border-radius:9px;background:#08080d}
 .embedded-browser-screen>img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;cursor:crosshair;user-select:none}
@@ -557,6 +558,12 @@ html[data-theme="light"] .theme-switch button.active { background: #171717; colo
 .embedded-browser-inspector button{border:0;background:transparent;color:#a99ab9;cursor:pointer}
 .embedded-browser-inspector h3{margin:0;color:#ddd2e8;font-size:12px;font-weight:550}
 .embedded-browser-inspector>p{margin:-5px 0 0;color:#82798d;font-size:9px;overflow-wrap:anywhere}
+.embedded-browser-download-target{display:grid;gap:5px;color:#aaa0b4;font-size:9px}
+.embedded-browser-download-target select{width:100%;padding:7px;border:1px solid #393143;border-radius:6px;background:#15121b;color:#e0d7e9;font-size:10px}
+.embedded-browser-inspected-link{display:flex;align-items:center;gap:7px;margin-top:7px}
+.embedded-browser-inspected-link a{min-width:0;flex:1;color:#b99add;font-size:9px;overflow-wrap:anywhere}
+.embedded-browser-inspected-link button{flex-shrink:0;padding:4px 7px;border:1px solid #514064;border-radius:5px;background:#21192c;color:#d8c2f0;font-size:9px}
+.embedded-browser-inspected-link button:disabled{opacity:.35;cursor:not-allowed}
 .embedded-browser-inspector details{padding-top:8px;border-top:1px solid #25212c}
 .embedded-browser-inspector summary{color:#b7a8c8;font-size:10px;cursor:pointer}
 .embedded-browser-inspector pre{max-height:300px;overflow:auto;white-space:pre-wrap;color:#aaa1b2;font:9px/1.55 ui-monospace,monospace}
