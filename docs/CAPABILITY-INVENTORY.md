@@ -767,3 +767,11 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Real-Chrome download integration: 2/2 passed (download, duplicate-name handling, unapproved/read-only root rejection, private-network block, link classification). Shared gateway discovery assertion passed. Root typecheck passed.
 - Current full regression: 69/69 test files, 342/342 tests passed. Tool acceptance: 149 schemas / 29 categories. Component acceptance passed staged package typecheck/build and Chrome desktop/mobile interaction. Embedded browser acceptance passed navigation, inspection, screenshot, click/back, tab lifecycle and SSRF guard. Skill/package verifier: 60/60 skills metadata-valid, 394 references resolved, 30 package suites passed, 34 packages accounted for.
 - Still not certified: standalone visible Chrome, direct browser handling for streaming/segmented video, full media download/edit workflow, transparent native-process continuation, live multi-provider specialist collaboration and OS-level process sandboxing.
+
+
+## 2026-12-26 — Approval UI end-to-end acceptance
+
+- Added `npm run test:acceptance:approvals`. It boots API and web servers with a fresh temporary `MYCOMIND_HOME`, creates an approved read-write test root and a high-risk `rm` request against one disposable fixture, then drives the actual Chrome UI through Approvals and History.
+- The test asserts the fixture remains before owner approval, the UI exposes the exact approval, the command executes only after the owner clicks `Approve & run once`, the resulting process succeeds with exit code 0, the fixture is removed, and the page reports no runtime errors.
+- Verified result: `status=executed`, `processStatus=succeeded`, `exitCode=0`, `fixtureRemoved=true`, `browserPageErrors=0`. Temporary servers, browser and files are cleaned up after the run.
+- This certifies the approval UI to native process execution lifecycle for the tested disposable command. It does not certify process continuation after a server restart or broader desktop app automation.

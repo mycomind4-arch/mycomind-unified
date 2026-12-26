@@ -507,3 +507,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Added link download classification and a Browser workspace destination selector/Download action; sanitized filenames and collision-safe no-overwrite persistence retain SSRF checks.
 - Real Chrome download tests: 2/2; shared gateway discovery, TypeScript, and full regression 69/69 files / 342/342 tests passed. Tool, component and browser acceptance passed.
 - Limitations: direct files only; the 2 GB retention check happens after transfer; this does not complete streaming video acquisition, standalone Chrome UI, process continuation, general desktop control or OS sandboxing.
+
+### 2026-12-26 — Approval UI acceptance
+- Added `npm run test:acceptance:approvals`, which boots an isolated API/UI, creates a disposable high-risk process approval, drives Chrome through Approvals and History, and verifies that the process runs only after the owner approves.
+- Verified: executed approval, succeeded process, exit code 0, only the disposable fixture removed, zero page errors. The test cleans up its temporary servers and data.
+- Native process reattachment after restart, broad desktop GUI control and OS sandboxing remain open.
