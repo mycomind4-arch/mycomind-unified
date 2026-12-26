@@ -31,3 +31,10 @@ Specialists use `MYCOMIND_SUBAGENT_MODEL` when set. Otherwise, deep-research spe
 - Provider failover handles quota, authentication and transient network/timeout/5xx failures. Transient failures receive a 45-second cooldown. If a provider may already have changed project files, MycoMind stops rather than risking conflicting duplicate edits.
 
 The model tier aliases are optional and owner-controlled. Configure only model IDs that the selected provider actually supports.
+
+
+## Codex skill-context optimization
+
+Each Codex run now receives a private filtered `CODEX_HOME` view. MycoMind ranks skill metadata from the owner's `~/.codex/skills` and `~/.agents/skills` directories against the actual task and exposes only the best eight matches to that run. It preserves Codex authentication/session continuity through scoped symlinks, sanitizes legacy global MCP/plugin/marketplace/skill config sections, and leaves the owner's real home directories untouched. MycoMind's own task-relevant skill procedures continue to be injected through its native agent workspace context. This prevents the entire global skill catalog from overflowing Codex's skill-context budget.
+
+Read-only Codex specialist runs use the Codex read-only sandbox and attach no MCP servers. This is intended for independent review/research workers that must not edit project files.

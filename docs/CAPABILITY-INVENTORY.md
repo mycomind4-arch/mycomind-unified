@@ -608,3 +608,17 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - The runner is not an OS sandbox: child processes inherit the local user's permissions. The tool description and `AGENTS.md` state this explicitly.
 - Process metadata/output persist, but a child process is not yet guaranteed to survive/recover across a MycoMind server restart. A session without its in-memory process handle is marked `interrupted`, and any linked approval is failed honestly. Durable resumable background jobs remain Phase 6 work.
 - The embedded browser and scoped native filesystem are existing foundations. macOS app launching is now supported through a restricted `open -a` allowlist; native graphical interaction with arbitrary desktop applications is still not certified.
+
+
+## 2026-12-26 — Phase 5 workforce runtime and skill-context hardening
+
+- Verified implementation paths: Codex enables native `multi_agent_v2`, configures `agents.max_concurrent_threads_per_session`, selects a task-aware subagent model/reasoning profile, and enforces a hard total specialist assignment budget through runtime event tracking. The task planner selects owner-defined role profiles and creates bounded workstreams. Agent activity events flow to conversation activity and persisted run/specialist metrics.
+- Added read-only Codex specialist mode: `sandboxMode: read-only`, no MCP servers, and explicit no-write instructions. This provides a safer runtime for independent reviewers.
+- Fixed a live-discovered skill-context failure. Codex previously auto-discovered 100+ global skill folders and exceeded its 10k skill context budget. Each run now receives a private filtered Codex home with up to eight task-relevant skills selected by exact token overlap. Authentication and session continuity are preserved; global MCP/plugin config is sanitized from the temporary view; the user's real Codex/Agents directories are untouched. MycoMind's own relevant skill context remains injected separately.
+- Verification: filtered-home and Codex adapter tests 7/7 passed; root TypeScript typecheck passed. The live specialist smoke test no longer hit the skill-context budget error, but Codex then returned its account usage-limit response and retry time (Dec 31, 2026, 2:28 PM) before a specialist could be spawned. The existing provider-health classifier and retry-time parser recognize this quota response.
+
+### Phase 5 certification status and boundaries
+
+- Codex native specialist delegation is implemented with total and concurrent budgets, role guidance, activity reporting, and a read-only reviewer mode. A live end-to-end specialist spawn remains unverified because the Codex provider refused the smoke test due to its current usage limit; do not claim live certification until it is rerun after the provider reset or through another already-authorized provider.
+- Non-Codex providers currently receive provider-neutral workstream plans and execute sequentially unless their own runtime supports delegation. A cross-provider specialist worker pool is not yet implemented.
+- Specialist file ownership is guided by one-writer-per-file instructions; hard file-level locking is not yet implemented.

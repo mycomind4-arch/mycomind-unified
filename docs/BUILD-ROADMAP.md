@@ -414,3 +414,10 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Extended the native process runner with an allowlisted `open -a <app>` operation for common macOS applications. Arbitrary app names, URLs and file paths are not accepted through this launch path.
 - Verification: local process manager tests 6/6 passed. This launches apps; it does not yet provide general GUI automation.
+
+
+### 2026-12-26 — Codex skill catalog filtering and read-only specialist mode
+
+- Codex runs now receive a private task-filtered skill catalog (maximum eight relevant skills), preserving auth/session continuity and avoiding global skill-context overflow. Global Codex/Agents folders are not modified.
+- Added read-only specialist mode with no MCP tools for safer independent review.
+- Verification: 7 focused tests passed; root typecheck passed. Live specialist spawn remains pending because the Codex provider returned a usage-limit error before spawning.

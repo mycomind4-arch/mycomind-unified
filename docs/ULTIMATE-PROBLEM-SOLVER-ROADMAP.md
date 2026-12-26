@@ -613,3 +613,12 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Persisted process metadata, bounded output and exit status in SQLite. Added `AGENTS.md` operating instructions so new agents use MycoMind's native process tools rather than Desktop Commander.
 - Verification: process/approval tests 9/9 and root typecheck passed.
 - Explicit boundaries: child processes inherit local user permissions (not an OS sandbox); server-restart continuation is not guaranteed and lost handles are marked interrupted; macOS app launching is supported through a restricted `open -a` allowlist, but arbitrary desktop GUI control is not yet certified.
+
+
+### 2026-12-26 — Phase 5 workforce hardening; live certification pending
+
+- Confirmed Codex native delegation configuration: multi-agent feature enabled, concurrency bounded by `max_concurrent_threads_per_session`, total specialist assignments guarded by runtime event accounting, and role-specific specialist profiles/workstreams prepared from the task plan. Specialist activity and performance are recorded for the conversation/run.
+- Added read-only Codex specialist mode with no MCP servers and a read-only sandbox for independent review.
+- Resolved Codex skill-context overflow by constructing a private per-run Codex home exposing only up to eight task-relevant skill folders while preserving auth/session continuity and sanitizing legacy global MCP/plugin settings. The real owner skill directories are never modified.
+- Verification: 7 focused Codex/filtered-home tests passed and root typecheck passed. Live specialist spawn could not be certified: after the skill-budget issue was removed, the Codex provider returned a usage-limit error with retry time Dec 31, 2026, 2:28 PM.
+- Remaining Phase 5 gaps: live native spawn verification after quota reset; cross-provider specialist execution for non-Codex coordinators; hard file-level edit ownership locks.

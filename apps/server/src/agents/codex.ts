@@ -1,5 +1,6 @@
 import { Codex, type ThreadEvent } from '@openai/codex-sdk';
 import type { AdapterEvent } from './fake';
+import { createFilteredCodexRuntimeHome } from './codex-runtime-home';
 import { codexMcpServers } from '../plugin-manager';
 import { classifyAgentTask, registerAgentSpawn, resolveAgentModelProfile, type AgentTaskClass } from './agent-runtime';
 
@@ -21,9 +22,9 @@ export async function* runCodexAdapter(
   onThreadId: (threadId: string) => void,
   selectedModel: string | undefined,
   workspaceContext: string,
-  agentOptions: { maxConcurrentAgents?: number; maxSpecialists?: number; timeoutMs?: number; reasoningEffort?: 'low'|'medium'|'high'; taskClass?: AgentTaskClass; taskHandoffId?: string; researchMode?: boolean } = {}
+  agentOptions: { maxConcurrentAgents?: number; maxSpecialists?: number; timeoutMs?: number; reasoningEffort?: 'low'|'medium'|'high'; taskClass?: AgentTaskClass; taskHandoffId?: string; researchMode?: boolean; readOnly?: boolean } = {}
 ): AsyncGenerator<AdapterEvent> {
-  const mcpServers = codexMcpServers(workspaceContext, agentOptions.taskHandoffId);
+  const mcpServers = agentOptions.readOnly ? {} : codexMcpServers(workspaceContext, agentOptions.taskHandoffId);
   // Prefer the class derived from the raw user request; the composed prompt also
   // contains internal instructions whose words must not change task policy.
   const taskClass = resolveCodexTaskClass(prompt, agentOptions);
@@ -43,13 +44,15 @@ export async function* runCodexAdapter(
       default_subagent_reasoning_effort: profile.reasoningEffort
     },
     skills: { max_context_tokens: 10000 },
-    ...(Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
+    ...(agentOptions.readOnly ? { mcp_servers: {} } : Object.keys(mcpServers).length ? { mcp_servers: mcpServers } : {})
   };
-  const codex = new Codex({ config: codexConfig as never });
+  const runtimeHome = await createFilteredCodexRuntimeHome(prompt);
+  try {
+  const codex = new Codex({ config: codexConfig as never, env: runtimeHome.env });
   const options = {
     workingDirectory,
     model: selectedModel?.trim() || process.env.MYCOMIND_CODEX_MODEL?.trim() || 'gpt-6-luna',
-    sandboxMode: 'workspace-write' as const,
+    sandboxMode: agentOptions.readOnly ? 'read-only' as const : 'workspace-write' as const,
     approvalPolicy: 'on-request' as const,
     // Use Codex's hosted live web-search tool without granting shell commands general network access.
     webSearchMode: 'live' as const,
@@ -63,6 +66,7 @@ export async function* runCodexAdapter(
     'You are MycoMind: a capable, practical, general-purpose agent working inside the user’s private local workspace.',
     'Understand the requested outcome and carry the work through. Do not turn ordinary requests into a questionnaire or make the user operate internal panels. Ask one concise question only when an essential fact is genuinely missing or an action needs the owner’s approval.',
     'For project work, inspect the existing repository, current changes, instructions, reusable components, engines and available tools before editing. Preserve existing work and build on what is already there; never replace or rebuild infrastructure without a clear reason.',
+    ...(agentOptions.readOnly ? ['READ-ONLY SPECIALIST RUN: Do not modify, create, delete, stage, commit or deploy files. No MCP write tools are attached. Inspect and report findings only.'] : []),
     'Plan multi-step work internally, then execute it in sensible increments. Use the available shell, project files, browser and connected MCP tools when they materially help. Prefer the most direct reliable tool; do not make the user manually orchestrate tools.',
     `Task class: ${taskClass}. Routine specialists default to ${subagentModel} with ${profile.reasoningEffort} reasoning; keep the user-selected coordinator model unchanged. Use specialists only for independent workstreams; simple requests should remain on the coordinator.`,
     `This run allows at most ${profile.maxSpecialists} specialist assignments and ${maxConcurrentAgents} concurrent specialist threads, with a ${Math.round(profile.timeoutMs / 60_000)} minute hard execution limit. Never exceed these bounds or spawn replacement agents repeatedly. Delegate only when the expected benefit justifies the extra work.`,
@@ -117,6 +121,9 @@ export async function* runCodexAdapter(
   } catch (error) {
     if (timeoutSignal.aborted && !signal.aborted) throw new Error(`Agent exceeded its ${Math.round(timeoutMs / 60_000)} minute execution limit.`);
     throw error;
+  }
+  } finally {
+    await runtimeHome.cleanup();
   }
 }
 
