@@ -25,7 +25,7 @@ function safeText(value: string, limit: number) {
 
 export function recordVerifiedCapabilityLearning(input: VerifiedCapabilityLearning) {
   const checks = input.checks.filter(check => check.name && check.status === 'passed');
-  if (input.verificationStatus !== 'verified' || checks.length === 0) return false;
+  if (input.verificationStatus !== 'verified' || checks.length === 0 || checks.length !== input.checks.length) return false;
   const task = safeText(input.task, 1200);
   if (!task || task.length < 12) return false;
   const summary = safeText(input.summary || 'Task completed and independently verified.', 1800);

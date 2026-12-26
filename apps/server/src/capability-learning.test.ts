@@ -15,6 +15,16 @@ describe('verified capability learning', () => {
     expect(searchCapabilityLearnings('stock image search')).toHaveLength(0);
   });
 
+  it('rejects mixed or incomplete verification even when marked verified', () => {
+    const runId = 'learning-mixed-' + crypto.randomUUID();
+    runIds.push(runId);
+    const input = { projectId:'test', runId, task:'Build a reusable image search provider', verificationStatus:'verified' };
+    expect(recordVerifiedCapabilityLearning({ ...input, checks:[{name:'typecheck',status:'passed'},{name:'tests',status:'failed'}] })).toBe(false);
+    expect(recordVerifiedCapabilityLearning({ ...input, checks:[{name:'typecheck',status:'passed'},{name:'tests',status:'pending'}] })).toBe(false);
+    expect(recordVerifiedCapabilityLearning({ ...input, checks:[{name:'',status:'passed'}] })).toBe(false);
+    expect(searchCapabilityLearnings('image search', 5, 'test').some(item => item.run_id === runId)).toBe(false);
+  });
+
   it('stores a reusable pattern only after independent checks pass', () => {
     const runId = 'learning-pass-' + crypto.randomUUID();
     runIds.push(runId);
