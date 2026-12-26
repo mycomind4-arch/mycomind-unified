@@ -735,3 +735,8 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 - Fixed the Approvals refresh to include executing requests alongside pending requests. Previously polling the pending-only endpoint removed running actions and their cancellation controls. History remains unchanged.
 - TypeScript typecheck passed; full regression suite running. Browser-driven UI verification remains open.
+
+### 2026-12-26 — Regression timing under load
+
+- A two-worker full run exceeded the default 5-second test timeout in native process, checkpoint and routing tests. Raised the default to 20 seconds for this resource-constrained local environment; explicit per-test limits remain unchanged.
+- Focused rerun of those three suites passed 25/25 with the new default. The full run also reported plugin-manager timeouts under its explicit limits; these require separate investigation.
