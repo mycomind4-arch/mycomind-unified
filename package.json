@@ -30,7 +30,10 @@
     "verify:capability-execution": "node scripts/verify-capability-execution.mjs",
     "test:capability-bundles": "node --test tests/capability-bundles.test.mjs",
     "capability": "node scripts/capability-bundle.mjs",
-    "embedded:doctor": "node scripts/embedded-toolchain-doctor.mjs"
+    "embedded:doctor": "node scripts/embedded-toolchain-doctor.mjs",
+    "build:capabilities": "node scripts/build-capability-packages.mjs",
+    "check:capabilities": "npm run build:capabilities && npm run validate:capabilities && npm run verify:capability-execution",
+    "test:legal": "node scripts/test-legal-library.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
