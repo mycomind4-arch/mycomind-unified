@@ -463,3 +463,10 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 ### 2026-12-26 — Full regression certification checkpoint
 
 - Full `npm test`: 68/68 test files passed, 334/334 tests passed. Restart recovery, provider routing and app startup mocks were reconciled with the new behavior.
+
+
+### 2026-12-26 — Phase 9 acceptance checkpoint
+
+- Full tests: 68 test files / 334 tests passed.
+- `test:acceptance:tools`: 149 tool schemas / 29 categories; local file/search/time operations and library staging/security checks passed.
+- `test:acceptance:components`: staged package typecheck/build and Chrome desktop/mobile interaction checks passed.

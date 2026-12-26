@@ -662,3 +662,11 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Fixed a cross-project leak: verified capability learnings are now retrieved only for the active project. General chat and global prompt-pack search no longer receive another project's learnings without explicit project context.
 - Verification: capability-learning 4/4, chat/run-routing 11/11, TypeScript typecheck passed.
 - Remaining: local semantic embeddings/vector retrieval and a dedicated failure-pattern/recovery-strategy learning library.
+
+
+### 2026-12-26 — Phase 9 regression and acceptance checkpoint
+
+- Full Vitest suite: 68 files, 334 tests passed.
+- Tool acceptance: 149 original tool schemas across 29 categories; direct file/time/search operations verified; risk approval and library staging/security checks passed.
+- Component acceptance: six package families discoverable; staged package typecheck/build passed; Chrome interaction and responsive overflow checks passed.
+- Remaining certification includes integrated browser control, full media workflows, real-provider multi-agent execution, long-duration task operation and deployment preparation.

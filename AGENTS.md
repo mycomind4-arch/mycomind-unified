@@ -80,3 +80,8 @@ The sidebar's Search conversations action opens the full-text history search. Th
 ## Native memory and project isolation
 
 MycoMind's native memory is local SQLite with provenance, confidence, scope and supersession. Retrieve global owner preferences plus only the active project, conversation and agent scopes. Verified capability learnings are project-scoped: always pass the active project ID when retrieving them; when no project context exists, do not expose another project's learnings. Never treat unverified conversation checkpoints as established facts. Current retrieval is FTS5/lexical (BM25 or term overlap), not vector/embedding semantic search; do not claim otherwise.
+
+
+## Acceptance certification
+
+Before declaring major capability work complete, run `npm test`, `npm run test:acceptance:tools`, and `npm run test:acceptance:components`. The acceptance scripts verify the original tool catalog and real local operations, component-library discovery/staging/licensing, and Chrome rendering/interaction. Record actual counts, skips, warnings and failures; do not infer untested capabilities from catalog presence.

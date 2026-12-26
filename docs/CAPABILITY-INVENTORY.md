@@ -704,3 +704,15 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Updated server-startup mocks and recovery assertions for the new automatic project/conversation resume behavior. `recoverInterruptedRuns()` retains its compatibility contract of returning the number of interrupted runs processed, while emitting the replacement run ID for recovered runs.
 - Updated the provider-router test to assert the current, more informative unavailable-provider message.
 - Full repository test suite: **68 test files, 334 tests passed**.
+
+
+## 2026-12-26 — Phase 9 regression and acceptance checkpoint
+
+- Full automated suite: 68/68 test files and 334/334 tests passed.
+- Original tool acceptance: verified 149 original tool schemas across 29 categories (68 low, 63 medium, 18 high); directly executed `current_time`, `find_files`, `grep`, and `append_file`, independently checked outputs, and verified medium-risk explicit-request auto-approval. Library acceptance verified search/inspect/read/stage, license/source notices, traversal rejection and idempotent staging; catalog contained 119 items and staged 94 UI files.
+- Component acceptance: six Prompt Pack/document/media/book packages discoverable; staged-package React app typecheck and production build passed; Chrome rendered library Button/Card/StatCard/StepProgress and EvidenceExhibitCard/EvidenceTimeline; click state changed twice with no runtime errors or desktop/mobile overflow.
+- Both acceptance scripts exited 0.
+
+### Certification still outstanding
+
+- These acceptance checks do not yet certify the complete user-facing browser-control workflow, all media pipelines, full specialist collaboration under real providers, long-duration task execution, or all deployment preparation paths. Provider quota/authentication limits currently prevent a full live multi-provider exercise.
