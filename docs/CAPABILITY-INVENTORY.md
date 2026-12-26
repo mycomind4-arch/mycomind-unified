@@ -750,3 +750,9 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - Full suite includes and passes both Media Studio preview test files and the plugin-manager shared local gateway integration test. The two historical preview expectation failures and shared-access timeout are no longer reproducible.
 - No tests were weakened. Live media pipeline and third-party provider certification remain distinct open items.
+
+
+### 2026-12-26 — Native process safety review
+
+- The native process runner now requires exact owner approval for package downloads/installers and remote Git operations, and passes child processes only a minimal runtime/OS environment rather than the full server environment.
+- Focused regression coverage added for the approval risk classifications and secret-environment isolation. Remaining: complete live end-to-end certification, process recovery/resume, broad local-app interaction, and OS-level isolation (not claimed).

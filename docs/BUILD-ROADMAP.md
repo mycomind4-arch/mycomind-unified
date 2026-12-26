@@ -490,3 +490,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 ### 2026-12-26 — Historical regression blockers closed
 
 - Current full suite (68 files / 334 tests) passes both media-preview test files and plugin-manager shared gateway integration tests. The historical failures are no longer reproducible; assertions were not weakened.
+
+### 2026-12-26 — Native process safety hardening
+- Raised remote Git operations and package-manager downloads/installers to exact-action owner approval.
+- Minimized the child-process environment to approved runtime/OS variables; added regression coverage for secret isolation.
+- Focused process-manager tests: 8/8 passed. Full MycoCommander, restart-resumable process execution and OS-level isolation remain open.

@@ -19,6 +19,16 @@ const MAX_TIMEOUT_MS = 60 * 60_000;
 const allowedExecutables = new Set(['open','node','npm','npx','pnpm','yarn','git','python','python3','uv','pytest','ruff','ffmpeg','ffprobe','pdftotext','pdfinfo','soffice','pandoc','magick','convert','identify','sqlite3','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip','mkdir','touch','cp','mv','rm','rmdir','curl','wget','ssh','scp','chmod','chown']);
 const allowedMacApps = new Set(['Google Chrome','Safari','Firefox','Visual Studio Code','Xcode','Finder','Preview','Terminal','TextEdit','Activity Monitor','Notes','Calendar','Mail','Pages','Numbers','Keynote','Photos','Music']);
 const readOnlyCommands = new Set(['open','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip']);
+const safeChildEnvironmentKeys = new Set([
+  'PATH','HOME','USER','LOGNAME','TMPDIR','TMP','TEMP','LANG','TERM','COLORTERM','CI','NODE_ENV',
+  'SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','USERPROFILE','APPDATA','LOCALAPPDATA'
+]);
+
+function buildChildEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+    value !== undefined && (safeChildEnvironmentKeys.has(key) || key.startsWith('LC_'))
+  ));
+}
 
 function isInside(root: string, candidate: string) {
   const rel = relative(root, candidate);
@@ -30,14 +40,15 @@ export function classifyLocalCommandRisk(executable: string, args: readonly stri
   const values = args.map(value => String(value).toLowerCase());
   const joined = values.join(' ');
   if (['rm','rmdir','curl','wget','ssh','scp','chmod','chown'].includes(command)) return 'high';
-  if (command === 'git' && /^(push|reset|clean|rebase|remote|tag)$/.test(values[0] || '')) return 'high';
+  if (command === 'git' && /^(push|reset|clean|rebase|remote|tag|pull|fetch|clone|submodule)$/.test(values[0] || '')) return 'high';
   if (command === 'git' && values[0] === 'checkout' && values.includes('--')) return 'high';
-  if (command === 'npm' && /^(publish|unpublish|deprecate)$/.test(values[0] || '')) return 'high';
+  if (command === 'npm' && /^(publish|unpublish|deprecate|install|ci|exec)$/.test(values[0] || '')) return 'high';
   if (command === 'node' && values.some(value => value === '-e' || value === '--eval')) return 'high';
   if ((command === 'python' || command === 'python3') && values.some(value => value === '-c' || value === '--command')) return 'high';
   if (command === 'git' && /^(add|commit|merge|pull|fetch)$/.test(values[0] || '')) return 'medium';
   if (command === 'npm' && /^(install|ci|run|test|build|start|dev)$/.test(values[0] || '')) return 'medium';
-  if (command === 'npx' || command === 'pnpm' || command === 'yarn') return 'medium';
+  if (command === 'npx' || command === 'pnpm' || command === 'yarn' || command === 'uv') return 'high';
+  if ((command === 'python' || command === 'python3') && values[0] === '-m' && values[1] === 'pip') return 'high';
   if (['mkdir','touch','cp','mv'].includes(command)) return 'medium';
   if (['node','python','python3','uv','pytest','ruff','ffmpeg','ffprobe','pdftotext','pdfinfo','soffice','pandoc','magick','convert','identify','sqlite3'].includes(command)) return 'medium';
   if (readOnlyCommands.has(command)) return 'low';
@@ -141,7 +152,7 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
   const timeoutAt = new Date(startedMs + input.timeoutMs).toISOString();
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key)));
+  const env = buildChildEnvironment();
   const child = spawn(input.executable, input.args, { cwd: input.cwd, env, detached: process.platform !== 'win32', shell: false, stdio: ['ignore','pipe','pipe'], windowsHide: true });
   const snapshot: LocalProcessSnapshot = { processId, approvalId: options.approvalId || null, rootId: input.rootId, cwd: input.cwd, executable: input.executable, args: [...input.args], risk: input.risk, status: 'running', pid: child.pid || null, startedAt, finishedAt: null, exitCode: null, durationMs: 0, timeoutAt, output: '', reason: input.reason };
   sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id)

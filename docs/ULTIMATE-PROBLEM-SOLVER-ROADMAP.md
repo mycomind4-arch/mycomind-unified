@@ -698,3 +698,11 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - The historical media-preview expectation failures and plugin-manager shared-access timeout were rechecked against the complete current regression suite. All three relevant test files are included in the 68-file / 334-test passing run.
 - Marked this specific P0 regression item complete. This does not certify all media playback/download/edit workflows or all plugin providers live; those remain separate acceptance requirements.
 - Remaining P0 items: full MycoCommander certification, real coordinator/specialist workforce certification, reusable end-to-end task verification, provider reliability, and live tool registry/permission reconciliation.
+
+
+### 2026-12-26 — Native process execution safety hardening
+
+- Re-audited the first-party local process manager against the owner-approved local-first and approval boundaries.
+- Found that remote Git operations and package-manager download/install commands were classified as medium risk, allowing them to bypass the high-risk exact-action approval path. Reclassified Git fetch/pull/clone/submodule, npm install/ci/exec, npx/pnpm/yarn/uv and Python pip module execution as high risk.
+- Replaced the child-process environment denylist with a minimal allowlist of runtime/OS variables, preventing arbitrary MycoMind application secrets from being inherited by launched processes.
+- Added regression tests for risk classification and environment minimization. This strengthens the process-control slice; it does not make child processes an OS sandbox or complete MycoCommander certification.

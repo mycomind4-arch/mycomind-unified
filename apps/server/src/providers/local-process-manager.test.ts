@@ -95,6 +95,32 @@ describe('native local process manager', () => {
     await expect(manager.startLocalProcess({ rootId, cwd: '../', executable: 'node', args: ['--version'], reason: 'Check a local runtime version.' })).rejects.toThrow('outside the approved filesystem root');
   });
 
+  it('requires owner approval for package downloads and remote Git operations', () => {
+    expect(manager.classifyLocalCommandRisk('npm', ['install'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('npm', ['ci'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('npx', ['some-package'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('pnpm', ['add','some-package'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('git', ['fetch'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('git', ['pull'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('git', ['clone','https://example.invalid/repo'])).toBe('high');
+    expect(manager.classifyLocalCommandRisk('git', ['status'])).not.toBe('high');
+  });
+
+  it('does not pass arbitrary application secrets into child processes', async () => {
+    await writeFile(join(root, 'environment.mjs'), "process.stdout.write(JSON.stringify({secret:process.env.MYCOMIND_TEST_SECRET || null,path:!!process.env.PATH,home:!!process.env.HOME}));\n");
+    process.env.MYCOMIND_TEST_SECRET = 'must-not-leak';
+    try {
+      const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['environment.mjs'], reason: 'Verify the child process environment is minimized.' });
+      const finished = await waitForExit(started.processId);
+      expect(finished.status).toBe('succeeded');
+      expect(finished.output).toContain('"secret":null');
+      expect(finished.output).toContain('"path":true');
+      expect(finished.output).toContain('"home":true');
+    } finally {
+      delete process.env.MYCOMIND_TEST_SECRET;
+    }
+  });
+
   it('stops a running process and records cancellation', async () => {
     await writeFile(join(root, 'long.mjs'), "setInterval(() => process.stdout.write('tick\\n'), 100);\n");
     const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['long.mjs'], reason: 'Run a temporary process for cancellation testing.', timeoutMs: 30000 });
