@@ -131,7 +131,7 @@ def test_create_project_stages_tanstack_starter_and_library_snapshot(tmp_path, m
         assert (path / "vendor" / "mycomind-ui-components-0.4.0.tgz").is_file()
         assert (path / "AGENTS.md").is_file()
         assert (path / ".codex" / "agents" / "developer.toml").is_file()
-        assert len(json.loads((path / ".mycomind" / "agent-team.json").read_text())["agents"]) == 7
+        assert len(json.loads((path / ".mycomind" / "agent-team.json").read_text())["agents"]) == 8
         manifest = json.loads((path / ".mycomind" / "library-index.json").read_text())
         assert any(item["name"] == "@mycomind/ui-components" for item in manifest["library_catalog"])
         package = json.loads((path / "package.json").read_text())
@@ -408,7 +408,7 @@ def test_agent_team_roster_is_explicit_about_inherited_permissions():
     assert roster["enabled"] is True
     assert roster["max_concurrent_specialists"] == 6
     assert roster["concurrency_policy"].startswith("adaptive-per-task")
-    assert len(roster["agents"]) == 7
+    assert len(roster["agents"]) == 8
     assert "inherit" in roster["permissions_note"]
 
 
@@ -430,6 +430,7 @@ def test_agents_api_exposes_configured_specialists():
         "Developer",
         "QA Reviewer",
         "Security Reviewer",
+        "Content Strategist",
         "Library Curator",
         "Computer Operator",
     }

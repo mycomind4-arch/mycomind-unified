@@ -14,7 +14,7 @@
       "sha256": "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709",
       "binary": "~/.mycomind/tools/bin/gitleaks",
       "license_file": "~/.mycomind/tools/gitleaks-LICENSE.txt",
-      "status": "installed_checksum_verified_not_yet_integrated_as_mycocomind_tool",
+      "status": "installed_checksum_verified_exposed_as_read_only_native_mcp_tool",
       "notes": "Upstream describes the project as feature-complete with security patches going forward; suitable for secret scanning, but monitor upstream security releases."
     },
     {
@@ -27,7 +27,7 @@
       "sha256": "80418b41b3371b2013a28d438f6051e0d430ba6619a71efb4bcb423b367fdfd7",
       "binary": "~/.mycomind/tools/bin/trivy",
       "license_file": "~/.mycomind/tools/trivy-LICENSE.txt",
-      "status": "installed_checksum_verified_not_yet_integrated_as_mycocomind_tool",
+      "status": "installed_checksum_verified_exposed_as_read_only_native_mcp_tool",
       "notes": "Filesystem scan supports vulnerabilities, misconfigurations, secrets and licenses; this first run used misconfig+secret only, offline, with no vulnerability DB update."
     },
     {
