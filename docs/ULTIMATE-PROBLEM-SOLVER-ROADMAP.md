@@ -730,3 +730,8 @@ The next implementation program is tracked in the exact owner-provided order. A 
 ### 2026-12-26 — Approval cancellation HTTP acceptance
 
 - Added a real-process HTTP lifecycle test covering pending cancellation rejection, approval, cancellation, persisted cancelled history and repeat cancellation rejection. Focused suite: 11/11 passed. Browser UI interaction remains unverified.
+
+### 2026-12-26 — Active approval visibility
+
+- Fixed the Approvals refresh to include executing requests alongside pending requests. Previously polling the pending-only endpoint removed running actions and their cancellation controls. History remains unchanged.
+- TypeScript typecheck passed; full regression suite running. Browser-driven UI verification remains open.
