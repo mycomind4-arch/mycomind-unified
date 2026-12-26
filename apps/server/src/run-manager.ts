@@ -75,9 +75,10 @@ export function recoverInterruptedRuns(): number {
   for (const row of rows) {
     if (active.has(row.id)) continue;
     const stop = (reason: string) => {
-      setStatus(row.id, 'failed', reason);
-      record(row.id, 'run.interrupted', { recoveredAfterRestart: true, autoResumed: false, reason });
-      record(row.id, 'run.finished', { status: 'failed', note: reason });
+      const fullReason = `Backend restarted; ${reason}`;
+      setStatus(row.id, 'failed', fullReason);
+      record(row.id, 'run.interrupted', { recoveredAfterRestart: true, autoResumed: false, reason: fullReason });
+      record(row.id, 'run.finished', { status: 'failed', note: fullReason });
     };
     if (seenProjects.has(row.project_id)) {
       stop('A newer project run superseded this interrupted run.');
@@ -130,7 +131,7 @@ export function recoverInterruptedRuns(): number {
     }
   }
   if (resumed) console.info(`[project-run-recovery] Resumed ${resumed} interrupted project run(s).`);
-  return resumed;
+  return rows.length;
 }
 function record(id: string, kind: string, payload: unknown): void {
   const seq = Number((sqlite.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE run_id = ?').get(id) as { next: number }).next);

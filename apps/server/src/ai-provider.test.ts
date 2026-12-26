@@ -14,6 +14,7 @@ import { app } from './app';
 import { runConversationAgent } from './agents/chat-agent';
 
 vi.mock('./agents/chat-agent', () => ({
+  recoverInterruptedConversationAgents: vi.fn(() => 0),
   cancelConversationAgent: vi.fn(() => false),
   runConversationAgent: vi.fn(async (_conversationId: string, content: string, model: string) => ({
     answer: `Reply from ${model}: ${content}`,

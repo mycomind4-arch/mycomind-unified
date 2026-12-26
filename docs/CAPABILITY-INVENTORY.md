@@ -697,3 +697,10 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Durable and cognitive recall are lexical/FTS5, not embedding-based semantic retrieval. No vector index or local embedding pipeline is currently operational.
 - Failure evidence and next actions persist in task handoffs/run events, but there is not yet a dedicated cross-run, project-scoped failure-pattern/recovery-strategy library.
 - Successful capability learning is recorded only for verified project runs; conversation answers remain unverified checkpoints unless separately reviewed.
+
+
+## 2026-12-26 — Full regression suite recovery
+
+- Updated server-startup mocks and recovery assertions for the new automatic project/conversation resume behavior. `recoverInterruptedRuns()` retains its compatibility contract of returning the number of interrupted runs processed, while emitting the replacement run ID for recovered runs.
+- Updated the provider-router test to assert the current, more informative unavailable-provider message.
+- Full repository test suite: **68 test files, 334 tests passed**.

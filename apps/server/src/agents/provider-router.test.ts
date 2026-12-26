@@ -213,7 +213,7 @@ describe('coding provider failover router', () => {
       })) {}
     };
 
-    await expect(execute()).rejects.toThrow(/No free coding agent is currently available/);
+    await expect(execute()).rejects.toThrow(/No configured coding agent is currently available/);
     expect(runOllamaAdapter).not.toHaveBeenCalled();
   });
 

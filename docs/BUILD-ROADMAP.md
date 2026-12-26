@@ -458,3 +458,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Restricted verified capability-learning retrieval to the active project. General chat and project-agnostic prompt-pack search no longer expose other projects' task summaries or reusable file paths.
 - Verification: capability-learning 4/4, chat/run-routing 11/11, typecheck passed.
+
+
+### 2026-12-26 — Full regression certification checkpoint
+
+- Full `npm test`: 68/68 test files passed, 334/334 tests passed. Restart recovery, provider routing and app startup mocks were reconciled with the new behavior.
