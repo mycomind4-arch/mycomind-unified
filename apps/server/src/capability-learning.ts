@@ -37,10 +37,11 @@ export function recordVerifiedCapabilityLearning(input: VerifiedCapabilityLearni
   return result.changes > 0;
 }
 
-export function searchCapabilityLearnings(query: string, limit = 5) {
+export function searchCapabilityLearnings(query: string, limit = 5, projectId?: string) {
+  if (!projectId?.trim()) return [];
   const terms = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) || [])].slice(0, 16);
   if (!terms.length) return [];
-  const rows = sqlite.prepare('SELECT project_id, run_id, task, summary, reusable_assets_json, verification_json, created_at FROM capability_learnings ORDER BY created_at DESC LIMIT 300').all() as Array<{
+  const rows = sqlite.prepare('SELECT project_id, run_id, task, summary, reusable_assets_json, verification_json, created_at FROM capability_learnings WHERE project_id=? ORDER BY created_at DESC LIMIT 300').all(projectId.trim()) as Array<{
     project_id: string; run_id: string; task: string; summary: string; reusable_assets_json: string; verification_json: string; created_at: string;
   }>;
   return rows.map(row => {
@@ -50,8 +51,9 @@ export function searchCapabilityLearnings(query: string, limit = 5) {
   }).filter(row => row.score > 0).sort((a, b) => b.score - a.score || b.created_at.localeCompare(a.created_at)).slice(0, Math.max(1, Math.min(10, limit)));
 }
 
-export function buildCapabilityLearningContext(query: string, limit = 4) {
-  const matches = searchCapabilityLearnings(query, limit);
+export function buildCapabilityLearningContext(query: string, projectId?: string, limit = 4) {
+  if (!projectId?.trim()) return '';
+  const matches = searchCapabilityLearnings(query, limit, projectId);
   if (!matches.length) return '';
   return [
     'VERIFIED CAPABILITY LEARNINGS (past successful tasks; use as leads, not as proof for the current task):',

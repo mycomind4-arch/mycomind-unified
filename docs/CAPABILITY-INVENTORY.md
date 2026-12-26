@@ -674,3 +674,26 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - Message editing/regeneration, attachments, voice output, contextual suggestions, richer document previews and code-diff review remain incomplete.
 - Incremental assistant text remains Codex-protocol dependent; Antigravity currently returns final answer only.
+
+
+## 2026-12-26 — Phase 8 memory isolation audit and correction
+
+### Verified native memory architecture
+
+- Durable memories live in local SQLite with scope (`global`, `project`, `conversation`, `agent`), memory type, confidence, provenance/source reference, timestamps and supersession. Confirmed global owner preferences are injected across conversations; project/conversation/agent records remain scoped. Retrieval uses FTS5 with BM25 ranking and bounded context.
+- Task handoffs persist objective, current state, completed work, blockers, evidence, next action, source run, specialist assignments and resume lineage. These survive backend restarts.
+- Cognitive memory stores typed nodes (goals, claims, hypotheses, plans, evidence, tools, skills, outcomes, concepts and observations) plus explicit relations and provenance. Retrieval is FTS5 and respects global/current-project/current-conversation scope.
+- Project runs save verified checkpoints, capability learning, cognitive evidence/outcome links and world-model outcomes only after independent verification. Failed/unverified runs save unverified checkpoints and durable task-handoff blockers. Conversation-agent responses are explicitly saved as unverified checkpoints.
+- Capability learning stores reusable patterns only after independent checks pass.
+
+### Isolation defect fixed
+
+- `searchCapabilityLearnings()` previously searched the latest 300 verified learnings across every project, and those results were injected into project runs and general capability search. That could disclose project-specific task summaries and file paths across project boundaries.
+- Retrieval now requires a project ID and queries only that project's verified learnings. Project runs and project MCP search pass the active project ID. General conversation and global prompt-pack search with no project context receive no project-specific learnings. The prompt-pack capability-search tool accepts an optional `projectId` for explicitly scoped retrieval.
+- Verification: capability-learning suite 4/4; chat/run-routing suite 11/11; root TypeScript typecheck passed.
+
+### Remaining memory limitations
+
+- Durable and cognitive recall are lexical/FTS5, not embedding-based semantic retrieval. No vector index or local embedding pipeline is currently operational.
+- Failure evidence and next actions persist in task handoffs/run events, but there is not yet a dedicated cross-run, project-scoped failure-pattern/recovery-strategy library.
+- Successful capability learning is recorded only for verified project runs; conversation answers remain unverified checkpoints unless separately reviewed.

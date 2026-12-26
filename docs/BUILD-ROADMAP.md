@@ -452,3 +452,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Added full-text search over conversation titles and message content, a debounced search workspace, result snippets and direct conversation navigation.
 - Verification: 13 focused tests passed across backend routing and search UI; TypeScript typecheck and Vite build passed.
+
+
+### 2026-12-26 — Project-scoped capability memory
+
+- Restricted verified capability-learning retrieval to the active project. General chat and project-agnostic prompt-pack search no longer expose other projects' task summaries or reusable file paths.
+- Verification: capability-learning 4/4, chat/run-routing 11/11, typecheck passed.

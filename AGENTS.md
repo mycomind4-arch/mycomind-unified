@@ -75,3 +75,8 @@ Voice input is optional browser-provided Web Speech recognition. The UI must dis
 ## Conversation history search
 
 The sidebar's Search conversations action opens the full-text history search. The API searches both conversation titles and saved user/assistant message content, returns bounded snippets, and opens the selected conversation in place. Keep search parameterized, bounded, and scoped to the owner's local conversation database.
+
+
+## Native memory and project isolation
+
+MycoMind's native memory is local SQLite with provenance, confidence, scope and supersession. Retrieve global owner preferences plus only the active project, conversation and agent scopes. Verified capability learnings are project-scoped: always pass the active project ID when retrieving them; when no project context exists, do not expose another project's learnings. Never treat unverified conversation checkpoints as established facts. Current retrieval is FTS5/lexical (BM25 or term overlap), not vector/embedding semantic search; do not claim otherwise.

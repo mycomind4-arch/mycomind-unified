@@ -209,7 +209,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt, 11_000);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'project', workspaceId: project.id, limit: 3, excludeTaskId: taskHandoffByRun.get(id) });
     const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, limit: 8 });
-    const capabilityContext = buildCapabilityLearningContext(prompt);
+    const capabilityContext = buildCapabilityLearningContext(prompt, project.id);
     const triadContext = buildAgentTriadContext(prompt);
     const evolutionContext = buildAgentEvolutionContext(prompt);
     const cognitionContext = buildCognitionContext(prompt, { projectId: project.id, limit: 6 });

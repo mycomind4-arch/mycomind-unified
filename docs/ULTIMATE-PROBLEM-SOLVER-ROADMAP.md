@@ -654,3 +654,11 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added sidebar-accessible full-text search across conversation titles and saved message content, with debounced requests, ranked snippets, and direct conversation opening.
 - Verification: backend chat/run-routing 11/11, search UI 2/2, typecheck and Vite build passed.
 - Still outstanding: message edit/regenerate, attachments, voice output, suggestions, document previews and code-diff review.
+
+
+### 2026-12-26 — Phase 8 native memory isolation
+
+- Audited local SQLite durable memory, task handoffs, cognition graph, capability learning and world-model outcome recording. Provenance/confidence and project/conversation/agent scopes are already present; FTS5 lexical retrieval is the actual retrieval method.
+- Fixed a cross-project leak: verified capability learnings are now retrieved only for the active project. General chat and global prompt-pack search no longer receive another project's learnings without explicit project context.
+- Verification: capability-learning 4/4, chat/run-routing 11/11, TypeScript typecheck passed.
+- Remaining: local semantic embeddings/vector retrieval and a dedicated failure-pattern/recovery-strategy learning library.

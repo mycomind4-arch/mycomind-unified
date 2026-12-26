@@ -667,7 +667,7 @@ async function searchUnifiedCapabilities(query: string, limitValue: unknown) {
   const [skillResult, roleResult, learningResult, liveTools, engineManifests] = await Promise.all([
     listPersistentSkillMetadata().then(items => ({ items, available: true }), () => ({ items: [], available: false })),
     getAgentRoleMetadata(),
-    Promise.resolve().then(() => searchCapabilityLearnings(query, Math.min(100, limit))).then(items => ({ items, available: true }), () => ({ items: [], available: false })),
+    Promise.resolve().then(() => searchCapabilityLearnings(query, Math.min(100, limit), String(process.env.MYCOMIND_ACTIVE_PROJECT_ID || '').trim())).then(items => ({ items, available: true }), () => ({ items: [], available: false })),
     collectMcpToolDescriptors(observedAt),
     collectLibraryManifestMetadata(libraryEntries).catch(() => libraryEntries.map(item => missingCapabilityManifest((item.kind === 'engine' ? 'engine:' : 'library:') + item.path)))
   ]);
