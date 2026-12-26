@@ -607,4 +607,4 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - High-risk commands are not started until the owner approves the exact command. Approval execution revalidates the root and command before spawning.
 - The runner is not an OS sandbox: child processes inherit the local user's permissions. The tool description and `AGENTS.md` state this explicitly.
 - Process metadata/output persist, but a child process is not yet guaranteed to survive/recover across a MycoMind server restart. A session without its in-memory process handle is marked `interrupted`, and any linked approval is failed honestly. Durable resumable background jobs remain Phase 6 work.
-- The embedded browser and scoped native filesystem are existing foundations; native graphical interaction with arbitrary desktop applications is not yet certified.
+- The embedded browser and scoped native filesystem are existing foundations. macOS app launching is now supported through a restricted `open -a` allowlist; native graphical interaction with arbitrary desktop applications is still not certified.

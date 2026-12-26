@@ -408,3 +408,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Added local process start/status/list/stop tools with argv-only execution, executable allowlisting, approved-root validation, bounded output, SQLite persistence, and exact approvals for high-risk actions.
 - Added process approval execution/cancellation to the existing approval manager and API route; documented tool usage in `AGENTS.md`.
 - Verification: 9 focused process/approval tests passed; root typecheck passed. This is process control, not an OS sandbox or restart-resumable job runner.
+
+
+### 2026-12-26 — Restricted macOS app launching
+
+- Extended the native process runner with an allowlisted `open -a <app>` operation for common macOS applications. Arbitrary app names, URLs and file paths are not accepted through this launch path.
+- Verification: local process manager tests 6/6 passed. This launches apps; it does not yet provide general GUI automation.

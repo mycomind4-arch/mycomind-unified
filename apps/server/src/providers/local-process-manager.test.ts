@@ -83,6 +83,12 @@ describe('native local process manager', () => {
     await expect(readFile(target, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('limits macOS application launching to the approved app list', async () => {
+    if (process.platform !== 'darwin') return;
+    await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'open', args: ['-a','Unknown Test App'], reason: 'Attempt a blocked application launch.' })).rejects.toThrow('approved macOS app list');
+    expect(manager.classifyLocalCommandRisk('open', ['-a','Google Chrome'])).toBe('low');
+  });
+
   it('blocks shell interpreters, inline code, unknown executables and paths outside the root', async () => {
     await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'bash', args: ['-lc','pwd'], reason: 'Inspect the local workspace safely.' })).rejects.toThrow('approved local command catalog');
     await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['-e','process.exit(0)'], reason: 'Run a local script safely.' })).rejects.toThrow('Inline code execution is blocked');

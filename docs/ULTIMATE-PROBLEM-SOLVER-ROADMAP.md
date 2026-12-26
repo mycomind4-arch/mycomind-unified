@@ -612,4 +612,4 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added risk classification and exact-command approval for destructive, publication, system-changing and external-network operations. Approval manager and API cancellation now support native local processes.
 - Persisted process metadata, bounded output and exit status in SQLite. Added `AGENTS.md` operating instructions so new agents use MycoMind's native process tools rather than Desktop Commander.
 - Verification: process/approval tests 9/9 and root typecheck passed.
-- Explicit boundaries: child processes inherit local user permissions (not an OS sandbox); server-restart continuation is not guaranteed and lost handles are marked interrupted; native arbitrary desktop GUI control is not yet certified.
+- Explicit boundaries: child processes inherit local user permissions (not an OS sandbox); server-restart continuation is not guaranteed and lost handles are marked interrupted; macOS app launching is supported through a restricted `open -a` allowlist, but arbitrary desktop GUI control is not yet certified.

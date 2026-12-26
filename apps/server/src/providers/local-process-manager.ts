@@ -16,8 +16,9 @@ const activeProcesses = new Map<string, ActiveProcess>();
 const MAX_OUTPUT = 24_000;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const MAX_TIMEOUT_MS = 60 * 60_000;
-const allowedExecutables = new Set(['node','npm','npx','pnpm','yarn','git','python','python3','uv','pytest','ruff','ffmpeg','ffprobe','pdftotext','pdfinfo','soffice','pandoc','magick','convert','identify','sqlite3','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip','mkdir','touch','cp','mv','rm','rmdir','curl','wget','ssh','scp','chmod','chown']);
-const readOnlyCommands = new Set(['rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip']);
+const allowedExecutables = new Set(['open','node','npm','npx','pnpm','yarn','git','python','python3','uv','pytest','ruff','ffmpeg','ffprobe','pdftotext','pdfinfo','soffice','pandoc','magick','convert','identify','sqlite3','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip','mkdir','touch','cp','mv','rm','rmdir','curl','wget','ssh','scp','chmod','chown']);
+const allowedMacApps = new Set(['Google Chrome','Safari','Firefox','Visual Studio Code','Xcode','Finder','Preview','Terminal','TextEdit','Activity Monitor','Notes','Calendar','Mail','Pages','Numbers','Keynote','Photos','Music']);
+const readOnlyCommands = new Set(['open','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip']);
 
 function isInside(root: string, candidate: string) {
   const rel = relative(root, candidate);
@@ -89,6 +90,10 @@ async function validateRequest(input: LocalProcessRequest) {
     }
   }
   if (command === 'git' && args.some(value => value === '-C' || value.startsWith('--git-dir') || value.startsWith('--work-tree'))) throw new Error('Git directory overrides are blocked; the process working directory is the approved repository scope.');
+  if (command === 'open') {
+    if (process.platform !== 'darwin') throw new Error('The open -a application launcher is available only on macOS.');
+    if (args.length !== 2 || args[0] !== '-a' || !allowedMacApps.has(args[1])) throw new Error('Application launch is limited to the approved macOS app list using exactly: open -a <app name>.');
+  }
   if (command === 'npm' && args[0] === 'run') {
     const packagePath = resolve(cwd, 'package.json');
     const packageJson = JSON.parse(await readFile(packagePath, 'utf8')) as { scripts?: Record<string, string> };
