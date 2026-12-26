@@ -148,7 +148,10 @@ export function mapCodexEvent(event: ThreadEvent): AdapterEvent | null {
       const statusMap: Record<string, string> = { pending_init: 'starting', running: 'working', completed: 'completed', errored: 'failed', interrupted: 'interrupted', shutdown: 'stopped', not_found: 'unavailable' };
       return { kind: 'agent_activity', payload: { action: collaboration.tool || 'coordination', agents: ids.map(id => { const agent = refs.get(id); const rawStatus = collaboration.agents_states?.[id]?.status || (event.type === 'item.started' ? 'running' : 'unknown'); return { id: id.slice(0, 160), name: (agent?.agent_nickname || agent?.agent_role || `Specialist ${id.slice(-5)}`).slice(0, 100), role: (agent?.agent_role || '').slice(0, 100), status: statusMap[rawStatus] || rawStatus }; }) } };
     }
-    if (item.type === 'agent_message') return event.type === 'item.completed' ? { kind: 'message', payload: { text: item.text } } : null;
+    if (item.type === 'agent_message') {
+      if (event.type === 'item.updated' && (item.phase === 'partial_answer' || item.phase === 'final_answer')) return { kind: 'message_partial', payload: { text: item.text } };
+      return event.type === 'item.completed' ? { kind: 'message', payload: { text: item.text } } : null;
+    }
     if (item.type === 'command_execution') {
       return { kind: 'command', payload: { command: item.command, status: item.status === 'in_progress' ? 'started' : item.status, output: item.aggregated_output, exitCode: item.exit_code } };
     }

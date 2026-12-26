@@ -638,3 +638,12 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Generic specialist activity no longer opens the adaptive workspace sidecar. It opens only for explicit studio intent or real project command/file activity; the owner can also toggle it manually.
 - Agent tool activity is collapsed by default so the conversation remains primary.
 - Verification: root TypeScript typecheck passed. Remaining chat UX work includes rich Markdown, assistant token streaming, voice input, attachments, message edit/regenerate, conversation search, inline previews and contextual suggestions.
+
+
+### 2026-12-26 — Phase 7 rich chat and voice input
+
+- Added safe GitHub-flavored Markdown rendering, external links, inline images and video previews. The renderer is lazy-loaded to protect initial app loading.
+- Added Codex partial-answer event handling and live assistant text updates; commentary is never surfaced. Antigravity currently emits only the final response, so true incremental answer streaming is not yet available on that adapter.
+- Added optional browser speech recognition with explicit notice that audio may be processed outside MycoMind.
+- Verification: Markdown 2/2, Codex 6/6, TypeScript typecheck and Vite build passed. Production dependency audit reports zero vulnerabilities; two high findings remain in dev-only jsdom/parse5 and need a major-version compatibility review.
+- Remaining: edit/regenerate, conversation search, attachments, voice output, document previews, code diffs, suggestion chips, and provider-independent streaming.

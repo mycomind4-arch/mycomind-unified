@@ -648,3 +648,17 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - The chat transcript still renders message bodies as plain text rather than rich Markdown. Assistant answers are delivered after completion rather than token-streamed.
 - Voice input, file attachments, message editing/regeneration, conversation search, richer inline media/code-diff previews and contextual suggestion chips remain incomplete.
+
+
+## 2026-12-26 — Phase 7 rich conversation rendering and input
+
+- Added a reusable lazy-loaded Markdown renderer using `react-markdown` and `remark-gfm`: headings, lists, tables, blockquotes, inline/code blocks, safe external links, inline images, and HTTP(S) MP4/WebM/MOV previews. Raw HTML remains disabled.
+- Added incremental assistant answer snapshots for Codex `item.updated` events in `partial_answer`/`final_answer` phases. These are surfaced through the conversation activity SSE stream and rendered as a live assistant response; commentary events are explicitly excluded.
+- Added optional browser Web Speech input with microphone start/stop controls. The UI explicitly warns that the browser's speech service may process audio outside MycoMind; this is not represented as local-only.
+- Kept Markdown out of the initial chat shell through lazy loading. Latest Vite build: main app chunk 491.56 kB, Markdown chunk 169.11 kB; Book Studio 653.97 kB and PDF 501.34 kB still trigger chunk-size warnings.
+- Verification: Markdown tests 2/2; Codex adapter tests 6/6; root TypeScript typecheck passed; Vite production build passed; `npm audit --omit=dev` reports zero production vulnerabilities. Full development audit still reports two high-severity findings through `jsdom`/`parse5`; remediation requires a major jsdom upgrade and is deferred pending compatibility regression testing.
+
+### Phase 7 remaining work
+
+- Antigravity's current CLI protocol still returns the assistant response only at completion, so incremental answer streaming is currently Codex-protocol dependent.
+- Message editing/regeneration, conversation search, attachments, voice output, richer document previews, code-diff review, and contextual suggestion chips remain incomplete.

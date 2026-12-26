@@ -61,3 +61,12 @@ Project runs also auto-resume from durable task handoffs after restart when they
 ## Conversation and adaptive workspace behavior
 
 Generic specialist/agent activity belongs in the conversation activity stream and must not automatically open the adaptive workspace sidecar. Open a specialist workspace only when task intent explicitly selects a studio, the agent actually uses project commands/files, or the owner opens it from the top-bar control. Keep tool activity collapsed by default so the transcript remains the primary interface.
+
+
+## Chat rendering, streaming and voice privacy
+
+Conversation messages render GitHub-flavored Markdown through the shared `MarkdownMessage` component. Keep raw HTML disabled, preserve safe external-link behavior, and allow inline HTTP(S) image/video previews. Markdown is lazy-loaded so non-chat views do not pay its initial bundle cost.
+
+Codex `partial_answer`/`final_answer` item updates may be shown as incremental assistant text. Never stream commentary/reasoning as user-facing answer text. The current Antigravity CLI adapter emits its final response rather than partial answer text; do not claim token streaming for that provider until its protocol supports it.
+
+Voice input is optional browser-provided Web Speech recognition. The UI must disclose that audio may be processed by the browser's speech service outside MycoMind; do not describe this path as local-only.

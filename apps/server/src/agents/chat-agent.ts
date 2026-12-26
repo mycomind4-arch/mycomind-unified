@@ -260,6 +260,10 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
         },
         antigravityAccountEnvironment
       })) {
+        if (event.kind === 'message_partial') {
+          publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
+          continue;
+        }
         if (agentRunId) recordAgentRunEvent(agentRunId, event);
         publishConversationActivity(id, event);
         if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);

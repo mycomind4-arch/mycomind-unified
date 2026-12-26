@@ -79,3 +79,14 @@ describe('subagent model economy policy', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 });
+
+describe('Codex incremental answer events', () => {
+  it('streams partial/final answer snapshots but never exposes commentary as user text', () => {
+    const partial = mapCodexEvent({ type: 'item.updated', item: { id: 'message-1', type: 'agent_message', text: 'The answer is', phase: 'partial_answer' } } as Parameters<typeof mapCodexEvent>[0]);
+    expect(partial).toEqual({ kind: 'message_partial', payload: { text: 'The answer is' } });
+    const commentary = mapCodexEvent({ type: 'item.updated', item: { id: 'message-2', type: 'agent_message', text: 'Internal commentary', phase: 'commentary' } } as Parameters<typeof mapCodexEvent>[0]);
+    expect(commentary).toBeNull();
+    const final = mapCodexEvent({ type: 'item.completed', item: { id: 'message-1', type: 'agent_message', text: 'The answer is complete.', phase: 'final_answer' } } as Parameters<typeof mapCodexEvent>[0]);
+    expect(final).toEqual({ kind: 'message', payload: { text: 'The answer is complete.' } });
+  });
+});

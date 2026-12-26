@@ -440,3 +440,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Prevented generic agent coordination from automatically opening the adaptive sidecar. Added a top-bar workspace toggle and collapsed tool activity by default.
 - Verification: root TypeScript typecheck passed. Rich Markdown, response streaming, voice, attachments, message actions and conversation search remain open.
+
+
+### 2026-12-26 — Rich chat rendering, incremental Codex output and voice input
+
+- Added lazy-loaded GFM Markdown, safe external links, inline image/video previews, Codex partial-answer updates, and optional browser speech recognition with an explicit external-processing privacy notice.
+- Verification: 8 focused tests passed; root typecheck and Vite production build passed; production npm audit clean. Full dev audit retains two high jsdom/parse5 findings requiring a major upgrade review.

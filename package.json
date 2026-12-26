@@ -47,6 +47,8 @@
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "simple-git": "^4.2.1",
     "zod": "^4.1.0"
   },
@@ -58,14 +60,14 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.24",
     "concurrently": "^9.2.0",
+    "jsdom": "^26.1.0",
     "playwright": "^1.65.2",
     "postcss": "^8.5.6",
+    "semver": "^6.3.2",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.20.0",
     "typescript": "~5.7.2",
     "vite": "^6.4.6",
-    "vitest": "^5.1.2",
-    "semver": "^6.3.2",
-    "jsdom": "^26.1.0"
+    "vitest": "^5.1.2"
   }
 }

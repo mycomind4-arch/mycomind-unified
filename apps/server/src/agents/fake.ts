@@ -1,5 +1,7 @@
 export type AdapterEvent =
   | { kind: 'message'; payload: { text: string } }
+  | { kind: 'message_partial'; payload: { text: string } }
+  | { kind: 'assistant.delta'; payload: { text: string } }
   | { kind: 'command'; payload: { command: string; status: 'started' | 'completed' | 'failed'; output?: string; exitCode?: number } }
   | { kind: 'file_change'; payload: { changes: { path: string; kind: 'add' | 'update' | 'delete' }[] } }
   | { kind: 'agent_activity'; payload: { action: string; agents: { id: string; name: string; role: string; status: string; model?: string; reasoningEffort?: string }[] } }
