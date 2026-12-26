@@ -31,7 +31,7 @@ import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } fr
 import { callSecurityWorkbenchTool } from './providers/security-workbench';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedProcess, getApprovals, rejectApproval } from './approval-manager';
-import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
+import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage, searchConversations } from './ai-provider';
 import { polishChapterLocally } from './book-polish';
 import { isLocalOllamaReady } from './agents/ollama-local';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
@@ -832,6 +832,7 @@ app.patch('/api/agents/:id', async (c) => {
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Invalid agent configuration.' }, 400); }
 });
 app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
+app.get('/api/conversations/search', (c) => c.json({ results: searchConversations(String(c.req.query('q') || ''), 30) }));
 app.post('/api/conversations', async (c) => {
   const body = await c.req.json<{ title?: string; agentId?: string | null }>().catch(() => ({} as { title?: string; agentId?: string | null }));
   const agentId = body.agentId || null;

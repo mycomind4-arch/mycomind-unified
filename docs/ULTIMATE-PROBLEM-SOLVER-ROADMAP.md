@@ -647,3 +647,10 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added optional browser speech recognition with explicit notice that audio may be processed outside MycoMind.
 - Verification: Markdown 2/2, Codex 6/6, TypeScript typecheck and Vite build passed. Production dependency audit reports zero vulnerabilities; two high findings remain in dev-only jsdom/parse5 and need a major-version compatibility review.
 - Remaining: edit/regenerate, conversation search, attachments, voice output, document previews, code diffs, suggestion chips, and provider-independent streaming.
+
+
+### 2026-12-26 — Conversation history search
+
+- Added sidebar-accessible full-text search across conversation titles and saved message content, with debounced requests, ranked snippets, and direct conversation opening.
+- Verification: backend chat/run-routing 11/11, search UI 2/2, typecheck and Vite build passed.
+- Still outstanding: message edit/regenerate, attachments, voice output, suggestions, document previews and code-diff review.

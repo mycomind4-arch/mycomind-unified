@@ -446,3 +446,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Added lazy-loaded GFM Markdown, safe external links, inline image/video previews, Codex partial-answer updates, and optional browser speech recognition with an explicit external-processing privacy notice.
 - Verification: 8 focused tests passed; root typecheck and Vite production build passed; production npm audit clean. Full dev audit retains two high jsdom/parse5 findings requiring a major upgrade review.
+
+
+### 2026-12-26 — Conversation history search
+
+- Added full-text search over conversation titles and message content, a debounced search workspace, result snippets and direct conversation navigation.
+- Verification: 13 focused tests passed across backend routing and search UI; TypeScript typecheck and Vite build passed.

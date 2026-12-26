@@ -662,3 +662,15 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - Antigravity's current CLI protocol still returns the assistant response only at completion, so incremental answer streaming is currently Codex-protocol dependent.
 - Message editing/regeneration, conversation search, attachments, voice output, richer document previews, code-diff review, and contextual suggestion chips remain incomplete.
+
+
+## 2026-12-26 — Full-text conversation history search
+
+- Added a debounced Search conversations workspace reachable from the sidebar. Search covers both conversation titles and saved user/assistant message content, returns one ranked snippet per conversation, and opens the selected conversation directly.
+- Backend query is parameterized, bounded to 30 results, and limited to the local conversation database.
+- Verification: chat/run-routing suite 11/11; ConversationSearch component tests 2/2; TypeScript typecheck passed; Vite production build passed. Main application bundle is 493.84 kB; Markdown remains a separate lazy chunk. Book Studio/PDF chunks still exceed the 500 kB warning threshold.
+
+### Phase 7 remaining work
+
+- Message editing/regeneration, attachments, voice output, contextual suggestions, richer document previews and code-diff review remain incomplete.
+- Incremental assistant text remains Codex-protocol dependent; Antigravity currently returns final answer only.

@@ -47,7 +47,7 @@ import { recoverInterruptedConversationAgents, runConversationAgent } from './ch
 import { startAgentRun } from '../agent-performance';
 import { createTaskHandoff } from '../continuity-memory';
 import { readConversationActivity } from '../conversation-activity';
-import { createConversation, listConversationMessages, saveConversationMessage } from '../ai-provider';
+import { createConversation, listConversationMessages, saveConversationMessage, searchConversations } from '../ai-provider';
 import { createAgentProfile } from './agent-config';
 import { prepareAgentTeam } from '../agent-team-bridge';
 import { getRun, getRunEvents, recoverInterruptedRuns, startRun } from '../run-manager';
@@ -176,6 +176,15 @@ rl.on('line', (line) => {
     const runMetrics = sqlite.prepare('SELECT agent_id,provider,model,task_class,status,duration_ms FROM agent_runs WHERE conversation_id=?').get(conversation.id) as any;
     expect(runMetrics).toMatchObject({ agent_id: profile.id, provider: 'antigravity', model: 'gpt-5.6-luna', task_class: 'research', status: 'succeeded' });
     expect(runMetrics.duration_ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('searches conversation history by title and message content', () => {
+    const conversation = createConversation('Project Atlas launch plan');
+    saveConversationMessage(conversation.id, 'user', 'Prepare the launch checklist and validation steps.', 'gpt-6-luna', null);
+    expect(searchConversations('Atlas').some(result => result.id === conversation.id)).toBe(true);
+    const contentMatch = searchConversations('validation steps').find(result => result.id === conversation.id);
+    expect(contentMatch?.snippet).toContain('validation steps');
+    expect(searchConversations('x').some(result => result.id === conversation.id)).toBe(false);
   });
 
   it('automatically resumes an interrupted substantial conversation task after server restart', async () => {

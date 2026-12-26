@@ -70,3 +70,8 @@ Conversation messages render GitHub-flavored Markdown through the shared `Markdo
 Codex `partial_answer`/`final_answer` item updates may be shown as incremental assistant text. Never stream commentary/reasoning as user-facing answer text. The current Antigravity CLI adapter emits its final response rather than partial answer text; do not claim token streaming for that provider until its protocol supports it.
 
 Voice input is optional browser-provided Web Speech recognition. The UI must disclose that audio may be processed by the browser's speech service outside MycoMind; do not describe this path as local-only.
+
+
+## Conversation history search
+
+The sidebar's Search conversations action opens the full-text history search. The API searches both conversation titles and saved user/assistant message content, returns bounded snippets, and opens the selected conversation in place. Keep search parameterized, bounded, and scoped to the owner's local conversation database.
