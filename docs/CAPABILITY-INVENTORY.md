@@ -590,3 +590,21 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Native multi-agent spawning is currently verified only for Codex. Other providers receive the same decomposition plan but do not have a first-party specialist spawn runtime yet.
 - Model economy tiers require valid owner-configured aliases; automatic price discovery and provider-specific supported-model catalogs are not yet present.
 - Reusable workflow learning and tool-level performance/cost telemetry remain follow-on optimization work.
+
+
+## 2026-12-26 — Phase 4 native MycoCommander process control (initial implementation)
+
+- Added first-party `mycomind_local_process_start`, `status`, `list`, and `stop` tools to the shared local MCP gateway, available across workspace contexts. The tools are discoverable through Capability Exchange.
+- Added a Node `spawn`-based command runner with `shell:false`, executable allowlisting, argument arrays, approved read-write root checks, canonical working-directory checks, script-path checks for Node/Python, `npm run` validation against `package.json`, and Git directory-override blocking.
+- Added risk classification: low/medium commands may run inside an owner-approved read-write root; destructive, publication, system-changing and external-network commands create an exact-command approval. Approval execution and cancellation use the existing MycoMind approval manager and API route.
+- Process sessions, arguments, root, working directory, risk, PID, timestamps, bounded output and exit status are persisted in SQLite. The agent can inspect recent output, list sessions and stop running processes.
+- Added `AGENTS.md` guidance so new agents know to use native process tools rather than Desktop Commander for core work.
+- Verification: local process manager + approval manager tests 9/9; root TypeScript typecheck passed.
+
+### Phase 4 safety and recovery boundaries
+
+- Shell interpreters and inline Node/Python execution are blocked. Executable catalog is explicit; npm scripts must exist in the current `package.json`; process working directories and file-operation paths must remain within an approved read-write root.
+- High-risk commands are not started until the owner approves the exact command. Approval execution revalidates the root and command before spawning.
+- The runner is not an OS sandbox: child processes inherit the local user's permissions. The tool description and `AGENTS.md` state this explicitly.
+- Process metadata/output persist, but a child process is not yet guaranteed to survive/recover across a MycoMind server restart. A session without its in-memory process handle is marked `interrupted`, and any linked approval is failed honestly. Durable resumable background jobs remain Phase 6 work.
+- The embedded browser and scoped native filesystem are existing foundations; native graphical interaction with arbitrary desktop applications is not yet certified.

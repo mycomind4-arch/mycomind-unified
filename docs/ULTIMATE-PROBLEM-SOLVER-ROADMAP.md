@@ -604,3 +604,12 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Verification: 23/23 focused agent/runtime/provider/team tests passed; root typecheck passed.
 - Phase 3 is complete with explicit boundaries: native child-agent spawning is currently Codex-only; other providers plan and sequence; model tiers require owner-configured aliases; price discovery and tool-level performance telemetry remain open.
 - Phase 4 is next: complete first-party MycoCommander process, browser and application control beyond the existing scoped filesystem/browser foundations.
+
+
+### 2026-12-26 — Master directive Phase 4 native MycoCommander process control (initial implementation)
+
+- Added native local process start/status/list/stop tools using Node `spawn` with `shell:false`, executable/argument validation, approved-root working-directory checks, and `npm run`/script validation.
+- Added risk classification and exact-command approval for destructive, publication, system-changing and external-network operations. Approval manager and API cancellation now support native local processes.
+- Persisted process metadata, bounded output and exit status in SQLite. Added `AGENTS.md` operating instructions so new agents use MycoMind's native process tools rather than Desktop Commander.
+- Verification: process/approval tests 9/9 and root typecheck passed.
+- Explicit boundaries: child processes inherit local user permissions (not an OS sandbox); server-restart continuation is not guaranteed and lost handles are marked interrupted; native arbitrary desktop GUI control is not yet certified.

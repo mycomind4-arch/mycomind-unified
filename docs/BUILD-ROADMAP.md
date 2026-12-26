@@ -401,3 +401,10 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Added transient provider failover with bounded cooldown and retained stop-on-possible-mutation behavior.
 - Reused the shared Python interpreter resolver in the agent-team bridge and removed duplicate generated TOML metadata.
 - Verification: 23 focused tests passed and root TypeScript typecheck passed.
+
+
+### 2026-12-26 — Native MycoCommander process controls added
+
+- Added local process start/status/list/stop tools with argv-only execution, executable allowlisting, approved-root validation, bounded output, SQLite persistence, and exact approvals for high-risk actions.
+- Added process approval execution/cancellation to the existing approval manager and API route; documented tool usage in `AGENTS.md`.
+- Verification: 9 focused process/approval tests passed; root typecheck passed. This is process control, not an OS sandbox or restart-resumable job runner.

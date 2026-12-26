@@ -40,3 +40,12 @@
 - Treat the master directive as the owner's outcome and quality mandate. Execute authorized work rather than stopping at plans; preserve all existing safeguards, repository-specific rules and approval boundaries.
 - Complete work incrementally. At the end of each independently completed and verified phase, update the canonical roadmap and capability inventory as applicable, run the relevant checks, commit the coherent change, push to the configured GitHub remote, and verify local/remote alignment. Do not force-push, overwrite unrelated work, or deploy without explicit authorization.
 - If a phase is too broad to complete safely in one pass, divide it into evidence-backed subphases and keep the durable task handoff and roadmap current. Never claim continued background execution unless a real persistent task is running.
+
+
+## Native MycoCommander process execution
+
+Use the first-party `mycomind_local_process_*` tools for authorized local development/process work; do not make Desktop Commander a core dependency. Obtain a root ID from `mycomind_filesystem_list_roots` and run only inside an owner-approved read-write root. Use an executable plus an argument array—never a shell command string. The executable catalog is allowlisted; shell interpreters and inline Node/Python code are blocked. `npm run` is limited to scripts declared in the working directory's `package.json`, and Git directory overrides are blocked.
+
+Use `mycomind_local_process_start` to start work, `mycomind_local_process_status` to inspect output/status, `mycomind_local_process_list` to review recent sessions, and `mycomind_local_process_stop` to cancel a running process. Destructive, external-network, publication, and system-changing commands create an exact-command approval request; do not attempt to bypass it. High-risk approval execution is handled through MycoMind Approvals. Process output and metadata are persisted in the local database; if the server restarts before a child exits, its session is marked `interrupted` and any linked approval is failed rather than falsely reported as complete. Background process continuation/resume across restarts is not yet guaranteed.
+
+Important boundary: the command interface constrains executable, arguments, working directory, and approval, but it is not an operating-system sandbox. Child processes inherit the local user's permissions. Do not claim that filesystem access is OS-isolated; never run commands outside the approved project scope, and require explicit approval for destructive or external actions.

@@ -3,14 +3,20 @@ import { classifyConnectedToolRisk, toolSchemaFingerprint } from './tool-risk';
 import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
+import { getLocalProcessByApprovalId, startApprovedLocalProcess, stopLocalProcess } from './providers/local-process-manager';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
   const rows = listToolApprovals(status);
   for (const row of rows) if (row.status === 'pending' && row.expires_at <= new Date().toISOString()) expireToolApproval(row.id);
-  return listToolApprovals(status).map(row => row.tool_name === 'mycomind_workspace_run_check'
-    ? { ...row, process: getWorkspaceCheckProcess(row.id) }
-    : row);
+  return listToolApprovals(status).map(row => {
+    if (row.tool_name === 'mycomind_workspace_run_check') return { ...row, process: getWorkspaceCheckProcess(row.id) };
+    if (row.tool_name === 'mycomind_local_process_start') {
+      const process = getLocalProcessByApprovalId(row.id);
+      return { ...(getToolApproval(row.id) || row), process };
+    }
+    return row;
+  });
 }
 export function rejectApproval(id: string) {
   const row = getToolApproval(id);
@@ -27,6 +33,22 @@ export function cancelApprovedWorkspaceCheck(id: string) {
   if (!process || process.status !== 'running') throw new Error('Workspace check is no longer active.');
   return process;
 }
+export function cancelApprovedProcess(id: string) {
+  const row = getToolApproval(id);
+  if (!row || row.status !== 'executing') throw new Error('This approved process is not running.');
+  if (row.tool_name === 'mycomind_workspace_run_check') {
+    const process = cancelWorkspaceCheckProcess(id);
+    if (!process || process.status !== 'running') throw new Error('Workspace check is no longer active.');
+    return process;
+  }
+  if (row.tool_name === 'mycomind_local_process_start') {
+    const process = getLocalProcessByApprovalId(id);
+    if (!process || process.status !== 'running') throw new Error('Local process is no longer active.');
+    return stopLocalProcess(process.processId);
+  }
+  throw new Error('This approval does not represent a cancellable process.');
+}
+
 export async function approveAndExecute(id: string) {
   const row = getToolApproval(id);
   if (!row) throw new Error('Approval request not found.');
@@ -43,6 +65,20 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), process };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved workspace check failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_local_process_start') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This local process approval could not be consumed.');
+    try {
+      const args = JSON.parse(row.args_json) as import('./providers/local-process-manager').LocalProcessRequest;
+      const process = await startApprovedLocalProcess(args, id, result => {
+        finishToolApproval(id, result.status === 'succeeded' ? 'executed' : result.status === 'cancelled' ? 'cancelled' : 'failed', result, result.status === 'failed' || result.status === 'timed_out' || result.status === 'interrupted' ? result.output : undefined);
+      });
+      return { approval: getToolApproval(id), process };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved local process failed to start.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

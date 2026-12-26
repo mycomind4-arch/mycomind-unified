@@ -1,0 +1,101 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+
+let tempHome = '';
+let root = '';
+let rootId = '';
+let manager: typeof import('./local-process-manager');
+let approvalStore: typeof import('../approval-store');
+
+async function waitForExit(processId: string) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    const status = manager.getLocalProcessStatus(processId);
+    if (status && status.status !== 'running') return status;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Local process did not finish within the test window.');
+}
+
+describe('native local process manager', () => {
+  beforeAll(async () => {
+    const base = await mkdtemp(join(tmpdir(), 'mycomind-local-process-'));
+    tempHome = join(base, 'home');
+    root = join(base, 'workspace');
+    await mkdir(tempHome, { recursive: true });
+    await mkdir(root, { recursive: true });
+    process.env.MYCOMIND_HOME = tempHome;
+    process.env.MYCOMIND_DB_PATH = join(tempHome, 'mycomind.sqlite');
+    process.env.MYCOMIND_APPROVAL_DB_PATH = join(tempHome, 'approvals.sqlite');
+    process.env.MYCOMIND_APPROVAL_DB = join(tempHome, 'approvals.sqlite');
+    const db = await import('../db');
+    await import('./local-filesystem');
+    manager = await import('./local-process-manager');
+    approvalStore = await import('../approval-store');
+    rootId = randomUUID();
+    db.sqlite.prepare('INSERT INTO approved_filesystem_roots (id,path,access,created_at) VALUES (?,?,?,?)').run(rootId, root, 'read-write', new Date().toISOString());
+  });
+
+  afterAll(async () => {
+    if (manager && rootId) {
+      for (const process of manager.listLocalProcesses(rootId, 100)) if (process.status === 'running') manager.stopLocalProcess(process.processId);
+    }
+    const db = await import('../db');
+    db.sqlite.prepare('DELETE FROM approved_filesystem_roots WHERE id=?').run(rootId);
+    await rm(join(tempHome, '..'), { recursive: true, force: true });
+  });
+
+  it('runs a script inside an approved root and persists output and exit status', async () => {
+    await writeFile(join(root, 'hello.mjs'), "process.stdout.write('MYCOMIND_NATIVE_PROCESS_OK');\n");
+    const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['hello.mjs'], reason: 'Run a local workspace verification script.' });
+    expect(started.status).toBe('running');
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('succeeded');
+    expect(finished.output).toContain('MYCOMIND_NATIVE_PROCESS_OK');
+    expect(manager.getLocalProcessStatus(started.processId)?.exitCode).toBe(0);
+  });
+
+  it('requires an explicit approval for high-risk commands without starting them', async () => {
+    const result = await manager.requestLocalProcessStart({ rootId, cwd: '.', executable: 'git', args: ['push'], reason: 'Publish the approved repository changes.' });
+    if (result.status !== 'approval_required' || !('approvalId' in result)) throw new Error('High-risk process request did not create an approval.');
+    const approvalId = result.approvalId;
+    expect(manager.listLocalProcesses(rootId, 100).some(item => item.executable.endsWith('/git'))).toBe(false);
+    const approval = approvalStore.getToolApproval(approvalId);
+    expect(approval?.tool_name).toBe('mycomind_local_process_start');
+    expect(approval?.status).toBe('pending');
+  });
+
+  it('executes a destructive command only after its exact approval is accepted', async () => {
+    const target = join(root, 'delete-after-approval.txt');
+    await writeFile(target, 'temporary test fixture');
+    const pending = await manager.requestLocalProcessStart({ rootId, cwd: '.', executable: 'rm', args: ['delete-after-approval.txt'], reason: 'Remove this temporary test fixture after approval.' });
+    if (pending.status !== 'approval_required' || !('approvalId' in pending)) throw new Error('High-risk process request did not create an approval.');
+    const approvalId = pending.approvalId;
+    const approvalManager = await import('../approval-manager');
+    const execution = await approvalManager.approveAndExecute(approvalId);
+    if (!('process' in execution) || !execution.process || !('processId' in execution.process)) throw new Error('Approval did not start a local process.');
+    expect(execution.process.status).toBe('running');
+    const finished = await waitForExit(execution.process.processId);
+    expect(finished.status).toBe('succeeded');
+    expect(approvalManager.getApprovals('all').find(item => item.id === approvalId)?.status).toBe('executed');
+    await expect(readFile(target, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('blocks shell interpreters, inline code, unknown executables and paths outside the root', async () => {
+    await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'bash', args: ['-lc','pwd'], reason: 'Inspect the local workspace safely.' })).rejects.toThrow('approved local command catalog');
+    await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['-e','process.exit(0)'], reason: 'Run a local script safely.' })).rejects.toThrow('Inline code execution is blocked');
+    await expect(manager.startLocalProcess({ rootId, cwd: '../', executable: 'node', args: ['--version'], reason: 'Check a local runtime version.' })).rejects.toThrow('outside the approved filesystem root');
+  });
+
+  it('stops a running process and records cancellation', async () => {
+    await writeFile(join(root, 'long.mjs'), "setInterval(() => process.stdout.write('tick\\n'), 100);\n");
+    const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['long.mjs'], reason: 'Run a temporary process for cancellation testing.', timeoutMs: 30000 });
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(manager.stopLocalProcess(started.processId)?.status).toBe('running');
+    const finished = await waitForExit(started.processId);
+    expect(finished.status).toBe('cancelled');
+    expect(finished.output).toContain('Cancellation requested');
+  });
+});

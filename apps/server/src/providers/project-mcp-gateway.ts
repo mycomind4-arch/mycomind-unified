@@ -1,3 +1,4 @@
+import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
@@ -372,6 +373,13 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
   throw new Error('Unknown browser operation.');
 }
 
+const localProcessTools = [
+  { name: 'mycomind_local_process_start', description: 'Start an allowlisted local development or media command using an executable plus argument array (never a shell string), with its working directory inside an owner-approved read-write root. Returns a process ID for background monitoring. Destructive, external-network, publication and system-changing commands require explicit approval. Child processes inherit the local user account permissions; this is a scoped command interface, not an OS sandbox.', inputSchema: { type: 'object', properties: { rootId: { type: 'string', minLength: 1 }, cwd: { type: 'string', maxLength: 2000 }, executable: { type: 'string', minLength: 1, maxLength: 256 }, args: { type: 'array', items: { type: 'string', maxLength: 4096 }, maxItems: 100 }, reason: { type: 'string', minLength: 12, maxLength: 1000 }, timeoutMs: { type: 'integer', minimum: 1000, maximum: 3600000 } }, required: ['rootId','executable','args','reason'], additionalProperties: false } },
+  { name: 'mycomind_local_process_status', description: 'Read the persisted status and recent output for a MycoMind-managed local process.', inputSchema: { type: 'object', properties: { processId: { type: 'string', minLength: 1 } }, required: ['processId'], additionalProperties: false } },
+  { name: 'mycomind_local_process_list', description: 'List recent MycoMind-managed local processes for an approved filesystem root.', inputSchema: { type: 'object', properties: { rootId: { type: 'string', minLength: 1 }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['rootId'], additionalProperties: false } },
+  { name: 'mycomind_local_process_stop', description: 'Request graceful termination of a MycoMind-managed local process and its process group.', inputSchema: { type: 'object', properties: { processId: { type: 'string', minLength: 1 } }, required: ['processId'], additionalProperties: false } }
+];
+
 const workspaceCheckTools = [
   {
     name: 'mycomind_workspace_request_check',
@@ -577,7 +585,7 @@ async function upstream(serverId: string): Promise<Client> {
 }
 
 async function collectMcpToolDescriptors(observedAt: string) {
-  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools,
+  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...localProcessTools,
     ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []),
     ...(taskHandoffId ? taskHandoffTools : []), ...capabilityDiscoveryTools];
   const descriptors = describeMcpTools('mycomind-local-gateway', 'MycoMind Native Gateway', nativeTools.map(tool => ({ ...tool, risk: classifyConnectedToolRisk(tool.name, tool.description || '') })), 'local', observedAt);
@@ -754,7 +762,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...localProcessTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -848,6 +856,27 @@ async function main() {
       } catch (error) {
         audit('mycomind-task-handoff', request.params.name, 'failed', Date.now() - started, 'TASK_HANDOFF_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Task handoff operation failed.' }], isError: true };
+      }
+    }
+    if (request.params.name.startsWith('mycomind_local_process_')) {
+      try {
+        const args = (request.params.arguments || {}) as Record<string, unknown>;
+        let result: unknown;
+        if (request.params.name === 'mycomind_local_process_start') {
+          const conversationId = workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined;
+          result = await requestLocalProcessStart(args as unknown as LocalProcessRequest, { conversationId });
+        } else if (request.params.name === 'mycomind_local_process_status') {
+          result = getLocalProcessStatus(String(args.processId || ''));
+        } else if (request.params.name === 'mycomind_local_process_list') {
+          result = listLocalProcesses(String(args.rootId || ''), Number(args.limit || 30));
+        } else if (request.params.name === 'mycomind_local_process_stop') {
+          result = stopLocalProcess(String(args.processId || ''));
+        } else {
+          throw new Error('Unknown local process operation.');
+        }
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Local process operation failed.' }], isError: true };
       }
     }
     if (request.params.name === 'mycomind_workspace_request_check') {

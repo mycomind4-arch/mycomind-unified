@@ -79,7 +79,7 @@ export async function* runAntigravityAdapter(
       'mycomind_research_save_report',
       'mycomind_research_search_reports',
       'mycomind_research_get_report',
-      'mycomind_workspace_request_check',
+      'mycomind_workspace_request_check', 'mycomind_local_process_start', 'mycomind_local_process_status', 'mycomind_local_process_list', 'mycomind_local_process_stop',
       // Library tools are first-party, project-scoped MCP capabilities. Keep
       // them explicitly allowlisted so Antigravity can inspect and stage
       // reusable components instead of falling back to hand-written clones.

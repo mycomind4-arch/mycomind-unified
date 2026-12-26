@@ -30,7 +30,7 @@ import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunM
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { callSecurityWorkbenchTool } from './providers/security-workbench';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
-import { approveAndExecute, cancelApprovedWorkspaceCheck, getApprovals, rejectApproval } from './approval-manager';
+import { approveAndExecute, cancelApprovedProcess, getApprovals, rejectApproval } from './approval-manager';
 import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage } from './ai-provider';
 import { polishChapterLocally } from './book-polish';
 import { isLocalOllamaReady } from './agents/ollama-local';
@@ -1038,7 +1038,7 @@ app.get('/api/soundscape/test-render/:file', async (c) => {
 
 app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
 app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
-app.post('/api/approvals/:id/cancel', (c) => { try { return c.json({ process: cancelApprovedWorkspaceCheck(c.req.param('id')) }, 202); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not cancel workspace check.' }, 409); } });
+app.post('/api/approvals/:id/cancel', (c) => { try { return c.json({ process: cancelApprovedProcess(c.req.param('id')) }, 202); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not cancel approved process.' }, 409); } });
 app.post('/api/approvals/:id/approve', async (c) => {
   try {
     const approvalId = c.req.param('id');
