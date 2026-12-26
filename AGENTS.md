@@ -56,3 +56,8 @@ Important boundary: the command interface constrains executable, arguments, work
 Substantial conversation assignments create durable `agent_runs` records and task handoffs. On server startup, MycoMind marks interrupted handoffs paused and calls `recoverInterruptedConversationAgents()`. Eligible non-trivial tasks are automatically resumed from the latest user objective and previous durable handoff; the original user message remains the source of truth, and completed work must be inspected before continuing. Short chats, superseded requests, and conversations with pending owner approvals are not auto-resumed. Do not ask the owner to type “continue” merely because the server restarted. Existing approval gates still apply.
 
 Project runs also auto-resume from durable task handoffs after restart when they are real Codex-mode runs, no older than seven days, below the two-recovery handoff-depth limit, and not waiting for owner approval. The old project run records the replacement run ID in a `run.recovery` event. Project-run events are persisted; ordinary conversation-activity event history remains process-local, although a replacement conversation run creates a fresh progress stream. A unified task queue/history and separate pause/redirect controls remain open work; do not claim those are complete.
+
+
+## Conversation and adaptive workspace behavior
+
+Generic specialist/agent activity belongs in the conversation activity stream and must not automatically open the adaptive workspace sidecar. Open a specialist workspace only when task intent explicitly selects a studio, the agent actually uses project commands/files, or the owner opens it from the top-bar control. Keep tool activity collapsed by default so the transcript remains the primary interface.

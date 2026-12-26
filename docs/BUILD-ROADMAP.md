@@ -434,3 +434,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Extended startup recovery to real project runs. Interrupted runs resume from the original durable task handoff; the previous run emits a recovery event containing the replacement run ID.
 - Safety bounds: Codex-mode runs only, maximum age seven days, maximum two prior restart recoveries, and no pending owner approval for the project. Cancelled/terminal runs are not resumed.
 - Verification: project/chat routing integration suite 10/10 passed. Ordinary conversation activity replay, unified task queue/history, explicit pause/redirect controls and multi-hour certification remain open.
+
+
+### 2026-12-26 — Conversation-first UI refinement
+
+- Prevented generic agent coordination from automatically opening the adaptive sidecar. Added a top-bar workspace toggle and collapsed tool activity by default.
+- Verification: root TypeScript typecheck passed. Rich Markdown, response streaming, voice, attachments, message actions and conversation search remain open.

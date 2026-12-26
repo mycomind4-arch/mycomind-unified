@@ -636,3 +636,15 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Project-run events are durable in SQLite and can be replayed. Conversation activity events are still process-local; a replacement conversation run creates a fresh progress stream rather than replaying the complete pre-restart event history.
 - A distinct pause control, redirect control, and user-visible task queue/history still need implementation. Existing cancellation and durable task handoffs remain available.
 - Multi-hour task budgets and worker lifecycle/health monitoring still need end-to-end validation.
+
+
+## 2026-12-26 — Phase 7 conversation clutter reduction
+
+- Generic specialist/agent activity no longer forces the adaptive workspace sidecar open. The sidecar opens for explicit studio intent or actual project command/file activity, and the owner can open/close it from the top bar.
+- Live tool activity is now collapsed by default in the conversation, with an update count and the existing compact working indicator.
+- Verification: root TypeScript typecheck passed.
+
+### Phase 7 remaining work
+
+- The chat transcript still renders message bodies as plain text rather than rich Markdown. Assistant answers are delivered after completion rather than token-streamed.
+- Voice input, file attachments, message editing/regeneration, conversation search, richer inline media/code-diff previews and contextual suggestion chips remain incomplete.

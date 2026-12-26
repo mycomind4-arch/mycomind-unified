@@ -666,3 +666,12 @@ html[data-theme="light"] .theme-quick-toggle:hover { background:#eee; }
 .timeline-track-mix{display:flex;align-items:center;gap:5px;margin-top:3px}
 .timeline-track-mix input{width:62px;min-width:0;accent-color:#7fb99b}
 .timeline-track-mix button{padding:3px 5px;border:1px solid #3c5148;border-radius:4px;background:#17251f;color:#a9d8bf;font-size:8px;cursor:pointer}
+
+
+/* Keep generic agent coordination in the transcript; open specialist workspaces only when the task actually needs one. */
+.workspace-toggle{color:#8e879b}.workspace-toggle.active{color:#d4c3f4;background:#1a1524;border-color:#49395e}
+.chat-live-activity{max-width:min(100%,720px);max-height:180px;overflow:auto}
+.chat-live-activity summary{position:sticky;top:0;display:flex;align-items:center;gap:7px;padding:3px 0 5px;color:#b6a7d0;font-size:10px;cursor:pointer;list-style:none;background:#000}
+.chat-live-activity summary::-webkit-details-marker{display:none}
+.chat-live-activity[open]{padding:8px 12px;border:1px solid #282333;border-radius:8px;background:#09080d}
+.chat-live-activity[open] summary{background:#09080d}

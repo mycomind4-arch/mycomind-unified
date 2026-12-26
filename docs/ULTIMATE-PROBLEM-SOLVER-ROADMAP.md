@@ -631,3 +631,10 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Verification: focused chat/run-routing and continuity-memory tests 18/18 passed.
 - Project runs also auto-resume after restart from durable task handoffs, subject to a seven-day age window, a maximum of two restart recoveries, and no pending project approval. The old run emits a `run.recovery` event with the replacement run ID. Project-run event history is persisted and replayable.
 - Still outstanding: durable replay of ordinary conversation activity events, explicit pause/redirect controls, a unified visible task queue/history, and multi-hour runtime certification.
+
+
+### 2026-12-26 — Phase 7 conversation-first refinement
+
+- Generic specialist activity no longer opens the adaptive workspace sidecar. It opens only for explicit studio intent or real project command/file activity; the owner can also toggle it manually.
+- Agent tool activity is collapsed by default so the conversation remains primary.
+- Verification: root TypeScript typecheck passed. Remaining chat UX work includes rich Markdown, assistant token streaming, voice input, attachments, message edit/regenerate, conversation search, inline previews and contextual suggestions.
