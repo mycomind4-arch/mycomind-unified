@@ -191,7 +191,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
         // the profile, memory, skills or current-task context.
         contextSections.push(
           { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
-          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 2_600 }
+          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 6_500 }
         );
         continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
         coordinatedPrompt = [

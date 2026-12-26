@@ -1,7 +1,7 @@
 """Adaptive, task-sized native subagent orchestration policy.
 
-This module plans concurrency; Codex remains the actual agent runtime. It does
-not pretend to spawn agents or grant permissions.
+This module plans concurrency; the selected provider runtime performs delegation when it supports native specialists.
+It does not pretend to spawn agents or grant permissions.
 """
 from __future__ import annotations
 
@@ -23,8 +23,17 @@ def plan_swarm(task: str) -> dict[str, Any]:
     text = " ".join(str(task or "").lower().split())
     if not text:
         raise ValueError("A task description is required.")
-    matched = [name for name, words in DIMENSIONS.items() if any(w in text for w in words)]
-    bulk = bool(BULK.search(text))
+    # Negative action lists describe safety constraints, not requested workstreams.
+    intent_text = re.sub(
+        r"\b(?:do not|don't|never|avoid)(?:\s+want\s+to)?\s+"
+        r"(?:modify|create|delete|write|build|implement|refactor|fix|change|edit|update|generate|produce|develop|integrate|repair|design|make|code|debug|patch)\b"
+        r"(?:\s*,?\s*(?:or|and)?\s*"
+        r"(?:modify|create|delete|write|build|implement|refactor|fix|change|edit|update|generate|produce|develop|integrate|repair|design|make|code|debug|patch)\b)*",
+        " ",
+        text,
+    )
+    matched = [name for name, words in DIMENSIONS.items() if any(w in intent_text for w in words)]
+    bulk = bool(BULK.search(intent_text))
     complexity = len(matched) + (2 if bulk else 0)
     specialist_map = {
         'research': ('mycomind_researcher', 'Researcher', 'Collect independent, source-grounded findings and counter-evidence.'),
@@ -37,7 +46,7 @@ def plan_swarm(task: str) -> dict[str, Any]:
         {'agent': specialist_map[dimension][0], 'name': specialist_map[dimension][1], 'workstream': dimension, 'objective': specialist_map[dimension][2]}
         for dimension in matched if dimension in specialist_map
     ]
-    if 'security' in text or 'permission' in text or 'credential' in text:
+    if 'security' in intent_text or 'permission' in intent_text or 'credential' in intent_text:
         suggested_specialists.append({'agent': 'mycomind_security_reviewer', 'name': 'Security Reviewer', 'workstream': 'security', 'objective': 'Independently review trust boundaries, secrets, authorization and unsafe execution.'})
     if complexity <= 1 and not bulk:
         cap, mode = 1, "single-agent"

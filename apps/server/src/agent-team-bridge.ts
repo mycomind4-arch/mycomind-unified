@@ -29,6 +29,7 @@ export type AgentTeamContext = {
   instructions: string;
   architectureContext: string;
   customAgents: Array<{ id: string; name: string; role: string; file: string }>;
+  selectedProfiles: AgentProfile[];
 };
 
 const bridgeScript = String.raw`
@@ -212,15 +213,27 @@ export async function prepareAgentTeam(projectPath: string, task: string, option
     }),
     loadArchitectureContext(repositoryRoot)
   ]);
-  const parsed = JSON.parse(stdout) as Omit<AgentTeamContext, 'architectureContext' | 'customAgents'>;
+  const parsed = JSON.parse(stdout) as Omit<AgentTeamContext, 'architectureContext' | 'customAgents' | 'selectedProfiles'>;
   if (!parsed.roster?.enabled || !Array.isArray(parsed.roster.agents) || !parsed.plan || !parsed.instructions) {
     throw new Error('The legacy agent-team bridge returned an incomplete configuration.');
   }
+  const selectedProfiles = selectRelevantAgentProfiles(listAgentProfiles(), task, parsed.plan, options);
   const customAgents = shouldMaterialize ? await materializeAgentProfiles(project, { ...options, task, plan: parsed.plan }) : [];
   const plan = shouldMaterialize ? parsed.plan : { ...parsed.plan, runtime: 'provider-native-if-supported' };
+  const selectedProfileGuidance = selectedProfiles.map(profile => [
+    '### ' + profile.name + ' (' + profile.role + ')',
+    'Description: ' + profile.description,
+    'Owner-defined mandate: ' + profile.systemPrompt.slice(0, 900),
+    'Preferred model: ' + (profile.defaultModel || 'inherit coordinator model') + '; reasoning: ' + profile.reasoningEffort + '.',
+    'Worker ceiling: ' + profile.maxSpecialists + ' assignments; ' + profile.maxConcurrentAgents + ' concurrent workers; ' + Math.round(profile.timeoutMs / 60000) + ' minutes.',
+    'Skills: ' + (profile.skills.join(', ') || 'select verified skills relevant to the objective') + '.',
+    'Engines: ' + (profile.engines.join(', ') || 'select verified engines relevant to the objective') + '.',
+    'Tool policy: ' + profile.toolPolicy.mode + '; allowed: ' + profile.toolPolicy.allowedTools.join(', ') + '; denied: ' + profile.toolPolicy.deniedTools.join(', ') + '.'
+  ].join('\n')).join('\n\n');
   const dynamicInstructions = [
-    customAgents.length ? 'OWNER-DEFINED SPECIALIST PROFILES AVAILABLE TO THIS RUN\n' + customAgents.map(agent => '- ' + agent.name + ' (' + agent.role + '): ' + agent.file).join('\n') + '\nSelect only profiles that match independent workstreams. The active coordinator profile is excluded.' : '',
-    !shouldMaterialize ? 'PROVIDER-NEUTRAL DELEGATION: Use these workstreams as the execution plan. Delegate only if the active provider exposes a real native specialist runtime; otherwise execute the workstreams in a sensible sequence. Never claim a specialist was spawned unless the runtime confirms it.' : ''
+    selectedProfileGuidance ? 'OWNER-DEFINED SPECIALIST GUIDANCE SELECTED FOR THIS TASK\n' + selectedProfileGuidance + '\nUse these mandates only for matching independent workstreams. Do not assign the active coordinator profile to itself. Per-profile tool policies are guidance unless the active runtime can enforce per-worker restrictions; they are not a security boundary.' : '',
+    customAgents.length ? 'CODEX SPECIALIST PROFILES MATERIALIZED IN THIS PROJECT\n' + customAgents.map(agent => '- ' + agent.name + ' (' + agent.role + '): ' + agent.file).join('\n') + '\nUse only profiles that match independent workstreams.' : '',
+    !shouldMaterialize ? 'PROVIDER-NEUTRAL DELEGATION: Use these workstreams and selected owner profiles as the execution plan. Delegate only if the active provider exposes a real native specialist runtime; otherwise execute the workstreams in a sensible sequence. Never claim a specialist was spawned unless the runtime confirms it. Specialists inherit the coordinator permissions and approval gates; this plan does not create a security sandbox.' : ''
   ].filter(Boolean).join('\n\n');
-  return { ...parsed, plan, instructions: parsed.instructions + (dynamicInstructions ? '\n\n' + dynamicInstructions : ''), architectureContext, customAgents };
+  return { ...parsed, plan, instructions: parsed.instructions + (dynamicInstructions ? '\n\n' + dynamicInstructions : ''), architectureContext, customAgents, selectedProfiles };
 }

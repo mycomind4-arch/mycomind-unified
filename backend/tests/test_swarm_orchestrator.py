@@ -7,6 +7,13 @@ def test_simple_task_uses_single_agent():
     assert plan["mode"] == "single-agent"
 
 
+def test_negated_file_actions_do_not_create_implementation_workstreams():
+    plan = plan_swarm("Research the project and verify the evidence. Do not modify, create, delete, or execute any project files.")
+    assert "research" in plan["suggested_workstreams"]
+    assert "verification" in plan["suggested_workstreams"]
+    assert "implementation" not in plan["suggested_workstreams"]
+
+
 def test_independent_workstreams_scale_concurrency():
     plan = plan_swarm("Research competitors, build an application, test it, and write a report across 50 websites")
     assert plan["max_concurrent_agents"] >= 4

@@ -54,7 +54,14 @@ import { getRun, getRunEvents, recoverInterruptedRuns, startRun } from '../run-m
 
 vi.mock('./codex', () => ({ runCodexAdapter: vi.fn() }));
 vi.mock('../agent-team-bridge', () => ({
-  prepareAgentTeam: vi.fn(async () => { throw new Error('Bridge disabled in unit test'); })
+  prepareAgentTeam: vi.fn(async (_projectPath: string, _task: string, options: { materialize?: boolean } = {}) => ({
+    roster: { enabled: true, backend: 'python', max_concurrent_specialists: 2, agents: [], coordination: 'test', permissions_note: 'Specialists inherit coordinator permissions.' },
+    plan: { mode: 'parallel', max_concurrent_agents: 2, suggested_workstreams: ['research', 'implementation', 'verification'], suggested_specialists: [], bulk_work_detected: true, parallelism_reason: 'Independent workstreams', execution_performed: false, runtime: options.materialize === false ? 'provider-native-if-supported' : 'codex-native-subagents' },
+    instructions: options.materialize === false ? 'PROVIDER-NEUTRAL DELEGATION: use native provider specialists when available.' : 'CODEX NATIVE SPECIALIST PROFILES AVAILABLE.',
+    architectureContext: 'TEST ARCHITECTURE CONTEXT',
+    customAgents: [],
+    selectedProfiles: []
+  }))
 }));
 
 function readCalls(): Array<{ incomingConv: string | null; convId: string; prompt: string }> {
@@ -228,7 +235,8 @@ rl.on('line', (line) => {
       plan: { mode: 'parallel', max_concurrent_agents: 2, suggested_workstreams: ['legal research'], suggested_specialists: [], bulk_work_detected: false, parallelism_reason: 'Independent sources', execution_performed: false, runtime: 'codex-native-subagents' },
       instructions: 'TEAM COORDINATOR INSTRUCTIONS',
       architectureContext: 'OWNER-APPROVED ARCHITECTURE CONTEXT',
-      customAgents: []
+      customAgents: [],
+      selectedProfiles: []
     });
 
     let capturedPrompt = '';
@@ -350,8 +358,16 @@ rl.on('line', (line) => {
     // Second project run starts on Antigravity and passes saved session ID.
     const run2Id = startRun({ id: 'proj-1', path: projectPath, agent_runtime: updatedProject.agent_runtime, agent_thread_id: null }, 'Continue inspection.', 'codex');
     await waitForRunEnd(run2Id);
+    const run2PlanEvent = getRunEvents(run2Id).find(event => event.kind === 'agent.plan');
+    expect(run2PlanEvent).toBeTruthy();
+    const run2Plan = JSON.parse(run2PlanEvent!.payload_json);
+    expect(run2Plan.provider).toBe('antigravity');
+    expect(run2Plan.runtime).toBe('provider-native-if-supported');
+    expect(run2Plan.executionPerformed).toBe(false);
     const calls = readCalls();
     expect(calls[calls.length - 1].incomingConv).toBe(savedSession.session_id);
+    const run2InitialCall = calls.find(call => call.incomingConv === savedSession.session_id && call.prompt.includes('Continue inspection.'));
+    expect(run2InitialCall?.prompt).toContain('PROVIDER-NEUTRAL DELEGATION');
 
     // Mutation-safety check: if Codex emits file_change before quota error, do NOT fail over.
     sqlite.prepare("DELETE FROM coding_provider_health").run();

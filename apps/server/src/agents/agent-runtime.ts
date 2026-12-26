@@ -8,13 +8,17 @@ const MAX_TIMEOUT_MS = 30 * 60_000;
 export function classifyAgentTask(prompt: string, researchMode = false): AgentTaskClass {
   if (researchMode) return 'deep-research';
   const value = prompt.toLowerCase();
+  // Negated action lists are constraints, not requested implementation work.
+  const intentValue = value.replace(/\b(?:do not|don't|never|avoid)(?:\s+want\s+to)?\s+(?:modify|create|delete|write|build|implement|refactor|fix|change|edit|update|generate|produce|develop|integrate|repair|design|make|code|debug|patch)\b(?:\s*,?\s*(?:or|and)?\s*(?:modify|create|delete|write|build|implement|refactor|fix|change|edit|update|generate|produce|develop|integrate|repair|design|make|code|debug|patch)\b)*/g, ' ');
   // Detect the requested outcome before generic review vocabulary. A build
   // request that also says "test it" is still implementation work.
-  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop|create|make|design|generate|write|produce|update|revise|repair)\b/.test(value)
-    && /\b(website|web site|webpage|web page|landing page|homepage|home page|site|app|application|software|component|interface|frontend|front end|ui|dashboard|feature|workflow|api|endpoint|script|program|tool|project|page|prototype|design system|bug|issue|error|security)\b/.test(value)) return 'implementation';
-  if (/\b(review|audit|inspect|verify|test|qa|security|critique)\b/.test(value)) return 'review';
-  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop)\b/.test(value)) return 'implementation';
-  if (/\b(research|compare|investigate|sources|market analysis|competitors)\b/.test(value)) return 'research';
+  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop|create|make|design|generate|write|produce|update|revise|repair)\b/.test(intentValue)
+    && /\b(website|web site|webpage|web page|landing page|homepage|home page|site|app|application|software|component|interface|frontend|front end|ui|dashboard|feature|workflow|api|endpoint|script|program|tool|project|page|prototype|design system|bug|issue|error|security)\b/.test(intentValue)) return 'implementation';
+  const hasResearchIntent = /\b(research|compare|investigate|sources|market analysis|competitors)\b/.test(intentValue);
+  const hasReviewIntent = /\b(review|audit|inspect|qa|security|critique)\b/.test(intentValue);
+  if (hasResearchIntent && !hasReviewIntent) return 'research';
+  if (hasReviewIntent || /\b(verify|test)\b/.test(intentValue)) return 'review';
+  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop)\b/.test(intentValue)) return 'implementation';
   return 'simple';
 }
 

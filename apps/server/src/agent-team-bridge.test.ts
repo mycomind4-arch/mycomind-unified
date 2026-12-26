@@ -13,6 +13,25 @@ afterEach(async () => {
 });
 
 describe('legacy Python agent-team bridge', () => {
+  it('passes owner-defined specialist profiles to providers without Codex profile materialization', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mycomind-provider-neutral-team-'));
+    const profile = createAgentProfile({
+      name: 'Security Reviewer', description: 'Reviews security boundaries, permission checks, and test coverage.',
+      systemPrompt: 'Review the security boundaries and verify permission checks without changing files.',
+      role: 'reviewer', preferredProvider: 'antigravity', maxConcurrentAgents: 2, maxSpecialists: 1
+    });
+    const result = await prepareAgentTeam(directory, 'Audit the server security boundaries, research primary sources, implement the required fixes, and independently verify permission checks and test coverage across modules.', { maxSpecialists: 2, materialize: false });
+
+    expect(result.plan.runtime).toBe('provider-native-if-supported');
+    expect(result.selectedProfiles.map(selected => selected.id)).toContain(profile.id);
+    expect(result.customAgents).toHaveLength(0);
+    expect(result.instructions).toContain('OWNER-DEFINED SPECIALIST GUIDANCE SELECTED FOR THIS TASK');
+    expect(result.instructions).toContain('Security Reviewer');
+    expect(result.instructions).toContain('Review the security boundaries and verify permission checks');
+    expect(result.instructions).toContain('PROVIDER-NEUTRAL DELEGATION');
+    sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
+  });
+
   it('loads the existing roster, plans task-sized concurrency and installs project roles', async () => {
     directory = await mkdtemp(join(tmpdir(), 'mycomind-agent-team-'));
     const profile = createAgentProfile({

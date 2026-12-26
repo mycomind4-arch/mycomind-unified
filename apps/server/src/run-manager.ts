@@ -232,20 +232,21 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     });
     let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 32_000 }).text;
     const activeHandoffId = taskHandoffByRun.get(id);
-    if (mode === 'codex' && activeProvider === 'codex' && !getProviderCooldown('codex')) {
+    if (mode === 'codex') {
       try {
-        const team = await prepareAgentTeam(project.path, prompt, { maxSpecialists: agentRuntimeProfile.maxSpecialists });
+        const materializeCodexProfiles = activeProvider === 'codex' && !getProviderCooldown('codex');
+        const team = await prepareAgentTeam(project.path, prompt, { maxSpecialists: agentRuntimeProfile.maxSpecialists, materialize: materializeCodexProfiles });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         record(id, 'agent.roster', { backend: team.roster.backend, agents: team.roster.agents.map(agent => ({ name: agent.name, title: agent.title })), maxConcurrentSpecialists: team.roster.max_concurrent_specialists });
-        record(id, 'agent.plan', { mode: team.plan.mode, maxConcurrentAgents: team.plan.max_concurrent_agents, suggestedWorkstreams: team.plan.suggested_workstreams, selectedProfiles: team.customAgents.map(agent => ({ id: agent.id, name: agent.name, role: agent.role })), bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
+        record(id, 'agent.plan', { provider: activeProvider, runtime: team.plan.runtime, mode: team.plan.mode, taskClass, maxConcurrentAgents, plannerMaxConcurrentAgents: team.plan.max_concurrent_agents, maxSpecialists: agentRuntimeProfile.maxSpecialists, suggestedWorkstreams: team.plan.suggested_workstreams, selectedProfiles: team.selectedProfiles.map(profile => ({ id: profile.id, name: profile.name, role: profile.role, preferredProvider: profile.preferredProvider, defaultModel: profile.defaultModel })), bulkWorkDetected: team.plan.bulk_work_detected, executionPerformed: false });
         contextSections.push(
           { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
-          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 2_600 }
+          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 6_500 }
         );
         continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown agent-team bridge error.';
-        record(id, 'agent.integration.warning', { message: 'Legacy specialist orchestration could not be loaded; continuing with the primary Codex agent. ' + message });
+        record(id, 'agent.integration.warning', { message: 'Specialist planning could not be loaded; continuing with the selected provider agent. ' + message });
       }
     }
     const coordinatedPrompt = [

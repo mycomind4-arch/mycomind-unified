@@ -38,6 +38,9 @@ export async function* runAntigravityAdapter(
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const specialistBudget = new AbortController();
   const specialistIds = new Set<string>();
+  const specialistUiIds = new Map<string, string>();
+  const specialistProviderUiIds = new Map<string, string>();
+  const specialistBudgetIds = new Map<string, string>();
   const runSignal = AbortSignal.any([signal, timeoutSignal, specialistBudget.signal]);
   const args = [
     '--input-format', 'stream-json',
@@ -189,26 +192,54 @@ export async function* runAntigravityAdapter(
         const subagents = update.subagent_info?.subagents;
         if (Array.isArray(subagents) && subagents.length) {
           const limit = Math.max(0, Math.min(6, Math.floor(agentOptions.maxSpecialists ?? agentOptions.maxConcurrentAgents ?? 6)));
-          for (const agent of subagents) {
-            // Only count identities actually reported by the provider.
-            const id = typeof agent.conversation_id === 'string' ? agent.conversation_id : '';
-            if (id && !registerAgentSpawn(specialistIds, id, limit)) {
-              specialistBudget.abort();
-              throw new Error(`Specialist assignment budget exceeded (${limit}). The run was stopped to prevent unbounded delegation.`);
+          const roleOccurrences = new Map<string, number>();
+          const agents = subagents.map((agent: Record<string, unknown>, index: number) => {
+            const role = String(agent.role || agent.type_name || agent.name || agent.title || 'specialist');
+            const identity = role.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'specialist';
+            const occurrence = roleOccurrences.get(identity) || 0;
+            roleOccurrences.set(identity, occurrence + 1);
+            const identityKey = identity + ':' + occurrence;
+            const providerId = String(agent.conversation_id || agent.agent_id || '');
+            let stableId = providerId ? specialistProviderUiIds.get(providerId) : undefined;
+            if (!stableId && providerId) {
+              const pendingIdentityId = specialistBudgetIds.get(identityKey);
+              stableId = pendingIdentityId || providerId;
+              specialistProviderUiIds.set(providerId, stableId);
+              specialistUiIds.set(identityKey, stableId);
+              if (!pendingIdentityId && !registerAgentSpawn(specialistIds, providerId, limit)) {
+                specialistBudget.abort();
+                throw new Error(`Specialist assignment budget exceeded (${limit}). The run was stopped to prevent unbounded delegation.`);
+              }
+              if (pendingIdentityId) specialistBudgetIds.delete(identityKey);
+            } else if (!providerId) {
+              const existingStableId = specialistUiIds.get(identityKey);
+              stableId = existingStableId || `antigravity-${identity}-${occurrence}`;
+              if (!existingStableId) {
+                specialistUiIds.set(identityKey, stableId);
+                specialistBudgetIds.set(identityKey, stableId);
+                if (!registerAgentSpawn(specialistIds, stableId, limit)) {
+                  specialistBudget.abort();
+                  throw new Error(`Specialist assignment budget exceeded (${limit}). The run was stopped to prevent unbounded delegation.`);
+                }
+              }
             }
+            const resolvedStableId = stableId || `antigravity-${identity}-${occurrence}`;
+            const rawStatus = String(agent.status || agent.state || update.state || '').toUpperCase();
+            const status = /FAIL|ERROR/.test(rawStatus) ? 'failed' : /CANCEL/.test(rawStatus) ? 'cancelled' : /COMPLETE|DONE|SUCCESS/.test(rawStatus) ? 'completed' : /PEND|QUEUE|START/.test(rawStatus) ? 'starting' : /ACTIVE|RUN|WORK/.test(rawStatus) ? 'working' : update.state === 'ACTIVE' ? 'working' : 'completed';
+            return {
+              id: resolvedStableId,
+              name: String(agent.name || agent.role || agent.type_name || `Antigravity specialist ${index + 1}`),
+              role,
+              status
+            };
+          });
+          const maxConcurrent = Math.max(0, Math.min(6, Math.floor(agentOptions.maxConcurrentAgents ?? limit)));
+          const activeCount = agents.filter(agent => agent.status === 'starting' || agent.status === 'working').length;
+          if (activeCount > maxConcurrent) {
+            specialistBudget.abort();
+            throw new Error(`Concurrent specialist budget exceeded (${maxConcurrent}). The run was stopped after the provider reported too many active specialists.`);
           }
-          yield {
-            kind: 'agent_activity',
-            payload: {
-              action: 'subagent_update',
-              agents: subagents.map((agent: Record<string, unknown>, index: number) => ({
-                id: String(agent.conversation_id || `antigravity-${index}`),
-                name: String(agent.role || agent.type_name || `Antigravity specialist ${index + 1}`),
-                role: String(agent.role || agent.type_name || ''),
-                status: update.state === 'ACTIVE' ? 'working' : 'completed'
-              }))
-            }
-          };
+          yield { kind: 'agent_activity', payload: { action: 'subagent_update', agents } };
         }
       }
 

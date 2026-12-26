@@ -5,6 +5,8 @@ describe('provider-independent agent policy', () => {
   it('classifies simple, research, implementation, review and deep research tasks', () => {
     expect(classifyAgentTask('Hello')).toBe('simple');
     expect(classifyAgentTask('Research competitors and compare sources')).toBe('research');
+    expect(classifyAgentTask('Research the project and verify the evidence. Do not modify, create, delete, or execute any project files.')).toBe('research');
+    expect(classifyAgentTask("I don't want to build a website; just research the available sources.")).toBe('research');
     expect(classifyAgentTask('Build and implement a report workflow')).toBe('implementation');
     expect(classifyAgentTask('Make a landing page for Redact Desk')).toBe('implementation');
     expect(classifyAgentTask('Build a landing page and test it')).toBe('implementation');

@@ -47,6 +47,49 @@ rl.on('line', () => {
     expect(seen.filter(event => event.kind === 'agent_activity')).toHaveLength(2);
   }, 20000);
 
+  it('stops when provider-reported concurrent specialists exceed the configured ceiling', async () => {
+    const binary = writeFakeAgy('agy-concurrency-budget', `
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', () => {
+  console.log(JSON.stringify({ event: 'step_update', step_update: {
+    state: 'ACTIVE',
+    subagent_info: { subagents: [
+      { conversation_id: 'worker-1', role: 'Researcher', state: 'ACTIVE' },
+      { conversation_id: 'worker-2', role: 'Reviewer', state: 'ACTIVE' }
+    ] }
+  }}));
+  setInterval(() => {}, 1000);
+});
+`);
+    process.env.MYCOMIND_AGY_PATH = binary;
+    await expect(async () => {
+      for await (const _event of runAntigravityAdapter('Test concurrent delegation ceiling', tempDir, null, new AbortController().signal, () => {}, { maxSpecialists: 2, maxConcurrentAgents: 1 })) {}
+    }).rejects.toThrow('Concurrent specialist budget exceeded (1)');
+  }, 20000);
+
+  it('keeps a stable specialist identity when the provider reveals its conversation ID in a later update', async () => {
+    const binary = writeFakeAgy('agy-stable-specialist-id', `
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', () => {
+  console.log(JSON.stringify({ event: 'step_update', step_update: { state: 'ACTIVE', subagent_info: { subagents: [{ role: 'Researcher', state: 'ACTIVE' }] } } }));
+  console.log(JSON.stringify({ event: 'step_update', step_update: { state: 'DONE', subagent_info: { subagents: [{ conversation_id: 'researcher-session-1', role: 'Researcher', state: 'COMPLETED' }] } } }));
+  console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Research complete.' } }));
+});
+`);
+    process.env.MYCOMIND_AGY_PATH = binary;
+    const events: AdapterEvent[] = [];
+    for await (const event of runAntigravityAdapter('Test stable specialist identity', tempDir, null, new AbortController().signal, () => {}, { maxSpecialists: 1 })) events.push(event);
+    const updates = events.filter(event => event.kind === 'agent_activity');
+    expect(updates).toHaveLength(2);
+    if (updates[0].kind !== 'agent_activity' || updates[1].kind !== 'agent_activity') throw new Error('Expected specialist activity events.');
+    expect(updates[0].payload.agents[0].id).toBe('antigravity-researcher-0');
+    expect(updates[1].payload.agents[0].id).toBe(updates[0].payload.agents[0].id);
+    expect(updates[0].payload.agents[0].status).toBe('working');
+    expect(updates[1].payload.agents[0].status).toBe('completed');
+  });
+
   it('streams tool, file_change (including PascalCase Path), subagent, and final message events and resumes sessions', async () => {
     const fakeAgy = writeFakeAgy('agy-ok', `
 const fs = require('node:fs');

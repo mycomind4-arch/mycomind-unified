@@ -13,7 +13,8 @@ let manager: typeof import('./local-process-manager');
 let approvalStore: typeof import('../approval-store');
 
 async function waitForExit(processId: string) {
-  for (let attempt = 0; attempt < 150; attempt += 1) {
+  // npm startup and detached supervisor polling can take several seconds under load.
+  for (let attempt = 0; attempt < 750; attempt += 1) {
     const status = manager.getLocalProcessStatus(processId);
     if (status && status.status !== 'running') return status;
     await new Promise(resolve => setTimeout(resolve, 20));
