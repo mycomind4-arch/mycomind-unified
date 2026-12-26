@@ -375,3 +375,12 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - [x] Install checksum-verified Gitleaks 8.30.1 and Trivy 0.77.0 under the MycoMind tools directory without modifying Homebrew or the global PATH.
 - [x] Run one redacted Gitleaks scan and one offline Trivy misconfiguration/secret scan; preserve findings and limitations in the acquisition register.
 - [ ] Triage findings and expose the tools through narrow, read-only, approved-root MCP adapters with independent tests.
+
+
+### 2026-12-26 — Master directive Phase 1 audit completed
+
+- Added and wired the persistent master autonomous engineering directive through root `AGENTS.md`.
+- Completed the initial operational capability matrix in `docs/CAPABILITY-INVENTORY.md`; live-provider, browser, terminal and long-task limitations are explicitly classified for later implementation/certification.
+- Fixed Python worker interpreter resolution to prefer the dedicated MycoMind environment or repository virtualenv before system Python. Original-tools acceptance now passes on this Mac.
+- Verification: 64 root test files / 308 tests passed; TypeScript typecheck passed; production build passed (3,784 modules); capability compatibility and skills-only audits passed; original-tools acceptance passed.
+- Vite's non-fatal large-chunk warning for PDF/Book Studio bundles is carried into performance optimization; no production deployment was performed.

@@ -497,3 +497,47 @@ The acquisition register and source list are in `docs/systems-cybersecurity/`. T
 - Capability Exchange search now uses deterministic relevance ranking with exact-name weighting and partial natural-language matches. It avoids treating short tokens as arbitrary substrings.
 - Focused verification: npx vitest run apps/server/src/agent-context.test.ts apps/server/src/agent-workspace.test.ts apps/server/src/providers/capability-exchange.test.ts --maxWorkers=1 — 3 files passed, 34/34 tests passed.
 - This is not live end-to-end proof that every provider obeys the contract or that every connected MCP action succeeds. Live provider/tool journeys, specialist delegation and task-specific acceptance contracts remain required.
+
+
+## 2026-12-26 — Master directive Phase 1 operational audit checkpoint
+
+This checkpoint supersedes older skill counts and records fresh local evidence. It is an operational snapshot, not a claim that every capability or user-facing workflow is certified.
+
+### Evidence-backed capability matrix
+
+| Capability family | Current implementation and execution path | Current verified state | Remaining gap / boundary |
+|---|---|---|---|
+| Capability discovery | `providers/capability-exchange.ts` describes local library entries, prompt packs, agent roles, persistent/built-in skills, live MCP tools and verified learnings. `providers/project-mcp-gateway.ts` exposes unified capability search and live tool-schema search. | Compatibility validator: 34 package manifests, 90 dependency ranges, 5 workspace edges, 53 export targets, 0 issues. | Registry is a discovery/metadata layer, not authoritative proof that every package, provider or tool is currently runnable. |
+| Persistent skills | Owner-local skill root: `~/.mycomind/workspace/agent/skills`; task-context loader and capability search retrieve relevant procedures. | Skills-only audit: 60 skill files, 60 metadata-valid, 394 tool references, 0 unresolved references, 0 structural/source-reference issues. | Metadata validity and resolvable tool names do not certify every workflow or its external source material. Older 55-skill documentation count is superseded by this scan. |
+| Original tool catalog | Isolated Python worker behind `providers/original-tools-mcp.ts`; imported original Manus runtime. | Acceptance T01: 149 schemas across 29 categories; risk distribution 68 low / 63 medium / 18 high. T02 verified `current_time`, `find_files`, and `grep` against a disposable workspace. T03 verified `append_file` in the disposable workspace under the current owner-configured connected-tool execution policy. | Three representative calls do not certify all 149 tools, credentials, external services or side effects. GitHub tools still require authentication. |
+| Python worker environment | `config/paths.ts` and `providers/python-runtime.ts` resolve explicit `MYCOMIND_PYTHON`/`PYTHON`, then the dedicated `~/.mycomind-python` environment, then the repository `.venv`, then system `python3`. `scripts/dev-local.sh` follows the same local fallback. | Initial acceptance exposed a real interpreter mismatch: system `python3` lacked `requests` although the repository `.venv` contained it. After correction, original-tool acceptance passed; resolver tests passed 6/6; root typecheck passed. | A clean machine without either prepared environment still needs dependency provisioning from `third_party/mycomind-manus-runtime/requirements-ci.txt`. |
+| Agent orchestration | `chat-agent.ts`, `agent-runtime.ts`, `agent-team-bridge.ts`, Python roster/planner, provider adapters, task-aware profiles and lifecycle telemetry. | Routing, context assembly, role/profile materialization and lifecycle mapping have focused automated coverage in the repository. | Live provider child-agent spawn/completion, cancellation and independent reviewer execution remain unverified end-to-end. |
+| Persistent memory and continuity | SQLite/FTS durable memories, scoped project/conversation/agent context, task handoffs, checkpoints, restart recovery, heartbeat and run telemetry. | Existing focused tests cover memory scope, task handoff transitions and recovery paths. | Associative/temporal retrieval, consolidation, contradiction resolution and a general durable worker queue are not yet fully implemented/certified. |
+| Native filesystem | `providers/local-filesystem.ts` and project gateway expose owner-approved roots, list/read/create/edit/move/search/copy and bounded binary operations with path/symlink protections. | Existing focused tests cover approved roots, path containment, symlink handling and bounded operations. | No unrestricted disk access; delete is deliberately unavailable. Native process/terminal lifecycle and broad graphical application control remain separate MycoCommander gaps. |
+| Embedded browser | `providers/embedded-browser.ts` uses Playwright with installed Chrome/Chromium; project gateway exposes browser operations; `BrowserWorkspace.tsx` provides the UI. | Runtime code provides tab management, navigation, inspection, page actions and screenshots with private-network/SSRF checks. | Agent interaction is intentionally restricted: ordinary links may be followed, but buttons/forms cannot be submitted and credential/payment fields cannot be filled. Full visible browser journey and user takeover still need certification. |
+| Conversation UI | `apps/web/src/ui/App.tsx` owns conversation rendering, persistent composer, send/cancel, activity stream, provider selection and workspace routing. | Source confirms a conversation-first composer, streaming/activity components, contextual workspace sidecar and integrated Browser/Book/Media/Marketing/Soundscape surfaces. | Source inspection is not visual/browser certification. Message editing/regeneration, conversation search and premium UX parity need separate acceptance checks. |
+| Adaptive workspaces | `AdaptiveWorkspace.tsx` and contextual routing in `App.tsx`; Book, Browser, Media, Marketing and Soundscape workspace components exist. | Implemented components and contextual open/close hooks are present. | Verify each real user workflow, live preview, persistence and workspace switching; image/video surfaces are not automatically full production editors. |
+| Providers and integrations | Codex, Antigravity, Gemini CLI, Ollama, Cloudflare Workers AI and MCP/plugin adapters are present. | Provider routing and health-check modules have automated tests. | CLI presence/configuration does not prove sign-in, quota, streaming, tool invocation or live failover. |
+| Document/media/domain engines | Package families include PDF/document intelligence/security/packet, media download, book studio, evidence/legal/geospatial, workflow, search and other specialist engines. | Package compatibility graph is valid; focused domain tests are recorded in the historical audit entries above. | This checkpoint did not execute every package test or certify every end-to-end document/media/domain workflow. |
+
+### Fresh verification results
+
+- `npm run typecheck -- --pretty false` — passed after the Python interpreter resolution change.
+- `npx vitest run apps/server/src/providers/python-runtime.test.ts` — 6/6 passed.
+- `npm run test:acceptance:tools` — passed: 149 schemas / 29 categories; three representative runtime operations verified in a disposable workspace.
+- `npm run validate:capabilities` — passed: 34 packages, 90 dependency ranges, 5 workspace edges, 53 export targets, 0 issues.
+- `MYCOMIND_VERIFY_SKILLS_ONLY=1 node scripts/verify-capability-execution.mjs` — passed: 60/60 metadata-valid skills, 394 references, 0 unresolved.
+- `git diff --check` — passed at this checkpoint.
+- `npm test` — passed: 64 test files / 308 tests.
+- `npm run build` — passed: shared UI, legal-evidence and newsletter packages, root TypeScript typecheck, and Vite production build (3,784 modules). Vite reports a non-fatal large-chunk warning for the PDF/Book Studio bundles; performance optimization is carried into Phase 11.
+
+### Phase 1 outcome and follow-on implementation work
+
+The audit phase is complete: the current inventory, execution paths, verified evidence and unverified boundaries are documented above. The following are implementation/certification priorities for later phases, not reasons to mislabel the audit itself as incomplete:
+
+- Reconcile all 34 package families and the full 149-tool catalog into a live health view that distinguishes metadata, availability, credentials, permissions and successful invocation.
+- Certify real provider delegation and provider health using configured live providers, without assuming credentials or quota.
+- Exercise the embedded browser through the actual UI, including allowed navigation, inspection, screenshots, blocked actions and user takeover.
+- Certify native filesystem, process and local development workflows across approved roots.
+- Verify long-running task pause/resume after an actual server restart and real user-facing progress updates.
+- Run remaining package-specific suites in a bounded, non-duplicated verification pass.

@@ -566,5 +566,19 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Updated root `AGENTS.md` so every future agent is explicitly required to read and follow the master directive alongside the canonical roadmap and architecture rules.
 - Repository baseline before this change: branch `main`, HEAD `68cc049`, working tree clean, local branch aligned with `origin/main`; remote is `https://github.com/mycomind4-arch/mycomind-unified.git`.
 - The repository already contains substantial native foundations. This directive is an execution/quality mandate, not authorization to replace existing architecture or weaken the established local-first, owner-approval, filesystem, credential, sandbox, or verification boundaries.
-- Phase 0 (directive persistence and agent onboarding) is implemented; pending validation and commit/push.
-- Phase 1 (deep operational audit and capability matrix) is next. Existing documentation baselines must be reconciled against current runtime code and tests; prior claims of implementation are not new certification.
+- Phase 0 (directive persistence and agent onboarding) is complete, verified, and committed/pushed as `b195f4261aa4dfa50fb8b770fad768371b4ad80b`.
+- Phase 1 (deep operational audit and capability matrix) is complete. The evidence-backed matrix and explicit operational boundaries are recorded in `docs/CAPABILITY-INVENTORY.md`; later implementation phases own the remaining capability gaps.
+
+
+### 2026-12-26 — Master directive Phase 1 operational audit checkpoint
+
+- Reconciled the active runtime against the capability inventory and current source. The detailed evidence-backed matrix is in `docs/CAPABILITY-INVENTORY.md`.
+- Fresh skill-only audit: 60/60 persistent skills metadata-valid, 394 tool references, 0 unresolved references. This supersedes older 55-skill counts; metadata validity is not workflow certification.
+- Capability compatibility validation passed: 34 package manifests, 90 dependency ranges, 5 workspace edges, 53 export targets, 0 issues.
+- Original tool acceptance initially failed because the runtime selected system `python3`, which lacked `requests`, despite the repository `.venv` containing the declared dependency. Added a shared interpreter resolver and aligned config, local launcher and acceptance script to prefer explicit owner configuration, then the dedicated MycoMind Python environment, then the repository virtualenv, then system Python.
+- Verification after the fix: Python resolver tests 6/6; root TypeScript typecheck passed; original-tools acceptance passed with 149 schemas across 29 categories and representative `current_time`, `find_files`, `grep`, and disposable-workspace `append_file` calls independently checked.
+- Runtime audit confirms real Playwright/Chrome browser infrastructure, owner-approved native filesystem roots, SQLite/FTS memory and task handoffs, task-aware agent bridge, conversation composer/activity streaming, and contextual workspaces. Important boundaries remain: browser actions are intentionally restricted; live specialist spawn/completion and full browser journeys remain unverified; native terminal/process orchestration is not yet a complete MycoCommander replacement; long-running durable background worker certification remains outstanding.
+- Phase 1 is **complete** as an audit and baseline. The gaps above are classified and carried forward into implementation/certification phases; audit completion does not imply those capabilities are operational.
+
+- Final Phase 1 verification: full root suite passed (64 files / 308 tests); production build passed, including UI, legal-evidence and newsletter component builds, root typecheck, and Vite production bundle (3,784 modules). Vite emitted a non-fatal large-chunk warning for PDF/Book Studio bundles; retain as a Phase 11 performance optimization item.
+- Phase 1 implementation fix and audit documents are ready for their phase commit/push; no production deployment was performed.

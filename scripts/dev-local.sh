@@ -7,8 +7,12 @@ cd "$ROOT"
 # Dedicated persistent MycoMind home. This is intentionally NOT ~/.mycomind-xx1.
 # Prefer the isolated original-tools Python environment when available.
 # An explicit MYCOMIND_PYTHON setting always takes precedence.
-if [[ -z "${MYCOMIND_PYTHON:-}" && -x "$HOME/.mycomind-python/bin/python" ]]; then
-  export MYCOMIND_PYTHON="$HOME/.mycomind-python/bin/python"
+if [[ -z "${MYCOMIND_PYTHON:-}" ]]; then
+  if [[ -x "$HOME/.mycomind-python/bin/python" ]]; then
+    export MYCOMIND_PYTHON="$HOME/.mycomind-python/bin/python"
+  elif [[ -x "$ROOT/.venv/bin/python" ]]; then
+    export MYCOMIND_PYTHON="$ROOT/.venv/bin/python"
+  fi
 fi
 
 export MYCOMIND_HOME="${MYCOMIND_HOME:-$HOME/.mycomind}"

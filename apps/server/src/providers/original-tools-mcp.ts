@@ -8,11 +8,12 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { finishToolApproval, getToolApproval, transitionToolApproval } from '../approval-store';
+import { resolvePythonExecutable } from './python-runtime';
 
 type ToolSpec = { name: string; description: string; inputSchema: Record<string, unknown>; annotations?: Record<string, unknown> };
 const server = new Server({ name: 'mycomind-original-tools', version: '1.0.0' }, { capabilities: { tools: {} } });
 const runtimePath = process.env.MYCOMIND_TOOLS_RUNTIME || resolve(process.cwd(), 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py');
-const python = process.env.MYCOMIND_PYTHON || 'python3';
+const python = resolvePythonExecutable();
 const dataDir = process.env.MYCOMIND_DATA_DIR || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'original-tools-data');
 const workspace = process.env.MYCOMIND_PROJECT_PATH || resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'tool-workspace');
 let child: ChildProcessWithoutNullStreams | undefined;

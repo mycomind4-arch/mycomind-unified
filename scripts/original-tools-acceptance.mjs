@@ -18,7 +18,6 @@ const env = {
   MYCOMIND_DATA_DIR: join(home, 'data'),
   MYCOMIND_PUBLIC_DIR: join(home, 'public'),
   MYCOMIND_APPROVAL_DB: join(home, 'approvals.sqlite'),
-  MYCOMIND_PYTHON: process.env.MYCOMIND_PYTHON || process.env.PYTHON || 'python3',
   MYCOMIND_TOOLS_RUNTIME: join(repo, 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py'),
 };
 const client = new Client({ name: 'original-tools-acceptance', version: '1.0.0' });
