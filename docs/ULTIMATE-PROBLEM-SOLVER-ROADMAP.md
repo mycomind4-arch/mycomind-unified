@@ -740,3 +740,9 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 - A two-worker full run exceeded the default 5-second test timeout in native process, checkpoint and routing tests. Raised the default to 20 seconds for this resource-constrained local environment; explicit per-test limits remain unchanged.
 - Focused rerun of those three suites passed 25/25 with the new default. The full run also reported plugin-manager timeouts under its explicit limits; these require separate investigation.
+
+### 2026-12-26 — Antigravity observed specialist budget
+
+- The Antigravity adapter now counts distinct provider-reported specialist conversation IDs and stops the parent run when the configured total assignment budget is exceeded. Repeated updates for the same ID do not consume additional assignments.
+- Adapter regression suite passed 7/7, including a simulated over-budget stream. This is observation-based enforcement, not proof of live provider behavior or a hard limit on unreported children.
+- Full regression before this adapter change: 68 files / 339 tests passed with one worker.

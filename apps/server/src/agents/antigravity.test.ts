@@ -26,6 +26,27 @@ afterAll(() => {
 });
 
 describe('Antigravity CLI adapter', () => {
+  it('stops when reported specialist assignments exceed the configured budget', async () => {
+    const binary = writeFakeAgy('agy-budget', `
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', () => {
+  for (const id of ['first', 'first', 'second']) {
+    console.log(JSON.stringify({ event: 'step_update', step_update: {
+      state: 'ACTIVE', subagent_info: { subagents: [{ conversation_id: id, role: 'Researcher' }] }
+    }}));
+  }
+  setInterval(() => {}, 1000);
+});
+`);
+    process.env.MYCOMIND_AGY_PATH = binary;
+    const seen: AdapterEvent[] = [];
+    await expect(async () => {
+      for await (const event of runAntigravityAdapter('Test delegation', tempDir, null, new AbortController().signal, () => {}, { maxSpecialists: 1 })) seen.push(event);
+    }).rejects.toThrow('Specialist assignment budget exceeded (1)');
+    expect(seen.filter(event => event.kind === 'agent_activity')).toHaveLength(2);
+  }, 20000);
+
   it('streams tool, file_change (including PascalCase Path), subagent, and final message events and resumes sessions', async () => {
     const fakeAgy = writeFakeAgy('agy-ok', `
 const fs = require('node:fs');

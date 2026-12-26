@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AdapterEvent } from './fake';
+import { registerAgentSpawn } from './agent-runtime';
 
 export function findAntigravityBinary(): string | null {
   const configured = process.env.MYCOMIND_AGY_PATH?.trim();
@@ -35,7 +36,9 @@ export async function* runAntigravityAdapter(
     ? Math.min(30 * 60_000, Math.max(60_000, Math.floor(requestedTimeout)))
     : defaultTimeoutMs;
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  const runSignal = AbortSignal.any([signal, timeoutSignal]);
+  const specialistBudget = new AbortController();
+  const specialistIds = new Set<string>();
+  const runSignal = AbortSignal.any([signal, timeoutSignal, specialistBudget.signal]);
   const args = [
     '--input-format', 'stream-json',
     '--output-format', 'stream-json',
@@ -185,6 +188,15 @@ export async function* runAntigravityAdapter(
 
         const subagents = update.subagent_info?.subagents;
         if (Array.isArray(subagents) && subagents.length) {
+          const limit = Math.max(0, Math.min(6, Math.floor(agentOptions.maxSpecialists ?? agentOptions.maxConcurrentAgents ?? 6)));
+          for (const agent of subagents) {
+            // Only count identities actually reported by the provider.
+            const id = typeof agent.conversation_id === 'string' ? agent.conversation_id : '';
+            if (id && !registerAgentSpawn(specialistIds, id, limit)) {
+              specialistBudget.abort();
+              throw new Error(`Specialist assignment budget exceeded (${limit}). The run was stopped to prevent unbounded delegation.`);
+            }
+          }
           yield {
             kind: 'agent_activity',
             payload: {
