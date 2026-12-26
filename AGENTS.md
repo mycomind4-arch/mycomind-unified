@@ -90,3 +90,8 @@ Before declaring major capability work complete, run `npm test`, `npm run test:a
 ## Capability inventory verification
 
 Run `node scripts/verify-capability-execution.mjs` after skill, tool or package changes. A passing audit means every installed skill has valid metadata/source sections, referenced MycoMind tool names resolve, and package-level tests or explicit root/type-contract coverage are accounted for. Preserve the distinction between a valid skill manifest and a genuinely operational tool; the audit is inventory/coverage evidence, not proof that every external provider is live.
+
+
+## Embedded browser acceptance
+
+The live browser acceptance path uses the existing Playwright-controlled installed Chrome/Chromium. Verify navigation, DOM inspection, screenshot capture, local-page form fill/click, tab creation/switch/close, and cleanup against a temporary loopback fixture. Local navigation is allowed only for the exact origin explicitly opened for the current browser session. Do not weaken SSRF protections to make a test pass. An inventory or unit test alone does not certify browser operation.

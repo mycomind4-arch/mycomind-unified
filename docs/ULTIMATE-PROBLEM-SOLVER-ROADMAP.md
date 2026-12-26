@@ -683,3 +683,11 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 - Added and passed an end-to-end test against the installed Chrome executable via Playwright: navigation, page inspection, screenshot, click/back, multi-tab management and SSRF guard.
 - Clarification: this is headless Chrome embedded in the MycoMind workspace, not a visible standalone Chrome window. Browser downloads and visible desktop Chrome interaction remain open.
+
+
+### 2026-12-26 — Live embedded browser acceptance
+
+- Installed Google Chrome launched through Playwright and navigated to public example pages. DOM inspection and JPEG screenshots worked.
+- Local loopback fixture verified DOM inspection, form fill, button click, and expected page update. Second-tab creation, switching, closing, and active-tab state all passed.
+- A transient cold navigation attempt failed once; repeat session and complete local workflow passed. Monitor startup/network reliability.
+- Still open: real live-provider multi-agent collaboration, long-running restart-resume under real execution, complete media pipelines and deployment-preparation acceptance.

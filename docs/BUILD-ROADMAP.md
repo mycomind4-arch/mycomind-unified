@@ -480,3 +480,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 ### 2026-12-26 — Embedded Chrome acceptance
 
 - Added `test:acceptance:browser`; installed Chrome passed navigation, inspection, screenshot, click/back and tab-management checks with SSRF guard enabled.
+
+
+### 2026-12-26 — Embedded Chrome live test
+
+- Live installed Chrome passed public navigation, DOM inspection, screenshot, local fixture form fill/click, two-tab creation/switch/close and cleanup. One transient cold-navigation attempt is retained as a reliability caveat.

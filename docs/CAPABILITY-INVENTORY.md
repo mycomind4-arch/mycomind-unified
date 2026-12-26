@@ -731,3 +731,16 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Added `npm run test:acceptance:browser`, which launches the installed Google Chrome executable through Playwright and exercises the actual embedded-browser runtime.
 - Verified external navigation, DOM/title/text/link inspection, screenshot capture (58,994 bytes), CSS-selector click, browser back, two-tab creation, tab switching and tab closure. The browser request router's SSRF/private-network guard remains active.
 - Result: passed on MacBook-Pro-3, exit code 0. The embedded runtime is real Chrome in headless mode rendered through MycoMind's browser workspace; it is not a visible standalone Chrome window. Browser download handling and a user-visible non-headless Chrome session remain separate gaps.
+
+
+## 2026-12-26 — Live embedded Chrome acceptance
+
+- Verified actual installed Google Chrome through Playwright. Public navigation to `https://example.com/` returned the expected title and DOM text; screenshot capture produced a 58,994-byte JPEG.
+- Verified a temporary local form fixture served on loopback: browser opened the exact allowed local origin, inspected its DOM, filled `#name`, clicked `#submit`, and the page updated to `Hello MycoMind`. This confirms actual form interaction rather than only catalog presence.
+- Opened a second tab at `https://example.org/`, inspected both tabs, switched back to the local page, closed the second tab, and verified the remaining active tab. Screenshot of the local fixture produced a 13,224-byte JPEG. Browser and fixture were closed after the test.
+- One cold/repeated navigation attempt was transiently unsuccessful; a subsequent fresh session succeeded, and the full local interaction/tab sequence passed. Keep cold-start/network reliability as an item for ongoing monitoring.
+
+### Phase 9 certification status
+
+- Passed: unit/regression suite, tool acceptance, component acceptance, skill/package inventory, and live embedded Chrome navigation/inspection/screenshots/form interaction/tab lifecycle.
+- Not yet certified end-to-end: real-provider specialist collaboration under available live credentials, hours-long autonomous task execution across an app restart, all media download/edit/preview paths, and deployment preparation. These remain explicitly open rather than inferred from unit tests.
