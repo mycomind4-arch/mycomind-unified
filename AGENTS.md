@@ -85,3 +85,8 @@ MycoMind's native memory is local SQLite with provenance, confidence, scope and 
 ## Acceptance certification
 
 Before declaring major capability work complete, run `npm test`, `npm run test:acceptance:tools`, and `npm run test:acceptance:components`. The acceptance scripts verify the original tool catalog and real local operations, component-library discovery/staging/licensing, and Chrome rendering/interaction. Record actual counts, skips, warnings and failures; do not infer untested capabilities from catalog presence.
+
+
+## Capability inventory verification
+
+Run `node scripts/verify-capability-execution.mjs` after skill, tool or package changes. A passing audit means every installed skill has valid metadata/source sections, referenced MycoMind tool names resolve, and package-level tests or explicit root/type-contract coverage are accounted for. Preserve the distinction between a valid skill manifest and a genuinely operational tool; the audit is inventory/coverage evidence, not proof that every external provider is live.

@@ -470,3 +470,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Full tests: 68 test files / 334 tests passed.
 - `test:acceptance:tools`: 149 tool schemas / 29 categories; local file/search/time operations and library staging/security checks passed.
 - `test:acceptance:components`: staged package typecheck/build and Chrome desktop/mobile interaction checks passed.
+
+
+### 2026-12-26 — Skills and package certification
+
+- Capability verifier passed: 60/60 skills metadata-valid, 394 tool references resolved, 34 packages accounted for, 30 package test suites passed, 2 root-test-covered packages, 2 documented/type-contract packages, 0 failed and 0 unverified.

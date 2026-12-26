@@ -716,3 +716,11 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 ### Certification still outstanding
 
 - These acceptance checks do not yet certify the complete user-facing browser-control workflow, all media pipelines, full specialist collaboration under real providers, long-duration task execution, or all deployment preparation paths. Provider quota/authentication limits currently prevent a full live multi-provider exercise.
+
+
+## 2026-12-26 — Full skill and package execution inventory
+
+- `scripts/verify-capability-execution.mjs` passed. It found 60 installed skills; all 60 have valid metadata and required sections, 394 MycoMind tool references, zero unresolved tool references, and zero missing source files.
+- 34 packages accounted for: 30 package-level test suites passed; Book Studio and Media Download Engine are covered by root tests; Platform Foundations is a documented umbrella bundle; Shared is type-contract-only and covered by root TypeScript typecheck. Zero failed packages and zero unverified packages.
+- Workflow Engine: 311 tests, 309 passed, 2 skipped, 0 failed.
+- This audit validates skill/package metadata and test coverage; it does not claim every external provider or all real-world workflows are live.
