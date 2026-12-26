@@ -34,6 +34,8 @@ describe('coding provider failover health', () => {
     expect(classifyProviderFailure('Account verification is required for your personal plan.')).toBe('auth');
     expect(classifyProviderFailure('Eligibility check failed: your current account is not eligible for Antigravity. Verify your account.')).toBe('auth');
     expect(classifyProviderFailure('Unexpected syntax error')).toBeNull();
+    expect(classifyProviderFailure('ECONNRESET: socket hang up')).toBe('transient');
+    expect(classifyProviderFailure('HTTP 503 Service Unavailable')).toBe('transient');
   });
 
   it('parses an explicit provider quota reset time', () => {
@@ -42,6 +44,13 @@ describe('coding provider failover health', () => {
     expect(retryAt!.getFullYear()).toBe(2026);
     expect(retryAt!.getMonth()).toBe(11);
     expect(retryAt!.getDate()).toBe(31);
+  });
+
+  it('uses a short bounded cooldown for transient provider failures', () => {
+    const now = Date.now();
+    const until = markProviderUnavailable('gemini-cli', 'ECONNRESET', 'transient', now);
+    expect(until.getTime()).toBe(now + 45_000);
+    expect(getProviderCooldown('gemini-cli', now)).toEqual(until);
   });
 
   it('persists provider cooldowns and clears them after a successful run', () => {

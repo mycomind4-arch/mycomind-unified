@@ -37,6 +37,7 @@ describe('legacy Python agent-team bridge', () => {
     const installed = await readFile(join(directory, '.codex', 'agents', 'developer.toml'), 'utf8');
     const metadata = JSON.parse(await readFile(join(directory, '.mycomind', 'agent-team.json'), 'utf8'));
     expect(installed).toContain('mycomind_developer');
+    expect(installed.match(/developer_instructions/g)).toHaveLength(1);
     expect(metadata.agents).toHaveLength(result.roster.agents.length);
     expect(result.instructions).toContain('ADAPTIVE SWARM POLICY');
     sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
@@ -168,5 +169,18 @@ describe('task-aware custom specialist selection', () => {
     } finally {
       for (const profile of [business, creative]) sqlite.prepare('DELETE FROM agents WHERE id=?').run(profile.id);
     }
+  });
+});
+
+
+describe('provider-neutral specialist planning', () => {
+  it('creates a task plan without configuring Codex or materializing Codex files', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mycomind-agent-plan-only-'));
+    const result = await prepareAgentTeam(directory, 'Research and compare independent source workstreams', { materialize: false });
+    expect(result.plan.runtime).toBe('provider-native-if-supported');
+    expect(result.plan.suggested_workstreams.length).toBeGreaterThan(0);
+    expect(result.customAgents).toEqual([]);
+    expect(result.instructions).toContain('Never claim a specialist was spawned unless the runtime confirms it.');
+    await expect(readFile(join(directory, '.codex', 'agents', 'developer.toml'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

@@ -1,6 +1,6 @@
 /** Provider-independent policy for bounded, task-specific specialist work. */
 export type AgentTaskClass = 'simple' | 'research' | 'implementation' | 'review' | 'deep-research';
-export type AgentModelProfile = { model: string; reasoningEffort: 'low' | 'medium' | 'high'; maxConcurrentAgents: number; timeoutMs: number; maxSpecialists: number };
+export type AgentModelProfile = { model: string; modelSelection: 'owner-profile' | 'economical-config' | 'quality-config' | 'default'; reasoningEffort: 'low' | 'medium' | 'high'; maxConcurrentAgents: number; timeoutMs: number; maxSpecialists: number };
 
 const MODEL_DEFAULT = 'gpt-6-luna';
 const MAX_TIMEOUT_MS = 30 * 60_000;
@@ -38,8 +38,16 @@ export function resolveAgentModelProfile(args: {
   const timeout = Number.isFinite(args.configuredTimeoutMs) && args.configuredTimeoutMs! > 0
     ? Math.min(MAX_TIMEOUT_MS, Math.max(60_000, Math.floor(args.configuredTimeoutMs!)))
     : limit.timeout;
+  const economicalModel = process.env.MYCOMIND_ECONOMICAL_MODEL?.trim();
+  const qualityModel = process.env.MYCOMIND_QUALITY_MODEL?.trim();
+  const configuredModel = args.configuredModel?.trim();
+  const model = configuredModel || (args.taskClass === 'simple' && economicalModel) || (args.taskClass === 'deep-research' && qualityModel) || process.env.MYCOMIND_AGENT_MODEL?.trim() || MODEL_DEFAULT;
+  const modelSelection: AgentModelProfile['modelSelection'] = configuredModel || process.env.MYCOMIND_AGENT_MODEL?.trim()
+    ? 'owner-profile'
+    : args.taskClass === 'simple' && economicalModel ? 'economical-config'
+      : args.taskClass === 'deep-research' && qualityModel ? 'quality-config' : 'default';
   return {
-    model: args.configuredModel?.trim() || MODEL_DEFAULT,
+    model, modelSelection,
     reasoningEffort: args.configuredReasoningEffort || limit.reasoning,
     maxConcurrentAgents: Math.max(1, Math.min(limit.concurrency, requested, 6)),
     timeoutMs: timeout,

@@ -593,3 +593,14 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Fixed silent empty-catalog behavior for persistent skills, agent roles and verified learnings: lookup failures are now reported as unavailable sources; failed role lookups can retry.
 - Verification: capability exchange + agent-context 25/25; shared plugin/gateway integration 6/6 including actual `mycomind_capability_health` and `mycomind_capability_search` invocations; root typecheck passed.
 - Phase 2 is complete. Phase 3 is next: intelligent objective decomposition, tool/skill/model selection, concurrency, reusable workflows and bounded failure recovery.
+
+
+### 2026-12-26 — Master directive Phase 3 intelligent execution optimization completed
+
+- Added task-aware model selection metadata and owner-configurable economical/quality aliases while preserving explicit profile/provider model choices. Routine specialists can use the economical alias; deep-research specialists can use the quality alias; `MYCOMIND_SUBAGENT_MODEL` wins. See `docs/AGENT-MODEL-ROUTING.md`.
+- Extended the Python roster/planner to all non-trivial provider runs. Codex may materialize owner-defined profiles; other providers receive a plan-only, provider-neutral workstream decomposition and are told not to claim delegation unless the active runtime confirms it.
+- Unified the agent-team bridge on the shared Python interpreter resolver and removed a duplicate TOML instruction key.
+- Added bounded transient provider failover for connection/network/timeouts/5xx failures with a 45-second cooldown, retaining the existing quota/auth handling and stop-on-possible-file-mutation safety rule.
+- Verification: 23/23 focused agent/runtime/provider/team tests passed; root typecheck passed.
+- Phase 3 is complete with explicit boundaries: native child-agent spawning is currently Codex-only; other providers plan and sequence; model tiers require owner-configured aliases; price discovery and tool-level performance telemetry remain open.
+- Phase 4 is next: complete first-party MycoCommander process, browser and application control beyond the existing scoped filesystem/browser foundations.

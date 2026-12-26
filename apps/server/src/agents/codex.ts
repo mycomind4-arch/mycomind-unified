@@ -9,8 +9,8 @@ export function resolveCodexTaskClass(prompt: string, options: { taskClass?: Age
 }
 
 /** Keep routine specialists on the current efficient model unless explicitly overridden. */
-export function resolveSubagentModel(configured = process.env.MYCOMIND_SUBAGENT_MODEL): string {
-  return configured?.trim() || 'gpt-6-luna';
+export function resolveSubagentModel(configured = process.env.MYCOMIND_SUBAGENT_MODEL, taskClass: AgentTaskClass = 'implementation'): string {
+  return configured?.trim() || (taskClass === 'deep-research' ? process.env.MYCOMIND_QUALITY_MODEL?.trim() : process.env.MYCOMIND_ECONOMICAL_MODEL?.trim()) || 'gpt-6-luna';
 }
 
 export async function* runCodexAdapter(

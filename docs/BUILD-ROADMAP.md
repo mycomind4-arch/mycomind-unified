@@ -392,3 +392,12 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Added the `mycomind_capability_health` gateway tool and agent-context guidance for using it on broad or uncertain tasks.
 - Added live gateway integration coverage; the health tool returned schema-observed counts and source/server availability, and capability search returned structured invocation/when-to-use profiles through the actual MCP client.
 - Focused tests 25/25, gateway integration 6/6, TypeScript typecheck passed. Remaining unknown outputs, alternatives and cost/latency are explicitly labeled rather than guessed.
+
+
+### 2026-12-26 — Master directive Phase 3 completed
+
+- Added task-aware economy/quality model aliases with explicit profile precedence and documented configuration.
+- Enabled provider-neutral task decomposition for non-trivial work; only Codex materializes Codex-native specialist profiles, while other providers receive an honest plan-only fallback.
+- Added transient provider failover with bounded cooldown and retained stop-on-possible-mutation behavior.
+- Reused the shared Python interpreter resolver in the agent-team bridge and removed duplicate generated TOML metadata.
+- Verification: 23 focused tests passed and root TypeScript typecheck passed.

@@ -568,3 +568,25 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Tool schemas do not describe output shapes for many MCP servers, so outputs remain explicitly undocumented until observed and verified.
 - Alternative execution paths and measured latency/cost are not fabricated. They remain `not_assessed`/`unknown` until execution telemetry or a verified fallback exists.
 - `schema_observed` still requires a successful invocation and independent output verification before a capability can be considered operational.
+
+
+## 2026-12-26 — Phase 3 intelligent execution optimization
+
+- Task-aware coordinator profiles now expose `modelSelection` and support owner-configured `MYCOMIND_ECONOMICAL_MODEL` for simple work and routine specialists, plus `MYCOMIND_QUALITY_MODEL` for deep research. Explicit agent-profile models and `MYCOMIND_AGENT_MODEL` remain authoritative; `MYCOMIND_SUBAGENT_MODEL` overrides specialist tiers. No provider prices or model IDs are guessed. Full precedence is documented in `docs/AGENT-MODEL-ROUTING.md`.
+- The Python roster/planner now runs for all non-trivial provider tasks. Codex runs may safely materialize owner-defined profiles; other providers receive a provider-neutral workstream plan without writing `.codex` files and are instructed to delegate only when their actual runtime supports it, otherwise sequence workstreams and never claim an unperformed spawn.
+- Agent-team Python execution now uses the shared interpreter resolver rather than a hidden `python3` default. Removed a duplicate TOML `developer_instructions` key from generated specialist profiles.
+- Provider failover now recognizes transient network, connection, timeout and HTTP 502/503/504 failures in addition to quota/authentication failures. Transient failures receive a bounded 45-second cooldown. Existing partial-mutation protection remains: once a provider may have changed project files, MycoMind stops rather than starting a potentially conflicting provider.
+- Model choice remains owner-controlled; when no economy/quality aliases are configured, the existing default model is retained. This is intentional until a provider-supported model catalog and user settings are available.
+
+### Phase 3 verification
+
+- Agent runtime, provider health, Codex specialist model, and agent-team bridge tests: 23/23 passed.
+- Root TypeScript typecheck passed.
+- Plan-only delegation test confirms non-Codex planning does not configure Codex or materialize Codex files.
+- Provider cooldown tests confirm transient failures use a 45-second cooldown; existing quota/auth behavior remains covered.
+
+### Phase 3 boundaries carried forward
+
+- Native multi-agent spawning is currently verified only for Codex. Other providers receive the same decomposition plan but do not have a first-party specialist spawn runtime yet.
+- Model economy tiers require valid owner-configured aliases; automatic price discovery and provider-specific supported-model catalogs are not yet present.
+- Reusable workflow learning and tool-level performance/cost telemetry remain follow-on optimization work.

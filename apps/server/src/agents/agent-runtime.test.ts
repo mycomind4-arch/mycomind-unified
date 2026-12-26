@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyAgentTask, registerAgentSpawn, resolveAgentModelProfile } from './agent-runtime';
 
 describe('provider-independent agent policy', () => {
@@ -41,5 +41,35 @@ describe('provider-independent agent policy', () => {
   it('honors model overrides and caps configured timeouts', () => {
     expect(resolveAgentModelProfile({ taskClass: 'review', configuredModel: '  custom-model  ', configuredTimeoutMs: 99 * 60_000 })).toMatchObject({ model: 'custom-model', timeoutMs: 30 * 60_000 });
     expect(resolveAgentModelProfile({ taskClass: 'deep-research', configuredTimeoutMs: 10_000 }).timeoutMs).toBe(60_000);
+  });
+});
+
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('task-aware model economy policy', () => {
+  it('uses the configured economical model for simple tasks when no owner profile overrides it', () => {
+    vi.stubEnv('MYCOMIND_ECONOMICAL_MODEL', 'gpt-6-mini');
+    const profile = resolveAgentModelProfile({ taskClass: 'simple' });
+    expect(profile.model).toBe('gpt-6-mini');
+    expect(profile.modelSelection).toBe('economical-config');
+    expect(profile.reasoningEffort).toBe('low');
+    expect(profile.maxSpecialists).toBe(0);
+  });
+
+  it('uses the configured quality model for deep research when no owner profile overrides it', () => {
+    vi.stubEnv('MYCOMIND_QUALITY_MODEL', 'gpt-6-pro');
+    const profile = resolveAgentModelProfile({ taskClass: 'deep-research' });
+    expect(profile.model).toBe('gpt-6-pro');
+    expect(profile.modelSelection).toBe('quality-config');
+    expect(profile.reasoningEffort).toBe('high');
+  });
+
+  it('never overrides an explicitly configured owner profile model', () => {
+    vi.stubEnv('MYCOMIND_ECONOMICAL_MODEL', 'gpt-6-mini');
+    vi.stubEnv('MYCOMIND_QUALITY_MODEL', 'gpt-6-pro');
+    const profile = resolveAgentModelProfile({ taskClass: 'simple', configuredModel: 'owner-selected-model' });
+    expect(profile.model).toBe('owner-selected-model');
+    expect(profile.modelSelection).toBe('owner-profile');
   });
 });

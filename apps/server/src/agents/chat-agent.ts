@@ -165,7 +165,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
     const agentProfileContext = agentProfile ? [
       'ACTIVE AGENT IDENTITY: ' + agentProfile.name + ' (profile v' + agentProfile.version + ')',
-      'ROLE: ' + agentProfile.role + '. PREFERRED MODEL: ' + agentRuntimeProfile.model + '. REASONING: ' + agentRuntimeProfile.reasoningEffort + '. MAX SPECIALISTS: ' + agentRuntimeProfile.maxSpecialists + '. TIME BUDGET: ' + Math.round(agentRuntimeProfile.timeoutMs / 60000) + ' minutes.',
+      'ROLE: ' + agentProfile.role + '. PREFERRED MODEL: ' + agentRuntimeProfile.model + ' (' + agentRuntimeProfile.modelSelection + '). REASONING: ' + agentRuntimeProfile.reasoningEffort + '. MAX SPECIALISTS: ' + agentRuntimeProfile.maxSpecialists + '. TIME BUDGET: ' + Math.round(agentRuntimeProfile.timeoutMs / 60000) + ' minutes.',
       agentProfile.description,
       'ASSIGNED SKILLS: ' + (agentProfile.skills.join(', ') || 'task-selected from the shared skill library') + '.',
       'ASSIGNED ENGINES: ' + (agentProfile.engines.join(', ') || 'select from the verified shared engine catalog') + '.',
@@ -180,9 +180,10 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
     let coordinatedPrompt = [continuityContext, 'CURRENT USER TASK\n' + prompt].filter(Boolean).join('\n\n');
 
-    if (activeProvider === 'codex' && !getProviderCooldown('codex')) {
+    if (agentRuntimeProfile.maxSpecialists > 0) {
       try {
-        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists });
+        const materializeCodexProfiles = activeProvider === 'codex' && !getProviderCooldown('codex');
+        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists, materialize: materializeCodexProfiles });
         maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
         // Add team-only sources to the shared context policy without replacing
         // the profile, memory, skills or current-task context.

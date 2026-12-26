@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mapCodexEvent, resolveCodexTaskClass, resolveSubagentModel } from './codex';
 import type { ThreadEvent } from '@openai/codex-sdk';
 
@@ -66,4 +66,16 @@ describe('Codex specialist runtime', () => {
       }
     });
   });
+});
+
+
+describe('subagent model economy policy', () => {
+  it('uses configured economy/quality aliases only when no explicit subagent model is set', () => {
+    vi.stubEnv('MYCOMIND_ECONOMICAL_MODEL', 'gpt-6-mini');
+    vi.stubEnv('MYCOMIND_QUALITY_MODEL', 'gpt-6-pro');
+    expect(resolveSubagentModel(undefined, 'implementation')).toBe('gpt-6-mini');
+    expect(resolveSubagentModel(undefined, 'deep-research')).toBe('gpt-6-pro');
+    expect(resolveSubagentModel('owner-specialist-model', 'deep-research')).toBe('owner-specialist-model');
+  });
+  afterEach(() => vi.unstubAllEnvs());
 });

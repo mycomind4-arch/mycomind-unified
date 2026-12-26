@@ -176,7 +176,8 @@ export async function* runCodingAgentWithFailover(args: {
       const failureKind = classifyProviderFailure(message);
       if (!failureKind) throw error;
       const cooldownUntil = markProviderUnavailable(provider, message, failureKind);
-      const summary = `${provider} ${failureKind === 'quota' ? 'free quota is exhausted' : 'needs authentication'}; unavailable until ${cooldownUntil.toLocaleString()}.`;
+      const reason = failureKind === 'quota' ? 'free quota is exhausted' : failureKind === 'auth' ? 'needs authentication' : 'is temporarily unavailable';
+      const summary = `${provider} ${reason}; cooling down until ${cooldownUntil.toLocaleString()}.`;
       failures.push(summary);
       previousFailure = summary;
       if (mayHaveChangedFiles) {
@@ -186,5 +187,5 @@ export async function* runCodingAgentWithFailover(args: {
     }
   }
 
-  throw new Error(`No free coding agent is currently available. ${failures.join(' ')} Complete any required sign-in or wait for the listed quota refreshes, then retry.`);
+  throw new Error(`No configured coding agent is currently available. ${failures.join(' ')} Complete any required sign-in, wait for a transient provider recovery or quota refresh, then retry.`);
 }

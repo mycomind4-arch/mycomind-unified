@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:f
 import { promisify } from 'node:util';
 import { resolve, relative, sep } from 'node:path';
 import { listAgentProfiles, type AgentProfile } from './agents/agent-config';
+import { resolvePythonExecutable } from './providers/python-runtime';
 
 const execFileAsync = promisify(execFile);
 
@@ -35,8 +36,9 @@ import json, sys
 from pathlib import Path
 from backend.app.agent_team import configure_project, roster
 from backend.app.swarm_orchestrator import plan_swarm, coordinator_instructions
-project_path, task = sys.argv[1], sys.argv[2]
-configure_project(Path(project_path))
+project_path, task, should_configure = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+if should_configure:
+    configure_project(Path(project_path))
 plan = plan_swarm(task)
 print(json.dumps({"roster": roster(), "plan": plan, "instructions": coordinator_instructions(plan)}))
 `;
@@ -65,7 +67,7 @@ async function loadArchitectureContext(repositoryRoot: string): Promise<string> 
 /** Read-only metadata bridge to the canonical Python role roster; does not configure a project or spawn agents. */
 export async function listAgentRoleMetadata(): Promise<Array<{ name: string; title: string; description: string }>> {
   const repositoryRoot = resolve(process.env.MYCOMIND_SOURCE_ROOT || process.cwd());
-  const python = process.env.MYCOMIND_PYTHON?.trim() || 'python3';
+  const python = resolvePythonExecutable();
   const script = 'import json; from backend.app.agent_team import roster; print(json.dumps(roster()["agents"]))';
   const { stdout } = await execFileAsync(python, ['-c', script], {
     cwd: repositoryRoot, timeout: 8_000, maxBuffer: 256 * 1024, env: process.env
@@ -187,19 +189,22 @@ export async function materializeAgentProfiles(
 }
 
 /** Connects the existing Python agent roster/planner and canonical architecture records to an active run. */
-export async function prepareAgentTeam(projectPath: string, task: string, options: { activeAgentId?: string; maxSpecialists?: number } = {}): Promise<AgentTeamContext> {
+export async function prepareAgentTeam(projectPath: string, task: string, options: { activeAgentId?: string; maxSpecialists?: number; materialize?: boolean } = {}): Promise<AgentTeamContext> {
   const project = await realpath(resolve(projectPath));
   const projectInfo = await lstat(project);
   if (!projectInfo.isDirectory() || projectInfo.isSymbolicLink()) throw new Error('Agent-team project path must resolve to a real directory.');
-  const codexDir = resolve(project, '.codex');
-  const existingCodex = await lstat(codexDir).catch(() => null);
-  if (existingCodex && (!existingCodex.isDirectory() || existingCodex.isSymbolicLink())) throw new Error('Project .codex path is not a safe directory.');
-  const existingAgents = await lstat(resolve(codexDir, 'agents')).catch(() => null);
-  if (existingAgents && (!existingAgents.isDirectory() || existingAgents.isSymbolicLink())) throw new Error('Project .codex/agents path is not a safe directory.');
+  const shouldMaterialize = options.materialize !== false;
+  if (shouldMaterialize) {
+    const codexDir = resolve(project, '.codex');
+    const existingCodex = await lstat(codexDir).catch(() => null);
+    if (existingCodex && (!existingCodex.isDirectory() || existingCodex.isSymbolicLink())) throw new Error('Project .codex path is not a safe directory.');
+    const existingAgents = await lstat(resolve(codexDir, 'agents')).catch(() => null);
+    if (existingAgents && (!existingAgents.isDirectory() || existingAgents.isSymbolicLink())) throw new Error('Project .codex/agents path is not a safe directory.');
+  }
   const repositoryRoot = resolve(process.env.MYCOMIND_SOURCE_ROOT || process.cwd());
-  const python = process.env.MYCOMIND_PYTHON?.trim() || 'python3';
+  const python = resolvePythonExecutable();
   const [{ stdout }, architectureContext] = await Promise.all([
-    execFileAsync(python, ['-c', bridgeScript, project, task], {
+    execFileAsync(python, ['-c', bridgeScript, project, task, shouldMaterialize ? '1' : '0'], {
       cwd: repositoryRoot,
       timeout: 15_000,
       maxBuffer: 1024 * 1024,
@@ -211,9 +216,11 @@ export async function prepareAgentTeam(projectPath: string, task: string, option
   if (!parsed.roster?.enabled || !Array.isArray(parsed.roster.agents) || !parsed.plan || !parsed.instructions) {
     throw new Error('The legacy agent-team bridge returned an incomplete configuration.');
   }
-  const customAgents = await materializeAgentProfiles(project, { ...options, task, plan: parsed.plan });
-  const dynamicInstructions = customAgents.length
-    ? '\n\nOWNER-DEFINED SPECIALIST PROFILES AVAILABLE TO THIS RUN\n' + customAgents.map(agent => '- ' + agent.name + ' (' + agent.role + '): ' + agent.file).join('\n') + '\nSelect only profiles that match independent workstreams. The active coordinator profile is excluded.'
-    : '';
-  return { ...parsed, instructions: parsed.instructions + dynamicInstructions, architectureContext, customAgents };
+  const customAgents = shouldMaterialize ? await materializeAgentProfiles(project, { ...options, task, plan: parsed.plan }) : [];
+  const plan = shouldMaterialize ? parsed.plan : { ...parsed.plan, runtime: 'provider-native-if-supported' };
+  const dynamicInstructions = [
+    customAgents.length ? 'OWNER-DEFINED SPECIALIST PROFILES AVAILABLE TO THIS RUN\n' + customAgents.map(agent => '- ' + agent.name + ' (' + agent.role + '): ' + agent.file).join('\n') + '\nSelect only profiles that match independent workstreams. The active coordinator profile is excluded.' : '',
+    !shouldMaterialize ? 'PROVIDER-NEUTRAL DELEGATION: Use these workstreams as the execution plan. Delegate only if the active provider exposes a real native specialist runtime; otherwise execute the workstreams in a sensible sequence. Never claim a specialist was spawned unless the runtime confirms it.' : ''
+  ].filter(Boolean).join('\n\n');
+  return { ...parsed, plan, instructions: parsed.instructions + (dynamicInstructions ? '\n\n' + dynamicInstructions : ''), architectureContext, customAgents };
 }

@@ -1,7 +1,7 @@
 import { sqlite } from '../db';
 
 export type CodingProvider = 'codex' | 'antigravity' | 'gemini-cli' | 'ollama';
-export type ProviderFailureKind = 'quota' | 'auth';
+export type ProviderFailureKind = 'quota' | 'auth' | 'transient';
 
 sqlite.exec(`
   CREATE TABLE IF NOT EXISTS coding_provider_health (
@@ -24,6 +24,7 @@ export function classifyProviderFailure(message: string): ProviderFailureKind | 
   const value = message.toLowerCase();
   if (/quota|rate limit|too many requests|resource[_\s]exhausted|usage limit|429|insufficient_quota|try again at/.test(value)) return 'quota';
   if (/authentication required|not signed in|login required|account verification is required|verify your account|not eligible|eligibility check failed|gemini_api_key|api key.*(missing|required|not set)|not authenticated|invalid api key|unauthorized|\b401\b/.test(value)) return 'auth';
+  if (/econnreset|econnrefused|etimedout|ehostunreach|enetunreach|eai_again|enotfound|fetch failed|network error|socket hang up|connection reset|temporarily unavailable|service unavailable|gateway timeout|\b50[0234]\b|timed out|\btimeout\b/.test(value)) return 'transient';
   return null;
 }
 
@@ -48,7 +49,8 @@ export function getProviderCooldown(provider: CodingProvider, now = Date.now()):
 
 export function markProviderUnavailable(provider: CodingProvider, message: string, kind: ProviderFailureKind, now = Date.now()): Date {
   const retryAt = kind === 'quota' ? parseProviderRetryAt(message, now) : null;
-  const cooldownUntil = retryAt || new Date(now + (kind === 'auth' ? 2 * 60 * 1000 : DEFAULT_COOLDOWN_MS[provider]));
+  const cooldownMs = kind === 'auth' ? 2 * 60 * 1000 : kind === 'transient' ? 45 * 1000 : DEFAULT_COOLDOWN_MS[provider];
+  const cooldownUntil = retryAt || new Date(now + cooldownMs);
   sqlite.prepare(`
     INSERT INTO coding_provider_health (provider, cooldown_until, last_error, updated_at)
     VALUES (?, ?, ?, ?)
