@@ -31,7 +31,7 @@ for (const file of walk(skillRoot, f => path.basename(f) === 'SKILL.md')) {
   const required = ['## Purpose', '## Source status', '## Operating workflow', '## Safety and quality boundaries'];
   const missingSections = required.filter(section => !raw.includes(section));
   const status = raw.match(/\*\*(RECOVERED|SOURCE_BOUNDED|PARTIAL|RECONSTRUCTED|REVIEW_REQUIRED|POINTER_ONLY)\*\*/)?.[1] || null;
-  const referencedTools = [...new Set(raw.match(/mycomind_[a-z0-9_]+/g) || [])];
+  const referencedTools = [...new Set((raw.match(/mycomind_[a-z0-9_]+/g) || []).filter(name => !name.endsWith('_')))];
   const unresolvedTools = referencedTools.filter(tool => !knownToolNames.has(tool));
   const sourceRefs = [...raw.matchAll(/~\/.mycomind\/prompt-packs\/(?:specs|dossiers)\/([^\s)]+)/g)].map(m => m[0]);
   const missingSources = sourceRefs.filter(ref => !fs.existsSync(path.join(os.homedir(), ref.slice(2))));
