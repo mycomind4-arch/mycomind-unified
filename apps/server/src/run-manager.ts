@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { sqlite } from './db';
+import { listToolApprovals } from './approval-store';
 import { runFakeAdapter, type AdapterEvent } from './agents/fake';
 import { runCodingAgentWithFailover, type CodingAgentOptions } from './agents/provider-router';
 import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey } from './agents/antigravity-accounts';
@@ -42,16 +43,94 @@ export function getRunEvents(id: string, after = 0): StoredEvent[] {
   return sqlite.prepare('SELECT * FROM events WHERE run_id = ? AND seq > ? ORDER BY seq').all(id, after) as StoredEvent[];
 }
 
-/** Mark persisted runs from a previous backend process as interrupted so event streams terminate. */
-export function recoverInterruptedRuns(): number {
-  const rows = sqlite.prepare("SELECT id FROM runs WHERE status NOT IN ('unverified','verified','failed','cancelled')").all() as Array<{ id: string }>;
-  for (const row of rows) {
-    const error = 'Backend restarted before this run reached a terminal state. Inspect its durable events and task handoff before retrying.';
-    sqlite.prepare("UPDATE runs SET status='failed', ended_at=?, error=? WHERE id=?").run(new Date().toISOString(), error, row.id);
-    record(row.id, 'run.status', { status: 'failed', error, recoveredAfterRestart: true });
-    record(row.id, 'run.finished', { status: 'failed', note: error });
+function getTaskHandoffResumeDepth(taskId: string): number {
+  let depth = 0;
+  let current: string | null = taskId;
+  const seen = new Set<string>();
+  while (current && !seen.has(current) && depth < 10) {
+    seen.add(current);
+    const row = sqlite.prepare('SELECT resumed_from FROM task_handoffs WHERE id=?').get(current) as { resumed_from: string | null } | undefined;
+    if (!row?.resumed_from) break;
+    depth += 1;
+    current = row.resumed_from;
   }
-  return rows.length;
+  return depth;
+}
+
+/** Recover durable project runs after a backend restart, bounded by handoff depth and approvals. */
+export function recoverInterruptedRuns(): number {
+  const rows = sqlite.prepare("SELECT id,project_id,prompt,mode,started_at FROM runs WHERE status NOT IN ('unverified','verified','failed','cancelled') ORDER BY started_at DESC").all() as Array<{
+    id: string; project_id: string; prompt: string; mode: RunMode; started_at: string | null;
+  }>;
+  if (!rows.length) return 0;
+  let pendingApprovals: Array<{ project_id?: string | null }>;
+  try { pendingApprovals = listToolApprovals('pending'); }
+  catch (error) {
+    console.warn('[project-run-recovery] Approval state unavailable; interrupted project runs will not be auto-resumed.', error instanceof Error ? error.message : error);
+    for (const row of rows) setStatus(row.id, 'failed', 'Backend restarted and approval state could not be verified; automatic recovery was withheld.');
+    return 0;
+  }
+  const seenProjects = new Set<string>();
+  let resumed = 0;
+  for (const row of rows) {
+    if (active.has(row.id)) continue;
+    const stop = (reason: string) => {
+      setStatus(row.id, 'failed', reason);
+      record(row.id, 'run.interrupted', { recoveredAfterRestart: true, autoResumed: false, reason });
+      record(row.id, 'run.finished', { status: 'failed', note: reason });
+    };
+    if (seenProjects.has(row.project_id)) {
+      stop('A newer project run superseded this interrupted run.');
+      continue;
+    }
+    seenProjects.add(row.project_id);
+    if (row.mode !== 'codex') {
+      stop('The interrupted run was not a real autonomous project run; automatic resume was skipped.');
+      continue;
+    }
+    if (!row.started_at || Date.now() - Date.parse(row.started_at) > 7 * 24 * 60 * 60 * 1000) {
+      stop('The interrupted run is older than the seven-day automatic recovery window.');
+      continue;
+    }
+    if (pendingApprovals.some(approval => approval.project_id === row.project_id)) {
+      stop('A project action is waiting for owner approval. Automatic resume was withheld to avoid duplicating the pending action.');
+      continue;
+    }
+    const project = sqlite.prepare('SELECT id,path,agent_runtime,agent_thread_id FROM projects WHERE id=?').get(row.project_id) as ProjectRow | undefined;
+    if (!project) {
+      stop('The original project workspace no longer exists.');
+      continue;
+    }
+    const handoff = sqlite.prepare('SELECT id FROM task_handoffs WHERE source_run_id=? ORDER BY created_at DESC LIMIT 1').get(row.id) as { id: string } | undefined;
+    if (!handoff) {
+      stop('No durable task handoff exists for this interrupted project run.');
+      continue;
+    }
+    if (getTaskHandoffResumeDepth(handoff.id) >= 2) {
+      stop('The task reached its bounded automatic restart-recovery limit; owner review is required.');
+      continue;
+    }
+    const error = 'Backend restarted during this project run. MycoMind is resuming the original objective from its durable task handoff.';
+    setStatus(row.id, 'failed', error);
+    record(row.id, 'run.interrupted', { recoveredAfterRestart: true, autoResumed: true, sourceHandoffId: handoff.id });
+    try {
+      const recoveryPrompt = [
+        'RESUME AFTER MYCOMIND SERVER RESTART',
+        'The owner already authorized the original project assignment. Do not ask them to type continue.',
+        'Original project objective:', row.prompt,
+        'Inspect the current repository, existing changes, durable task handoff and latest checkpoints. Continue from the last verified point without repeating completed work.',
+        'Stay within the original approved scope. Destructive, external, publication, production and cost-incurring actions still require their normal owner approval. Run relevant checks and verify before declaring completion.'
+      ].join('\n\n');
+      const resumedAs = startRun(project, recoveryPrompt, row.mode);
+      record(row.id, 'run.recovery', { resumedAs, sourceHandoffId: handoff.id, recoveryDepth: getTaskHandoffResumeDepth(handoff.id) + 1 });
+      resumed += 1;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown project-run recovery error.';
+      record(row.id, 'run.recovery.failed', { message });
+    }
+  }
+  if (resumed) console.info(`[project-run-recovery] Resumed ${resumed} interrupted project run(s).`);
+  return resumed;
 }
 function record(id: string, kind: string, payload: unknown): void {
   const seq = Number((sqlite.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE run_id = ?').get(id) as { next: number }).next);

@@ -632,7 +632,7 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 ### Phase 6 remaining work
 
-- This initial recovery worker covers conversation-agent runs. Project-run recovery still marks interrupted runs failed rather than resuming them.
-- Conversation activity events are still process-local; a replacement run creates a fresh progress stream rather than replaying the complete pre-restart event history.
+- Conversation-agent and project-run execution now both recover after a backend restart. Project runs resume from the prior durable handoff only when they are real Codex-mode runs, no older than seven days, below two prior restart recoveries, and not waiting for owner approval. The old run stores the replacement run ID in a `run.recovery` event.
+- Project-run events are durable in SQLite and can be replayed. Conversation activity events are still process-local; a replacement conversation run creates a fresh progress stream rather than replaying the complete pre-restart event history.
 - A distinct pause control, redirect control, and user-visible task queue/history still need implementation. Existing cancellation and durable task handoffs remain available.
 - Multi-hour task budgets and worker lifecycle/health monitoring still need end-to-end validation.

@@ -427,3 +427,10 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 
 - Added startup recovery for interrupted substantial conversation-agent runs. Tasks resume from durable handoffs without requiring the owner to type “continue”; superseded requests, short chats and pending approvals are excluded.
 - Verification: 18/18 focused chat-routing and continuity tests passed. Project-run recovery, event replay, pause/redirect controls and multi-hour certification remain open.
+
+
+### 2026-12-26 — Project-run restart recovery
+
+- Extended startup recovery to real project runs. Interrupted runs resume from the original durable task handoff; the previous run emits a recovery event containing the replacement run ID.
+- Safety bounds: Codex-mode runs only, maximum age seven days, maximum two prior restart recoveries, and no pending owner approval for the project. Cancelled/terminal runs are not resumed.
+- Verification: project/chat routing integration suite 10/10 passed. Ordinary conversation activity replay, unified task queue/history, explicit pause/redirect controls and multi-hour certification remain open.

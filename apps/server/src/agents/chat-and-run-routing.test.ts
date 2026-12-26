@@ -50,7 +50,7 @@ import { readConversationActivity } from '../conversation-activity';
 import { createConversation, listConversationMessages, saveConversationMessage } from '../ai-provider';
 import { createAgentProfile } from './agent-config';
 import { prepareAgentTeam } from '../agent-team-bridge';
-import { getRun, getRunEvents, startRun } from '../run-manager';
+import { getRun, getRunEvents, recoverInterruptedRuns, startRun } from '../run-manager';
 
 vi.mock('./codex', () => ({ runCodexAdapter: vi.fn() }));
 vi.mock('../agent-team-bridge', () => ({
@@ -271,6 +271,41 @@ rl.on('line', (line) => {
     expect(calls[1].prompt).toContain('\n\nCURRENT USER TASK\n');
     expect(calls[1].prompt).toContain('Cedar');
     expect(runCodexAdapter).toHaveBeenCalledTimes(1);
+  });
+
+  it('automatically resumes an interrupted project run from its durable task handoff', async () => {
+    const projectPath = join(tempEnv.projectsRoot, 'restart-project');
+    mkdirSync(projectPath, { recursive: true });
+    writeFileSync(join(projectPath, 'README.md'), '# Restart Project\n', 'utf8');
+    execFileSync('git', ['init', '-q'], { cwd: projectPath });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: projectPath });
+    execFileSync('git', ['config', 'user.email', 'test@example.invalid'], { cwd: projectPath });
+    execFileSync('git', ['add', 'README.md'], { cwd: projectPath });
+    execFileSync('git', ['commit', '-qm', 'init'], { cwd: projectPath });
+    const now = new Date().toISOString();
+    sqlite.prepare(`INSERT INTO projects (id,slug,name,path,template,agent_runtime,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`)
+      .run('restart-project', 'restart-project', 'Restart Project', projectPath, 'test', 'antigravity', now, now);
+    sqlite.prepare('INSERT INTO approved_filesystem_roots (id,path,access,created_at) VALUES (?,?,?,?)')
+      .run('restart-project-root', projectPath, 'read-write', now);
+    const originalObjective = 'Inspect the existing project and prepare a verified implementation plan.';
+    const oldRunId = 'interrupted-project-run';
+    sqlite.prepare('INSERT INTO runs (id,project_id,prompt,status,attempt,started_at,mode) VALUES (?,?,?,?,?,?,?)')
+      .run(oldRunId, 'restart-project', originalObjective, 'building', 0, now, 'codex');
+    const oldHandoff = createTaskHandoff({ workspaceType: 'project', workspaceId: 'restart-project', sourceRunId: oldRunId, title: 'Inspect the existing project', objective: originalObjective });
+
+    expect(recoverInterruptedRuns()).toBe(1);
+    expect(getRun(oldRunId)?.status).toBe('failed');
+    const recoveryEvent = getRunEvents(oldRunId).find(event => event.kind === 'run.recovery');
+    expect(recoveryEvent).toBeTruthy();
+    const resumedAs = JSON.parse(recoveryEvent!.payload_json).resumedAs as string;
+    const resumedRun = getRun(resumedAs);
+    expect(resumedRun?.prompt).toContain('RESUME AFTER MYCOMIND SERVER RESTART');
+    expect(resumedRun?.prompt).toContain(originalObjective);
+    const resumedHandoff = sqlite.prepare('SELECT resumed_from FROM task_handoffs WHERE source_run_id=?').get(resumedAs) as { resumed_from: string | null };
+    expect(resumedHandoff.resumed_from).toBe(oldHandoff.id);
+    const finished = await waitForRunEnd(resumedAs);
+    expect(['verified','unverified','failed','cancelled']).toContain(finished.status);
+    expect(readCalls().some(call => call.prompt.includes('RESUME AFTER MYCOMIND SERVER RESTART'))).toBe(true);
   });
 
   it('fails over a project run before mutations and resumes Antigravity session without failing over after mutations', async () => {

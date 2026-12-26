@@ -629,4 +629,5 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Server startup now detects interrupted substantial conversation-agent runs, preserves the original task handoff, and automatically starts a replacement run from the last durable checkpoint. The replacement saves its assistant response into the original conversation.
 - Recovery skips short chats, active conversations, superseded requests and tasks with pending owner approvals; provider/model preference is preserved and normal approval/failover controls remain active.
 - Verification: focused chat/run-routing and continuity-memory tests 18/18 passed.
-- Still outstanding: project-run restart recovery, durable replay of previous activity events, explicit pause/redirect controls, visible task queue/history, and multi-hour runtime certification.
+- Project runs also auto-resume after restart from durable task handoffs, subject to a seven-day age window, a maximum of two restart recoveries, and no pending project approval. The old run emits a `run.recovery` event with the replacement run ID. Project-run event history is persisted and replayable.
+- Still outstanding: durable replay of ordinary conversation activity events, explicit pause/redirect controls, a unified visible task queue/history, and multi-hour runtime certification.
