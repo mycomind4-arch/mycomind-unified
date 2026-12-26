@@ -724,3 +724,10 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - 34 packages accounted for: 30 package-level test suites passed; Book Studio and Media Download Engine are covered by root tests; Platform Foundations is a documented umbrella bundle; Shared is type-contract-only and covered by root TypeScript typecheck. Zero failed packages and zero unverified packages.
 - Workflow Engine: 311 tests, 309 passed, 2 skipped, 0 failed.
 - This audit validates skill/package metadata and test coverage; it does not claim every external provider or all real-world workflows are live.
+
+
+## 2026-12-26 — Real Chrome embedded-browser acceptance
+
+- Added `npm run test:acceptance:browser`, which launches the installed Google Chrome executable through Playwright and exercises the actual embedded-browser runtime.
+- Verified external navigation, DOM/title/text/link inspection, screenshot capture (58,994 bytes), CSS-selector click, browser back, two-tab creation, tab switching and tab closure. The browser request router's SSRF/private-network guard remains active.
+- Result: passed on MacBook-Pro-3, exit code 0. The embedded runtime is real Chrome in headless mode rendered through MycoMind's browser workspace; it is not a visible standalone Chrome window. Browser download handling and a user-visible non-headless Chrome session remain separate gaps.

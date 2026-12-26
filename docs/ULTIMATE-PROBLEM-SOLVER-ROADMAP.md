@@ -677,3 +677,9 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - All 60 installed skills passed metadata/source validation; 394 referenced MycoMind tools resolved with zero unresolved references.
 - 34 packages accounted for: 30 package test suites passed, 2 packages covered by root tests, 2 documented/type-contract packages, zero failures and zero unverified packages. Workflow Engine 309 passed / 2 skipped / 0 failed.
 - This is inventory and test-coverage evidence, not a blanket claim that every external integration is currently available.
+
+
+### 2026-12-26 — Real Chrome browser acceptance
+
+- Added and passed an end-to-end test against the installed Chrome executable via Playwright: navigation, page inspection, screenshot, click/back, multi-tab management and SSRF guard.
+- Clarification: this is headless Chrome embedded in the MycoMind workspace, not a visible standalone Chrome window. Browser downloads and visible desktop Chrome interaction remain open.

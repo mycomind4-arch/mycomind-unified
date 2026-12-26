@@ -475,3 +475,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 ### 2026-12-26 — Skills and package certification
 
 - Capability verifier passed: 60/60 skills metadata-valid, 394 tool references resolved, 34 packages accounted for, 30 package test suites passed, 2 root-test-covered packages, 2 documented/type-contract packages, 0 failed and 0 unverified.
+
+
+### 2026-12-26 — Embedded Chrome acceptance
+
+- Added `test:acceptance:browser`; installed Chrome passed navigation, inspection, screenshot, click/back and tab-management checks with SSRF guard enabled.

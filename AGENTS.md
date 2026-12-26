@@ -84,7 +84,7 @@ MycoMind's native memory is local SQLite with provenance, confidence, scope and 
 
 ## Acceptance certification
 
-Before declaring major capability work complete, run `npm test`, `npm run test:acceptance:tools`, and `npm run test:acceptance:components`. The acceptance scripts verify the original tool catalog and real local operations, component-library discovery/staging/licensing, and Chrome rendering/interaction. Record actual counts, skips, warnings and failures; do not infer untested capabilities from catalog presence.
+Before declaring major capability work complete, run `npm test`, `npm run test:acceptance:tools`, `npm run test:acceptance:components`, and `npm run test:acceptance:browser` on macOS with Chrome installed. The acceptance scripts verify the original tool catalog and real local operations, component-library discovery/staging/licensing, and Chrome rendering/interaction. Record actual counts, skips, warnings and failures; do not infer untested capabilities from catalog presence.
 
 
 ## Capability inventory verification
