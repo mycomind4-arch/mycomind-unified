@@ -183,7 +183,7 @@ rl.on('line', (line) => {
     const originalObjective = 'Build a small landing page and verify it with the available checks.';
     saveConversationMessage(conversation.id, 'user', originalObjective, 'gpt-6-luna', null);
     const oldRunId = startAgentRun({ agentId: 'main', conversationId: conversation.id, provider: 'antigravity', model: 'gpt-6-luna', taskClass: 'implementation', maxConcurrentAgents: 2, maxSpecialists: 1 });
-    const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation.id, title: 'Build a small landing page', objective: originalObjective, status: 'active' });
+    const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation.id, title: 'Build a small landing page', objective: originalObjective });
 
     expect(recoverInterruptedConversationAgents()).toBe(1);
     expect((sqlite.prepare('SELECT status FROM agent_runs WHERE id=?').get(oldRunId) as { status: string }).status).toBe('failed');
