@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 
 let tempHome = '';
 let root = '';
@@ -119,6 +121,27 @@ describe('native local process manager', () => {
     } finally {
       delete process.env.MYCOMIND_TEST_SECRET;
     }
+  });
+
+  it('terminates a verified orphaned process group after a server restart', async () => {
+    if (process.platform === 'win32') return;
+    const token = randomUUID();
+    const orphan = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      cwd: root,
+      detached: true,
+      env: { ...process.env, MYCOMIND_PROCESS_TOKEN: token },
+      stdio: 'ignore'
+    });
+    await once(orphan, 'spawn');
+    if (!orphan.pid) throw new Error('Orphan process did not receive a PID.');
+    const processId = randomUUID();
+    const db = await import('../db');
+    db.sqlite.prepare(`INSERT INTO local_process_runs (id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,process_token)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, rootId, root, process.execPath, JSON.stringify(['-e','setInterval(() => {}, 1000)']), 'medium', 'running', orphan.pid, new Date().toISOString(), new Date(Date.now() + 60_000).toISOString(), '', 'Simulate a process left behind by a server restart.', token);
+    const exited = once(orphan, 'close');
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    expect(manager.getLocalProcessStatus(processId)?.status).toBe('interrupted');
+    await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('Verified orphan process was not terminated.')), 4000))]);
   });
 
   it('stops a running process and records cancellation', async () => {

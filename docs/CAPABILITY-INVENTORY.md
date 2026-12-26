@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-25 (task-aware skill retrieval, natural-language capability ranking, and shared execution contract; focused suites passed 34/34)
+**Last inspected:** 2026-12-26 (native process safety and restart cleanup; focused process-manager suite 9/9 and fresh root typecheck passed)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -755,4 +755,5 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 ### 2026-12-26 — Native process safety review
 
 - The native process runner now requires exact owner approval for package downloads/installers and remote Git operations, and passes child processes only a minimal runtime/OS environment rather than the full server environment.
-- Focused regression coverage added for the approval risk classifications and secret-environment isolation. Remaining: complete live end-to-end certification, process recovery/resume, broad local-app interaction, and OS-level isolation (not claimed).
+- Each launched process now receives a unique ownership token persisted with its process record. Startup recovery verifies the process group and token before terminating an orphan; legacy/unverifiable PIDs are never signaled. Linked approvals are marked failed when process control is lost.
+- Focused native process-manager suite: 9/9 passed, including detached orphan termination; fresh root TypeScript typecheck passed after the test addition. Remaining: complete live end-to-end certification, transparent process resume, broad local-app interaction, and OS-level isolation (not claimed).

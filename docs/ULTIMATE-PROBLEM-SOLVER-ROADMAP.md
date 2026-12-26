@@ -706,3 +706,12 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Found that remote Git operations and package-manager download/install commands were classified as medium risk, allowing them to bypass the high-risk exact-action approval path. Reclassified Git fetch/pull/clone/submodule, npm install/ci/exec, npx/pnpm/yarn/uv and Python pip module execution as high risk.
 - Replaced the child-process environment denylist with a minimal allowlist of runtime/OS variables, preventing arbitrary MycoMind application secrets from being inherited by launched processes.
 - Added regression tests for risk classification and environment minimization. This strengthens the process-control slice; it does not make child processes an OS sandbox or complete MycoCommander certification.
+
+
+### 2026-12-26 — Native process restart cleanup
+
+- Added a per-process random ownership token to the minimized child environment and persisted it with the process record. The token is not exposed in agent-facing process snapshots.
+- Added startup recovery for process records left running by a prior server instance. On macOS/Linux, recovery verifies both the process-group identity and the unique inherited token before sending SIGTERM to the orphaned group; a delayed SIGKILL is sent only if the same identity is still verifiable. Stale/legacy records without a verifiable owner token are marked interrupted without signaling an untrusted PID.
+- Linked interrupted approved runs to a failed approval result so the UI does not imply an operation remains executable or completed.
+- Verification: native process-manager suite 9/9 passed, including a real detached orphan-process recovery test; fresh monorepo TypeScript typecheck and `git diff --check` both passed after the final test addition.
+- Limitations: this is restart cleanup, not transparent continuation/resume of arbitrary processes; child processes still inherit the local OS user's permissions and are not sandboxed.

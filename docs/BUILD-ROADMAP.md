@@ -495,3 +495,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Raised remote Git operations and package-manager downloads/installers to exact-action owner approval.
 - Minimized the child-process environment to approved runtime/OS variables; added regression coverage for secret isolation.
 - Focused process-manager tests: 8/8 passed. Full MycoCommander, restart-resumable process execution and OS-level isolation remain open.
+
+### 2026-12-26 — Native process restart cleanup
+- Added persisted per-process ownership tokens and startup recovery that verifies process-group identity before terminating orphaned process trees; unverifiable legacy PIDs are never signaled.
+- Interrupted approval-backed processes now receive a failed approval outcome.
+- Focused process-manager tests: 9/9 passed, including a detached orphan-process recovery test. Fresh root TypeScript typecheck and `git diff --check` passed after the final test addition.
+- Transparent process continuation, broad desktop GUI control and OS-level sandboxing remain incomplete.

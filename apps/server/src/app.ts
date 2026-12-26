@@ -3,6 +3,7 @@ import { crawlMediaInput, resolveMediaPreview, openMediaPreview, startTimelineRe
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
 import { cancelConversationAgent, recoverInterruptedConversationAgents, runConversationAgent } from './agents/chat-agent';
+import { recoverInterruptedLocalProcesses } from './providers/local-process-manager';
 import { createAgentProfile, getAgentProfile, listAgentProfiles, updateAgentProfile } from './agents/agent-config';
 import { getCodingProviderStatus } from './agents/provider-router';
 import { beginAntigravityLogin, cancelAntigravityLogin, createAntigravityAccount, getAntigravityLoginState, listAntigravityAccounts, removeAntigravityAccount, renameAntigravityAccount, selectAntigravityAccount, submitAntigravityAuthorizationCode } from './agents/antigravity-accounts';
@@ -279,6 +280,7 @@ app.get('/api/web-search', async c => {
 });
 // Any task left active by the previous backend process becomes a durable paused handoff.
 recoverInterruptedTaskHandoffs();
+recoverInterruptedLocalProcesses();
 recoverInterruptedRuns();
 recoverInterruptedConversationAgents();
 // The API is loopback-only, but browsers can still attempt cross-origin requests

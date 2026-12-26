@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, readFile, realpath } from 'node:fs/promises';
 import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -24,10 +24,13 @@ const safeChildEnvironmentKeys = new Set([
   'SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','USERPROFILE','APPDATA','LOCALAPPDATA'
 ]);
 
-function buildChildEnvironment() {
-  return Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
-    value !== undefined && (safeChildEnvironmentKeys.has(key) || key.startsWith('LC_'))
-  ));
+function buildChildEnvironment(processToken: string) {
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key, value]) =>
+      value !== undefined && (safeChildEnvironmentKeys.has(key) || key.startsWith('LC_'))
+    )),
+    MYCOMIND_PROCESS_TOKEN: processToken
+  };
 }
 
 function isInside(root: string, candidate: string) {
@@ -152,11 +155,12 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
   const timeoutAt = new Date(startedMs + input.timeoutMs).toISOString();
-  const env = buildChildEnvironment();
+  const processToken = randomUUID();
+  const env = buildChildEnvironment(processToken);
   const child = spawn(input.executable, input.args, { cwd: input.cwd, env, detached: process.platform !== 'win32', shell: false, stdio: ['ignore','pipe','pipe'], windowsHide: true });
   const snapshot: LocalProcessSnapshot = { processId, approvalId: options.approvalId || null, rootId: input.rootId, cwd: input.cwd, executable: input.executable, args: [...input.args], risk: input.risk, status: 'running', pid: child.pid || null, startedAt, finishedAt: null, exitCode: null, durationMs: 0, timeoutAt, output: '', reason: input.reason };
-  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', child.pid || null, startedAt, timeoutAt, '', input.reason, options.conversationId || null);
+  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id,process_token)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', child.pid || null, startedAt, timeoutAt, '', input.reason, options.conversationId || null, processToken);
   const active: ActiveProcess = { child, startedMs, cancelRequested: false, timedOut: false, finalized: false, timeout: setTimeout(() => { active.timedOut = true; signalProcess(child, 'SIGTERM'); active.forceKill = setTimeout(() => signalProcess(child, 'SIGKILL'), 3000); }, input.timeoutMs), snapshot, onComplete: options.onComplete };
   activeProcesses.set(processId, active);
   const append = (chunk: Buffer | string) => {
@@ -231,6 +235,52 @@ export function stopLocalProcess(processId: string): LocalProcessSnapshot | null
   signalProcess(active.child, 'SIGTERM');
   active.forceKill = setTimeout(() => signalProcess(active.child, 'SIGKILL'), 3000);
   return { ...active.snapshot };
+}
+
+function isOwnedProcessGroup(pid: number, token: string): boolean {
+  if (!Number.isInteger(pid) || pid <= 0 || !token || process.platform === 'win32') return false;
+  try {
+    const group = execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8', timeout: 1000 }).trim();
+    if (Number(group) !== pid) return false;
+    const details = execFileSync('ps', ['eww', '-p', String(pid)], { encoding: 'utf8', timeout: 1000 });
+    return details.includes(`MYCOMIND_PROCESS_TOKEN=${token}`);
+  } catch {
+    return false;
+  }
+}
+
+export function recoverInterruptedLocalProcesses(): number {
+  const rows = sqlite.prepare("SELECT id,pid,process_token,started_at,approval_id FROM local_process_runs WHERE status='running'").all() as Array<{ id: string; pid: number | null; process_token: string | null; started_at: string; approval_id: string | null }>;
+  let recovered = 0;
+  for (const row of rows) {
+    if (activeProcesses.has(row.id)) continue;
+    let terminationRequested = false;
+    if (row.pid && row.process_token && isOwnedProcessGroup(row.pid, row.process_token)) {
+      try {
+        process.kill(-row.pid, 'SIGTERM');
+        terminationRequested = true;
+        const pid = row.pid;
+        const token = row.process_token;
+        const forceKill = setTimeout(() => {
+          if (isOwnedProcessGroup(pid, token)) {
+            try { process.kill(-pid, 'SIGKILL'); } catch { /* Process exited between identity check and signal. */ }
+          }
+        }, 3000);
+        forceKill.unref();
+      } catch { /* The process exited between identity check and signal. */ }
+    }
+    const message = terminationRequested
+      ? 'MycoMind restarted; the verified orphaned process group received SIGTERM and will be force-stopped if it remains identifiable.'
+      : row.process_token
+        ? 'MycoMind restarted; no matching owned process group remained, so the run was marked interrupted.'
+        : 'MycoMind restarted; this older process has no ownership token, so it was marked interrupted without signaling an unverified PID.';
+    sqlite.prepare("UPDATE local_process_runs SET status='interrupted',finished_at=?,duration_ms=?,output=substr(output || char(10) || ?,-24000) WHERE id=? AND status='running'")
+      .run(new Date().toISOString(), Math.max(0, Date.now() - Date.parse(row.started_at)), message, row.id);
+    const interrupted = getLocalProcessStatus(row.id);
+    if (row.approval_id && interrupted) finishToolApproval(row.approval_id, 'failed', interrupted, message);
+    recovered += 1;
+  }
+  return recovered;
 }
 
 export function classifyLocalProcessRequest(input: { executable: string; args?: string[] }) {
