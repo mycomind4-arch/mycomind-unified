@@ -726,3 +726,7 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 - The Approvals view now exposes the existing cancellation action for executing native local processes as well as workspace checks, using the same cancellation endpoint.
 - This is a UI wiring change; live browser interaction remains to be verified. No broader MycoCommander certification is claimed.
+
+### 2026-12-26 — Approval cancellation HTTP acceptance
+
+- Added a real-process HTTP lifecycle test covering pending cancellation rejection, approval, cancellation, persisted cancelled history and repeat cancellation rejection. Focused suite: 11/11 passed. Browser UI interaction remains unverified.

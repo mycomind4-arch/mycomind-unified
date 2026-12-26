@@ -113,6 +113,29 @@ describe('native local process manager', () => {
     expect((await history.json() as { approvals: Array<{ id: string; status: string }> }).approvals.find(a => a.id === pending.approvalId)?.status).toBe('executed');
   });
 
+  it('cancels an approved native process through the HTTP lifecycle', async () => {
+    const { app } = await import('../app');
+    await writeFile(join(root, 'http-long.mjs'), "setInterval(() => {}, 1000);\\n");
+    const pending = await manager.requestLocalProcessStart({
+      rootId, cwd: '.', executable: 'npm',
+      args: ['exec', '--offline', '--', 'node', 'http-long.mjs'],
+      reason: 'Exercise cancellation of a temporary local process.', timeoutMs: 30000
+    });
+    if (pending.status !== 'approval_required' || !('approvalId' in pending)) throw new Error('Expected approval request.');
+    const id = pending.approvalId;
+    expect((await app.request('/api/approvals/' + id + '/cancel', { method: 'POST' })).status).toBe(409);
+    const approved = await app.request('/api/approvals/' + id + '/approve', { method: 'POST' });
+    expect(approved.status).toBe(200);
+    const payload = await approved.json() as { process: { processId: string } };
+    const cancelled = await app.request('/api/approvals/' + id + '/cancel', { method: 'POST' });
+    expect(cancelled.status).toBe(202);
+    const finished = await waitForExit(payload.process.processId);
+    expect(finished.status).toBe('cancelled');
+    const history = await app.request('/api/approvals?status=all');
+    expect((await history.json() as { approvals: Array<{ id: string; status: string }> }).approvals.find(a => a.id === id)?.status).toBe('cancelled');
+    expect((await app.request('/api/approvals/' + id + '/cancel', { method: 'POST' })).status).toBe(409);
+  });
+
   it('limits macOS application launching to the approved app list', async () => {
     if (process.platform !== 'darwin') return;
     await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'open', args: ['-a','Unknown Test App'], reason: 'Attempt a blocked application launch.' })).rejects.toThrow('approved macOS app list');
