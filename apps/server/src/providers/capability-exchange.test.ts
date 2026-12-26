@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeCapabilities, searchCapabilities, resolveCapabilityReferences, declaredPromptPackEngines, describeBuiltinSkills, describePersistentSkills, describeAgentRoles, describeMcpTools, describeVerifiedCapabilityLearnings, engineRegistryKeys } from './capability-exchange';
+import { describeCapabilities, searchCapabilities, resolveCapabilityReferences, declaredPromptPackEngines, describeBuiltinSkills, describePersistentSkills, describeAgentRoles, describeMcpTools, describeVerifiedCapabilityLearnings, engineRegistryKeys, linkCapabilityCompatibility, summarizeCapabilityHealth } from './capability-exchange';
 import { validatePackCatalog, type PromptPackRecord } from '../../../../packages/prompt-pack-engine/src/index';
 
 const pack = (status: PromptPackRecord['status']): PromptPackRecord => ({
@@ -80,10 +80,14 @@ it('exposes canonical specialist roles without claiming execution', () => {
 
 
 it('federates live MCP schemas as untrusted metadata without executing tools', () => {
-  const tools = describeMcpTools('example-server', 'Example Server', [{ name: 'search_records', description: 'Search records', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }], 'connected', '2026-12-24T00:00:00.000Z');
+  const tools = describeMcpTools('example-server', 'Example Server', [{ name: 'search_records', description: 'Search records', risk: 'low', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } }], 'connected', '2026-12-24T00:00:00.000Z');
   expect(searchCapabilities(tools, 'example search').items[0]).toMatchObject({
     id: 'mcp-tool:example-server:search_records', kind: 'mcp-tool', serverId: 'example-server',
-    runtimeStatus: 'connected', schemaTrust: 'external-untrusted', inputSchema: { type: 'object' }
+    runtimeStatus: 'connected', schemaTrust: 'external-untrusted', inputSchema: { type: 'object' },
+    operational: { availability: 'schema_observed', invocation: { method: 'mcp-tool', serverId: 'example-server', toolName: 'search_records' },
+      whenToUse: 'Search records', inputs: { schemaStatus: 'schema_available', requiredFields: ['query'] },
+      permissions: { risk: 'low', scope: 'connected-service', policy: 'owner-configured-auto' },
+      verification: { status: 'schema_only' }, performance: { costClass: 'external', resourceClass: 'unknown' } }
   });
 });
 
@@ -154,4 +158,35 @@ it('keeps exact name matches ahead of broad description matches', () => {
     { name: 'mycomind_network_diagnostics', description: 'General network diagnostics including Bluetooth interfaces.' }
   ], 'local');
   expect(searchCapabilities(items, 'BLE scan').items[0].name).toBe('mycomind_ble_scan');
+});
+
+
+it('links declared skill dependencies to engines and live tools without claiming invocation', () => {
+  const engine = describeCapabilities([{ name: '@mycomind/test-engine', path: 'packages/test-engine', kind: 'engine' }], []);
+  const skill = describePersistentSkills([{ slug: 'test-workflow', name: 'Test Workflow', description: 'Use the test engine.', source: 'skills/test/SKILL.md', engineIds: ['packages/test-engine'], toolNames: ['read_records'] }]);
+  const tool = describeMcpTools('native', 'MycoMind', [{ name: 'read_records', description: 'Read records', risk: 'low' }], 'local');
+  const linked = linkCapabilityCompatibility([...engine, ...skill, ...tool]);
+  expect(linked.find(item => item.kind === 'engine')?.operational?.compatibility.skills).toEqual(['skill:persistent:test-workflow']);
+  expect(linked.find(item => item.kind === 'skill')?.operational?.compatibility.engines).toEqual(['engine:packages/test-engine']);
+  expect(linked.find(item => item.kind === 'mcp-tool')?.operational?.compatibility.skills).toEqual(['skill:persistent:test-workflow']);
+  expect(linked.find(item => item.kind === 'mcp-tool')?.operational?.verification.status).toBe('schema_only');
+});
+
+it('summarizes capability availability honestly and includes unavailable sources', () => {
+  const tools = describeMcpTools('native', 'MycoMind', [{ name: 'read_records', risk: 'low' }], 'local');
+  const blocked = describeCapabilities([], [pack('pointer_only')]);
+  const history = describeVerifiedCapabilityLearnings([{ run_id: 'verified-run', task: 'Verified task', summary: 'Past verified result', reusableAssets: [], verification_json: '[{"name":"tests","status":"passed"}]', created_at: '2026-12-24T00:00:00.000Z' }]);
+  const health = summarizeCapabilityHealth([...tools, ...blocked, ...history], [{ id: 'offline', name: 'Offline MCP', status: 'unavailable', reasonCode: 'UPSTREAM_LIST_TOOLS_FAILED' }], [{ source: 'prompt-packs', reasonCode: 'PROMPT_PACK_CATALOG_UNAVAILABLE' }]);
+  expect(health).toMatchObject({ totalCatalogued: 3, schemaObserved: 1, blocked: 1, historicalReferences: 1, historicalVerifiedReferences: 1, invocationUnverified: 1 });
+  expect(health.unavailableServers[0].id).toBe('offline');
+  expect(health.unavailableSources[0].source).toBe('prompt-packs');
+});
+
+
+it('distinguishes a catalogued but blocked engine from an unresolved dependency', () => {
+  const skill = describePersistentSkills([{ slug: 'blocked-engine-user', name: 'Blocked Engine User', description: 'Needs a package.', source: 'skills/blocked/SKILL.md', engineIds: ['packages/missing-manifest-engine'] }])[0];
+  const result = resolveCapabilityReferences(skill, { engines: ['packages/missing-manifest-engine'], tools: [], blockedEngines: ['packages/missing-manifest-engine'] });
+  expect(result.dependencies).toEqual([{ id: 'packages/missing-manifest-engine', declared: true, resolution: 'blocked' }]);
+  expect(result.blocked).toEqual(['engine:packages/missing-manifest-engine']);
+  expect(result.unresolved).toEqual([]);
 });

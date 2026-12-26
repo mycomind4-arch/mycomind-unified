@@ -63,6 +63,7 @@ describe('shared agent context assembly', () => {
     const contract = project.find(item => item.id === 'capability-execution-contract');
     expect(contract?.priority).toBe(99);
     expect(contract?.content).toContain('mycomind_capability_search');
+    expect(contract?.content).toContain('mycomind_capability_health');
     expect(contract?.content).toContain('independently');
     expect(contract?.content).toContain('Do not blindly repeat the same failing call.');
   });

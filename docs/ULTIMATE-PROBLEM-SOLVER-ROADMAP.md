@@ -582,3 +582,14 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 - Final Phase 1 verification: full root suite passed (64 files / 308 tests); production build passed, including UI, legal-evidence and newsletter component builds, root typecheck, and Vite production bundle (3,784 modules). Vite emitted a non-fatal large-chunk warning for PDF/Book Studio bundles; retain as a Phase 11 performance optimization item.
 - Phase 1 implementation fix and audit documents are ready for their phase commit/push; no production deployment was performed.
+
+
+### 2026-12-26 — Master directive Phase 2 unified capability intelligence completed
+
+- Added structured operational profiles to capability descriptors: availability, when-to-use guidance, invocation target, input schema/required fields, output-schema status, risk, permission scope/policy, skill/engine compatibility, alternatives assessment, verification criteria, and cost/resource/latency status.
+- Package engines are now enriched from parsed manifests with package names and entry points; missing/invalid manifests block activation. Internal dependency references can distinguish catalog-resolved, blocked and unresolved targets.
+- Added explicit bidirectional compatibility links from declared skill references to engines and live MCP tool schemas.
+- Added read-only `mycomind_capability_health` to the shared MCP gateway, with availability/risk summaries and unavailable source/server reporting. The agent context calls for it once on broad work or when availability is uncertain, then uses relevant capability search rather than loading all tools.
+- Fixed silent empty-catalog behavior for persistent skills, agent roles and verified learnings: lookup failures are now reported as unavailable sources; failed role lookups can retry.
+- Verification: capability exchange + agent-context 25/25; shared plugin/gateway integration 6/6 including actual `mycomind_capability_health` and `mycomind_capability_search` invocations; root typecheck passed.
+- Phase 2 is complete. Phase 3 is next: intelligent objective decomposition, tool/skill/model selection, concurrency, reusable workflows and bounded failure recovery.

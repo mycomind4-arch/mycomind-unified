@@ -144,6 +144,26 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_memory_save');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_get');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_checkpoint');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_capability_health');
+
+      const healthSnapshot = await gateway.client.callTool({ name: 'mycomind_capability_health', arguments: {} });
+      expect(healthSnapshot.isError).not.toBe(true);
+      const healthContent = (healthSnapshot as { content?: Array<{ type: string; text?: string }> }).content || [];
+      const healthText = healthContent.find(item => item.type === 'text')?.text || '{}';
+      const health = JSON.parse(healthText) as { healthSummary?: { totalCatalogued?: number; byAvailability?: Record<string, number>; unavailableServers?: unknown[] } };
+      expect(health.healthSummary?.totalCatalogued).toBeGreaterThan(0);
+      expect((health.healthSummary?.byAvailability?.schema_observed || 0)).toBeGreaterThan(0);
+      expect(Array.isArray(health.healthSummary?.unavailableServers)).toBe(true);
+
+      const capabilitySearch = await gateway.client.callTool({ name: 'mycomind_capability_search', arguments: { query: 'filesystem', limit: 5 } });
+      expect(capabilitySearch.isError).not.toBe(true);
+      const capabilityContent = (capabilitySearch as { content?: Array<{ type: string; text?: string }> }).content || [];
+      const capabilityText = capabilityContent.find(item => item.type === 'text')?.text || '{}';
+      const capabilityResult = JSON.parse(capabilityText) as { items?: Array<{ operational?: { whenToUse?: string; availability?: string; invocation?: { method?: string } } }> };
+      expect(capabilityResult.items?.length).toBeGreaterThan(0);
+      expect(capabilityResult.items?.[0].operational?.whenToUse).toBeTruthy();
+      expect(capabilityResult.items?.[0].operational?.availability).toBe('schema_observed');
+      expect(capabilityResult.items?.[0].operational?.invocation?.method).toBe('mcp-tool');
 
       const currentTask = await gateway.client.callTool({ name: 'mycomind_task_handoff_get', arguments: {} });
       expect(currentTask.isError).not.toBe(true);

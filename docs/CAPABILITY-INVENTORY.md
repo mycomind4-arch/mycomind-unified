@@ -541,3 +541,30 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Certify native filesystem, process and local development workflows across approved roots.
 - Verify long-running task pause/resume after an actual server restart and real user-facing progress updates.
 - Run remaining package-specific suites in a bounded, non-duplicated verification pass.
+
+
+## 2026-12-26 — Phase 2 unified capability intelligence
+
+### Operational profiles and health reporting
+
+- Extended capability descriptors with a structured operational profile: availability, when-to-use guidance, invocation method and target, schema/required-input status, output-schema status, risk classification, permission scope/policy, compatible skills and engines, alternatives assessment, verification criteria/status, and cost/resource/latency classification.
+- Kept unknown information explicit. Package/skill/role metadata is `metadata_only`; a live MCP `tools/list` result is `schema_observed`, not invocation-verified; historical verified runs are `historical_reference`, not current availability.
+- Engine package manifests now contribute package names and entry points. Missing/invalid/unsupported engine manifests are marked `blocked`; internal dependency names are resolved against the engine registry. References to blocked engines are distinguished from truly unresolved references.
+- Explicit skill-to-engine and skill-to-tool references are linked in both directions. No compatibility is invented when the skill or engine does not declare it.
+- Added `mycomind_capability_health` to the shared local MCP gateway. It reports totals by capability kind, availability and risk, schema-observed vs metadata-only vs blocked vs historical references, and unavailable sources/servers. It is read-only and does not invoke capabilities.
+- Persistent-skill, agent-role and verified-learning lookup failures are now surfaced as unavailable sources rather than silently appearing as empty catalogs. Failed role-registry lookups can retry on a later health check.
+- Updated the agent execution contract: broad assignments or uncertain availability should check the health snapshot once, then search only for the smallest relevant capability set.
+
+### Phase 2 verification
+
+- Capability exchange and agent-context tests: 25/25 passed.
+- Shared plugin/gateway integration suite: 6/6 passed, including real MCP calls to `mycomind_capability_health` and `mycomind_capability_search`, validating live health counts and structured `whenToUse`/invocation profiles.
+- Root TypeScript typecheck passed.
+- `git diff --check` passed.
+
+### Known boundaries
+
+- External tool risk is a conservative name/description classification; it is not a proof of the external service's behavior. Current connected-plugin execution follows the owner's configured auto-execution policy, with per-agent allowlists and tool-specific local controls still enforced.
+- Tool schemas do not describe output shapes for many MCP servers, so outputs remain explicitly undocumented until observed and verified.
+- Alternative execution paths and measured latency/cost are not fabricated. They remain `not_assessed`/`unknown` until execution telemetry or a verified fallback exists.
+- `schema_observed` still requires a successful invocation and independent output verification before a capability can be considered operational.

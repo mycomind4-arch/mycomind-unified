@@ -384,3 +384,11 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Fixed Python worker interpreter resolution to prefer the dedicated MycoMind environment or repository virtualenv before system Python. Original-tools acceptance now passes on this Mac.
 - Verification: 64 root test files / 308 tests passed; TypeScript typecheck passed; production build passed (3,784 modules); capability compatibility and skills-only audits passed; original-tools acceptance passed.
 - Vite's non-fatal large-chunk warning for PDF/Book Studio bundles is carried into performance optimization; no production deployment was performed.
+
+
+### 2026-12-26 — Master directive Phase 2 completed
+
+- Capability Exchange now provides structured operational profiles (including when-to-use guidance) and a read-only health summary instead of presenting catalog presence as runtime readiness.
+- Added the `mycomind_capability_health` gateway tool and agent-context guidance for using it on broad or uncertain tasks.
+- Added live gateway integration coverage; the health tool returned schema-observed counts and source/server availability, and capability search returned structured invocation/when-to-use profiles through the actual MCP client.
+- Focused tests 25/25, gateway integration 6/6, TypeScript typecheck passed. Remaining unknown outputs, alternatives and cost/latency are explicitly labeled rather than guessed.

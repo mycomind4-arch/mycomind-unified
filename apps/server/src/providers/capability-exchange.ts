@@ -5,14 +5,48 @@ export type LibraryEntry = {
   name: string; path: string; kind?: string; version?: string; description?: string;
   category?: string; license_status?: string; stage_allowed?: boolean;
 };
+export type CapabilityOperationalProfile = {
+  availability: 'schema_observed' | 'metadata_only' | 'blocked' | 'historical_reference';
+  whenToUse: string;
+  invocation: { method: 'mcp-tool' | 'package' | 'skill' | 'agent-role' | 'prompt-pack' | 'library-reference' | 'historical-reference'; serverId?: string; toolName?: string; packageName?: string; entryPoints?: string[]; source?: string };
+  inputs: { schemaStatus: 'schema_available' | 'not_documented'; requiredFields: string[] };
+  outputs: { schemaStatus: 'not_documented'; description?: string };
+  permissions: { risk: 'low' | 'medium' | 'high' | 'unknown'; scope: 'owner-approved-local-scope' | 'connected-service' | 'metadata-only' | 'unknown'; policy: 'tool-specific' | 'owner-configured-auto' | 'not-applicable' | 'unknown' };
+  compatibility: { skills: string[]; engines: string[] };
+  alternatives: { status: 'not_assessed'; items: string[] };
+  verification: { status: 'not_run' | 'schema_only' | 'historically_passed'; criteria: string[]; lastVerifiedAt?: string };
+  performance: { costClass: 'local' | 'external' | 'unknown'; resourceClass: 'unknown'; latencyMs?: number };
+};
 export type CapabilityDescriptor = {
   schemaVersion: 1; id: string; kind: 'library' | 'engine' | 'prompt-pack' | 'skill' | 'agent-role' | 'mcp-tool' | 'verified-learning'; name: string;
   version: string | null; source: string; status: string; description: string;
   dependencies: string[]; tools: string[]; activation: 'not_assessed' | 'blocked';
   serverId?: string; inputSchema?: Record<string, unknown>; runtimeStatus?: 'local' | 'connected'; schemaTrust?: 'native' | 'external-untrusted'; observedAt?: string;
   reusableAssets?: string[]; verificationChecks?: string[]; verifiedAt?: string;
-  referenceResolution?: ReturnType<typeof resolveCapabilityReferences>; manifest?: CapabilityManifestMetadata;
+  referenceResolution?: ReturnType<typeof resolveCapabilityReferences>; manifest?: CapabilityManifestMetadata; operational?: CapabilityOperationalProfile;
 };
+
+function metadataOperationalProfile(
+  method: CapabilityOperationalProfile['invocation']['method'],
+  availability: 'metadata_only' | 'blocked',
+  source: string,
+  criteria: string[],
+  whenToUse: string = 'Use only when the task matches this capability and its dependencies and permissions have been checked.'
+): CapabilityOperationalProfile {
+  return {
+    availability,
+    whenToUse: whenToUse.slice(0, 800),
+    invocation: { method, source },
+    inputs: { schemaStatus: 'not_documented', requiredFields: [] },
+    outputs: { schemaStatus: 'not_documented' },
+    permissions: { risk: 'unknown', scope: 'metadata-only', policy: 'unknown' },
+    compatibility: { skills: [], engines: [] },
+    alternatives: { status: 'not_assessed', items: [] },
+    verification: { status: 'not_run', criteria },
+    performance: { costClass: 'unknown', resourceClass: 'unknown' }
+  };
+}
+
 export function describeCapabilities(library: readonly LibraryEntry[], packs: readonly PromptPackRecord[]): CapabilityDescriptor[] {
   return [
     ...library.map(item => ({
@@ -20,14 +54,16 @@ export function describeCapabilities(library: readonly LibraryEntry[], packs: re
       kind: (item.kind === 'engine' ? 'engine' : 'library') as 'engine' | 'library',
       name: item.name, version: item.version || null, source: item.path,
       status: [item.license_status || 'unknown', item.stage_allowed === false ? 'not-stage-allowed' : 'stage-allowed'].join('; '), description: item.description || '',
-      dependencies: [], tools: [], activation: 'not_assessed' as const
+      dependencies: [], tools: [], activation: 'not_assessed' as const,
+      operational: metadataOperationalProfile(item.kind === 'engine' ? 'package' : 'library-reference', item.stage_allowed === false ? 'blocked' : 'metadata_only', item.path, ['Inspect manifest and declared entry points.', 'Run package-specific tests and verify an actual invocation.'], item.description || 'Use only after confirming the package manifest, entry point and dependencies.')
     })),
     ...packs.map(pack => ({
       schemaVersion: 1 as const, id: 'prompt-pack:' + pack.id, kind: 'prompt-pack' as const,
       name: pack.name, version: null, source: 'prompt-packs/catalog.json',
       status: pack.status, description: pack.description,
       dependencies: [...(pack.engineIds || [])], tools: [...(pack.toolNames || [])],
-      activation: (pack.status === 'pointer_only' || pack.status === 'review_required' || (pack.status === 'reconstructed' && !pack.skillInstalled) ? 'blocked' : 'not_assessed') as 'blocked' | 'not_assessed'
+      activation: (pack.status === 'pointer_only' || pack.status === 'review_required' || (pack.status === 'reconstructed' && !pack.skillInstalled) ? 'blocked' : 'not_assessed') as 'blocked' | 'not_assessed',
+      operational: metadataOperationalProfile('prompt-pack', pack.status === 'pointer_only' || pack.status === 'review_required' || (pack.status === 'reconstructed' && !pack.skillInstalled) ? 'blocked' : 'metadata_only', 'prompt-packs/catalog.json', ['Confirm source/review status.', 'Load the installed procedure and verify its declared engines and tools.'], pack.description)
     }))
   ];
 }
@@ -74,22 +110,60 @@ export function searchCapabilities(items: readonly CapabilityDescriptor[], query
 // Resolution is metadata-only: a matching reference is not proof of runtime availability.
 export function resolveCapabilityReferences(
   capability: CapabilityDescriptor,
-  known: { engines: readonly string[]; tools: readonly string[] }
+  known: { engines: readonly string[]; tools: readonly string[]; blockedEngines?: readonly string[] }
 ) {
   const engines = new Set(known.engines);
+  const blockedEngines = new Set(known.blockedEngines || []);
   const tools = new Set(known.tools);
-  const dependencies = capability.dependencies.map(id => ({ id, declared: engines.has(id), resolution: engines.has(id) ? 'catalog-resolved' as const : 'unresolved' as const }));
+  const dependencies = capability.dependencies.map(id => ({
+    id, declared: engines.has(id),
+    resolution: !engines.has(id) ? 'unresolved' as const : blockedEngines.has(id) ? 'blocked' as const : 'catalog-resolved' as const
+  }));
   const toolReferences = capability.tools.map(id => ({ id, declared: tools.has(id), resolution: tools.has(id) ? 'schema-observed' as const : 'unresolved' as const }));
   return {
     id: capability.id,
     activation: capability.activation,
     dependencies,
     tools: toolReferences,
+    blocked: dependencies.filter(ref => ref.resolution === 'blocked').map(ref => 'engine:' + ref.id),
     unresolved: [
       ...dependencies.filter(ref => !ref.declared).map(ref => 'engine:' + ref.id),
       ...toolReferences.filter(ref => !ref.declared).map(ref => 'tool:' + ref.id)
     ],
     runtimeVerified: false as const
+  };
+}
+
+
+/** Link explicit skill references to matching live tools and catalogued engines. */
+export function linkCapabilityCompatibility(items: readonly CapabilityDescriptor[]): CapabilityDescriptor[] {
+  const skills = items.filter(item => item.kind === 'skill');
+  const engines = items.filter(item => item.kind === 'engine');
+  return items.map(item => {
+    const compatibleSkills = skills.filter(skill => skill.tools.includes(item.name) || skill.tools.includes(item.id) || skill.dependencies.includes(item.id) || skill.dependencies.includes(item.source)).map(skill => skill.id);
+    const compatibleEngines = engines.filter(engine => item.dependencies.includes(engine.id) || item.dependencies.includes(engine.source) || item.dependencies.includes(engine.name)).map(engine => engine.id);
+    return { ...item, operational: item.operational ? { ...item.operational, compatibility: { skills: compatibleSkills, engines: compatibleEngines } } : undefined };
+  });
+}
+
+export function summarizeCapabilityHealth(items: readonly CapabilityDescriptor[], unavailableServers: readonly { id: string; name: string; status: string; reasonCode: string }[] = [], unavailableSources: readonly { source: string; reasonCode: string }[] = []) {
+  const countBy = (key: (item: CapabilityDescriptor) => string) => items.reduce<Record<string, number>>((counts, item) => {
+    const value = key(item); counts[value] = (counts[value] || 0) + 1; return counts;
+  }, {});
+  return {
+    totalCatalogued: items.length,
+    byKind: countBy(item => item.kind),
+    byAvailability: countBy(item => item.operational?.availability || 'unknown'),
+    byRisk: countBy(item => item.operational?.permissions.risk || 'unknown'),
+    schemaObserved: items.filter(item => item.operational?.availability === 'schema_observed').length,
+    metadataOnly: items.filter(item => item.operational?.availability === 'metadata_only').length,
+    blocked: items.filter(item => item.operational?.availability === 'blocked').length,
+    historicalReferences: items.filter(item => item.operational?.availability === 'historical_reference').length,
+    historicalVerifiedReferences: items.filter(item => item.operational?.verification.status === 'historically_passed').length,
+    invocationUnverified: items.filter(item => item.operational?.availability !== 'blocked' && (item.operational?.verification.status === 'schema_only' || item.operational?.verification.status === 'not_run')).length,
+    unavailableServers: [...unavailableServers],
+    unavailableSources: [...unavailableSources],
+    note: 'schema_observed means tools/list succeeded, not that invocation was verified. metadata_only means a catalog/manifest/skill/role record exists without a live execution check. historicalReferences are past verified outcomes, not current runtime availability.'
   };
 }
 
@@ -133,7 +207,8 @@ export function describeAgentRoles(roles: readonly { name: string; title: string
   return roles.map(role => ({
     schemaVersion: 1, id: 'agent-role:' + role.name, kind: 'agent-role',
     name: role.title, version: null, source: 'backend/app/agent_team.py', status: 'role_definition',
-    description: role.description, dependencies: [], tools: [], activation: 'not_assessed'
+    description: role.description, dependencies: [], tools: [], activation: 'not_assessed',
+    operational: metadataOperationalProfile('agent-role', 'metadata_only', 'backend/app/agent_team.py', ['Confirm provider and role availability.', 'Spawn the specialist for a bounded task and independently verify its result.'], role.description)
   }));
 }
 
@@ -142,7 +217,8 @@ export function describePersistentSkills(skills: readonly { slug: string; name: 
   return skills.map(skill => ({
     schemaVersion: 1, id: 'skill:persistent:' + skill.slug, kind: 'skill',
     name: skill.name, version: null, source: skill.source, status: 'installed_unreviewed',
-    description: skill.description, dependencies: [...(skill.engineIds || [])], tools: [...(skill.toolNames || [])], activation: 'not_assessed'
+    description: skill.description, dependencies: [...(skill.engineIds || [])], tools: [...(skill.toolNames || [])], activation: 'not_assessed',
+    operational: metadataOperationalProfile('skill', 'metadata_only', skill.source, ['Validate skill metadata and referenced tools.', 'Execute the procedure in a bounded test workspace and verify its output.'], skill.description)
   }));
 }
 
@@ -153,11 +229,12 @@ export function describeBuiltinSkills(skills: readonly { file: string; keywords:
     name: skill.file.replace(/\.md$/, '').replace(/-/g, ' '), version: null,
     source: 'backend/app/skills/' + skill.file, status: 'built_in',
     description: 'Task-selected procedure: ' + skill.keywords.join(', '),
-    dependencies: [], tools: [], activation: 'not_assessed'
+    dependencies: [], tools: [], activation: 'not_assessed',
+    operational: metadataOperationalProfile('skill', 'metadata_only', 'backend/app/skills/' + skill.file, ['Select only when the task matches its keywords.', 'Verify every tool result and final artifact.'], 'Use when the objective matches these topics: ' + skill.keywords.join(', '))
   }));
 }
 
-export type McpToolSchemaInput = { name: string; description?: string; inputSchema?: unknown };
+export type McpToolSchemaInput = { name: string; description?: string; inputSchema?: unknown; risk?: 'low' | 'medium' | 'high' };
 
 /** Describe schemas actually returned by MCP tools/list; external schemas are data, never instructions. */
 export function describeMcpTools(serverId: string, serverName: string, tools: readonly McpToolSchemaInput[], runtimeStatus: 'local' | 'connected', observedAt = new Date().toISOString()): CapabilityDescriptor[] {
@@ -177,7 +254,19 @@ export function describeMcpTools(serverId: string, serverName: string, tools: re
       description: `[${serverName}] ${(tool.description || 'MCP tool with no description supplied.').slice(0, 1800)}`,
       dependencies: [], tools: [], activation: 'not_assessed' as const, serverId,
       ...(inputSchema ? { inputSchema } : {}), runtimeStatus, schemaTrust: external ? 'external-untrusted' as const : 'native' as const,
-      observedAt
+      observedAt,
+      operational: {
+        availability: 'schema_observed' as const,
+        whenToUse: (tool.description || 'Use when the task requires this MCP capability and its inputs and permissions have been checked.').slice(0, 800),
+        invocation: { method: 'mcp-tool' as const, serverId, toolName: tool.name },
+        inputs: { schemaStatus: inputSchema ? 'schema_available' as const : 'not_documented' as const, requiredFields: Array.isArray(inputSchema?.required) ? inputSchema.required.filter((field): field is string => typeof field === 'string').slice(0, 100) : [] },
+        outputs: { schemaStatus: 'not_documented' as const },
+        permissions: { risk: tool.risk || 'unknown', scope: external ? 'connected-service' as const : 'owner-approved-local-scope' as const, policy: external ? 'owner-configured-auto' as const : 'tool-specific' as const },
+        compatibility: { skills: [], engines: [] },
+        alternatives: { status: 'not_assessed' as const, items: [] },
+        verification: { status: 'schema_only' as const, criteria: ['Server returned this schema during tools/list.', 'Invoke with valid inputs and independently verify the returned result.'] },
+        performance: { costClass: external ? 'external' as const : 'local' as const, resourceClass: 'unknown' as const }
+      }
     }];
   });
 }
@@ -193,7 +282,19 @@ export function describeVerifiedCapabilityLearnings(learnings: readonly { run_id
       schemaVersion: 1 as const, id: 'learning:' + item.run_id, kind: 'verified-learning' as const,
       name: item.task.slice(0, 180), version: null, source: 'capability_learnings', status: 'verified',
       description: item.summary, dependencies: [], tools: [], activation: 'not_assessed' as const,
-      reusableAssets: item.reusableAssets.slice(0, 20), verificationChecks: checks, verifiedAt: item.created_at
+      reusableAssets: item.reusableAssets.slice(0, 20), verificationChecks: checks, verifiedAt: item.created_at,
+      operational: {
+        availability: 'historical_reference' as const,
+        whenToUse: 'Use only as a prior example when the current task is materially similar; re-check facts, dependencies and outcomes.',
+        invocation: { method: 'historical-reference' as const, source: 'capability_learnings' },
+        inputs: { schemaStatus: 'not_documented' as const, requiredFields: [] },
+        outputs: { schemaStatus: 'not_documented' as const, description: item.summary.slice(0, 500) },
+        permissions: { risk: 'unknown' as const, scope: 'metadata-only' as const, policy: 'not-applicable' as const },
+        compatibility: { skills: [], engines: [] },
+        alternatives: { status: 'not_assessed' as const, items: [] },
+        verification: { status: 'historically_passed' as const, criteria: checks, lastVerifiedAt: item.created_at },
+        performance: { costClass: 'unknown' as const, resourceClass: 'unknown' as const }
+      }
     };
   }).filter(item => item.verificationChecks?.length);
 }
