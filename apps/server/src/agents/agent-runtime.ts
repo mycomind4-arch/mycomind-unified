@@ -8,6 +8,10 @@ const MAX_TIMEOUT_MS = 30 * 60_000;
 export function classifyAgentTask(prompt: string, researchMode = false): AgentTaskClass {
   if (researchMode) return 'deep-research';
   const value = prompt.toLowerCase();
+  // Detect the requested outcome before generic review vocabulary. A build
+  // request that also says "test it" is still implementation work.
+  if (/\b(build|implement|code|refactor|fix|debug|integrate|develop|create|make|design|generate|write|produce|update|revise|repair)\b/.test(value)
+    && /\b(website|web site|webpage|web page|landing page|homepage|home page|site|app|application|software|component|interface|frontend|front end|ui|dashboard|feature|workflow|api|endpoint|script|program|tool|project|page|prototype|design system|bug|issue|error|security)\b/.test(value)) return 'implementation';
   if (/\b(review|audit|inspect|verify|test|qa|security|critique)\b/.test(value)) return 'review';
   if (/\b(build|implement|code|refactor|fix|debug|integrate|develop)\b/.test(value)) return 'implementation';
   if (/\b(research|compare|investigate|sources|market analysis|competitors)\b/.test(value)) return 'research';

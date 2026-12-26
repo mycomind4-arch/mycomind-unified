@@ -3,7 +3,8 @@ export type AdapterEvent =
   | { kind: 'command'; payload: { command: string; status: 'started' | 'completed' | 'failed'; output?: string; exitCode?: number } }
   | { kind: 'file_change'; payload: { changes: { path: string; kind: 'add' | 'update' | 'delete' }[] } }
   | { kind: 'agent_activity'; payload: { action: string; agents: { id: string; name: string; role: string; status: string; model?: string; reasoningEffort?: string }[] } }
-  | { kind: 'error'; payload: { message: string } };
+  | { kind: 'error'; payload: { message: string } }
+  | { kind: 'agent.recovery'; payload: { message: string } };
 
 export async function* runFakeAdapter(prompt: string, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
   if (signal.aborted) throw new DOMException('Run cancelled', 'AbortError');

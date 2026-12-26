@@ -178,22 +178,37 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       sqlite.prepare('UPDATE runs SET pre_ref = ? WHERE id = ?').run(preRef, id);
       record(id, 'git.checkpoint', { stage: 'before', ref: preRef, message: 'Pre-run Git checkpoint secured.' });
     }
-    const stream = mode === 'fake'
-      ? runFakeAdapter(prompt, controller.signal)
-      : runCodingAgentWithFailover({
-          prompt: coordinatedPrompt,
-          workingDirectory: project.path,
-          preferredProvider: activeProvider,
-          getSessionId,
-          signal: controller.signal,
-          onSessionId: saveSessionId,
-          onProviderChange: selectProvider,
-          selectedModel: model,
-          workspaceContext: project.id,
-          agentOptions: getAgentOptions(),
-          antigravityAccountEnvironment
-        });
-    for await (const event of stream) storeAdapterEvent(id, event);
+    let userFacingMessageCount = 0;
+    const executeProjectAgentPass = async (passPrompt: string) => {
+      const stream = mode === 'fake'
+        ? runFakeAdapter(passPrompt, controller.signal)
+        : runCodingAgentWithFailover({
+            prompt: passPrompt,
+            workingDirectory: project.path,
+            preferredProvider: activeProvider,
+            getSessionId,
+            signal: controller.signal,
+            onSessionId: saveSessionId,
+            onProviderChange: selectProvider,
+            selectedModel: model,
+            workspaceContext: project.id,
+            agentOptions: getAgentOptions(),
+            antigravityAccountEnvironment
+          });
+      for await (const event of stream) {
+        storeAdapterEvent(id, event);
+        if (event.kind === 'message' && event.payload.text.trim()) userFacingMessageCount++;
+      }
+    };
+    await executeProjectAgentPass(mode === 'fake' ? prompt : coordinatedPrompt);
+    if (mode === 'codex' && !userFacingMessageCount && !controller.signal.aborted) {
+      record(id, 'agent.recovery', { message: 'The agent completed without a final response. Inspecting the current project state and attempting one recovery pass without repeating completed work.' });
+      await executeProjectAgentPass([
+        coordinatedPrompt,
+        'RECOVERY INSTRUCTION — The previous pass ended without a final user-facing response. Inspect the current project and Git diff first. Determine whether any requested work was actually completed; do not repeat or overwrite completed work. If the task remains incomplete, continue it safely and verify the result. Then return a concise final response. If blocked, state the exact blocker and remaining work.'
+      ].join('\n\n'));
+    }
+    if (mode === 'codex' && !userFacingMessageCount) throw new Error('The coding agent completed without a final response, including after one recovery attempt. The project will not be marked verified.');
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
 
     if (mode === 'fake') {

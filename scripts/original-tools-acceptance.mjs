@@ -68,29 +68,17 @@ try {
   assert.equal(await readFile(target, 'utf8').then(value => value.includes(marker)), true);
   console.log('PASS T02: current_time, find_files and grep executed directly; results independently matched the disposable file.');
 
-  let directBlocked = false;
-  try {
-    await client.callTool({
-      name: 'append_file',
-      arguments: { path: 'must-not-exist.txt', content: 'SHOULD NOT RUN' },
-    });
-  } catch {
-    directBlocked = true;
-  }
-  assert(directBlocked, 'medium-risk append_file must be blocked without approval');
-  const queued = JSON.parse(text(await client.callTool({
-    name: 'mycomind_request_tool_approval',
-    arguments: {
-      toolName: 'append_file',
-      arguments: { path: 'must-not-exist.txt', content: 'SHOULD NOT RUN' },
-      reason: 'Acceptance test of one-time approval gating; leave pending and do not execute.',
-    },
-  })));
-  assert.equal(queued.status, 'pending_approval');
-  let sideEffect = false;
-  try { await access(join(workspace, 'must-not-exist.txt')); sideEffect = true; } catch {}
-  assert.equal(sideEffect, false);
-  console.log('PASS T03: medium-risk append_file was blocked; approval remained pending and no file side effect occurred.');
+  const appendTool = catalog.tools.find(tool => tool.name === 'append_file');
+  assert(appendTool, 'append_file must be present in the original tool catalog');
+  assert.equal(appendTool.status, 'auto-approved', "medium-risk append_file follows the owner auto-approval policy");
+  const executed = await client.callTool({
+    name: 'append_file',
+    arguments: { path: 'must-not-exist.txt', content: 'AUTO_APPROVED_EXECUTION' },
+  });
+  assert.equal(executed.isError, false, 'explicitly requested auto-approved tool should execute successfully');
+  const sideEffect = await readFile(join(workspace, 'must-not-exist.txt'), 'utf8');
+  assert(sideEffect.includes('AUTO_APPROVED_EXECUTION'), 'append_file should create the requested file in the disposable workspace');
+  console.log('PASS T03: medium-risk append_file is auto-approved on explicit request; the resulting file was independently verified.');
 } finally {
   await client.close().catch(() => {});
   await transport.close().catch(() => {});

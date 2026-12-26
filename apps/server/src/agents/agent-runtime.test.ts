@@ -6,7 +6,14 @@ describe('provider-independent agent policy', () => {
     expect(classifyAgentTask('Hello')).toBe('simple');
     expect(classifyAgentTask('Research competitors and compare sources')).toBe('research');
     expect(classifyAgentTask('Build and implement a report workflow')).toBe('implementation');
+    expect(classifyAgentTask('Make a landing page for Redact Desk')).toBe('implementation');
+    expect(classifyAgentTask('Build a landing page and test it')).toBe('implementation');
+    expect(classifyAgentTask('Create a website for my business')).toBe('implementation');
+    expect(classifyAgentTask('Design a dashboard for this project')).toBe('implementation');
+    expect(classifyAgentTask('Write a script to automate this workflow')).toBe('implementation');
+    expect(classifyAgentTask('What is a landing page?')).toBe('simple');
     expect(classifyAgentTask('Audit and verify the security changes')).toBe('review');
+    expect(classifyAgentTask('Review and test the website')).toBe('review');
     expect(classifyAgentTask('Summarize findings', true)).toBe('deep-research');
   });
   it('keeps task classification tied to the user request, not injected context', () => {

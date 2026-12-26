@@ -18,7 +18,8 @@ const tempEnv = vi.hoisted(() => {
 });
 
 mkdirSync(tempEnv.projectsRoot, { recursive: true });
-writeFileSync(tempEnv.fakeAgy, `#!/usr/bin/env node
+function writeDefaultFakeAgy() {
+  writeFileSync(tempEnv.fakeAgy, `#!/usr/bin/env node
 const fs = require('node:fs');
 const readline = require('node:readline');
 const argv = process.argv.slice(2);
@@ -34,11 +35,14 @@ rl.on('line', (line) => {
   console.log(JSON.stringify({ event: 'result', result: { conversation_id: convId, status: 'SUCCESS', response: 'Antigravity reply\\n\\nSecond line' } }));
 });
 `, 'utf8');
-chmodSync(tempEnv.fakeAgy, 0o755);
+  chmodSync(tempEnv.fakeAgy, 0o755);
+}
+writeDefaultFakeAgy();
 
 import { sqlite } from '../db';
 import { runCodexAdapter } from './codex';
 import { runConversationAgent } from './chat-agent';
+import { readConversationActivity } from '../conversation-activity';
 import { createConversation } from '../ai-provider';
 import { createAgentProfile } from './agent-config';
 import { prepareAgentTeam } from '../agent-team-bridge';
@@ -69,6 +73,7 @@ async function waitForRunEnd(runId: string) {
 beforeEach(() => {
   sqlite.prepare("DELETE FROM coding_provider_health").run();
   rmSync(tempEnv.invocationsPath, { force: true });
+  writeDefaultFakeAgy();
   vi.clearAllMocks();
 });
 
@@ -98,6 +103,54 @@ describe('Antigravity chat and project-run routing', () => {
     expect(call.prompt).toContain('Work from evidence, not hype.');
     expect(call.prompt).toContain('never represent projected income as earned income.');
     expect(call.prompt).toContain('Do not spend money');
+  });
+
+  it('gives implementation chat the real task budget and explicit project-access boundaries', async () => {
+    const projectPath = join(tempEnv.projectsRoot, 'redact-desk');
+    mkdirSync(projectPath, { recursive: true });
+    const now = new Date().toISOString();
+    sqlite.prepare(`INSERT INTO projects (id,slug,name,path,template,agent_runtime,created_at,updated_at)
+      VALUES ('redact-desk','redact-desk','Redact Desk',?,'test','antigravity',?,?)`).run(projectPath, now, now);
+    sqlite.prepare('INSERT INTO approved_filesystem_roots (id,path,access,created_at) VALUES (?,?,?,?)')
+      .run('approved-test-root', tempEnv.projectsRoot, 'read-write', now);
+    const conversation = createConversation('Landing page build');
+    const result = await runConversationAgent(conversation.id, 'Make a landing page for Redact Desk.');
+    expect(result.provider).toBe('antigravity');
+    const prompt = readCalls()[0].prompt;
+    expect(prompt).toContain('This is an implementation request, not a request for advice or a plan alone.');
+    expect(prompt).toContain('15 minute time budget');
+    expect(prompt).toContain('Redact Desk (redact-desk)');
+    expect(prompt).toContain('REGISTERED PROJECT WORKSPACES');
+    expect(prompt).toContain('This ordinary chat turn runs in its own isolated conversation workspace');
+    expect(prompt).toContain('Implementation and delivery contract');
+    expect(prompt).toContain('Run the most relevant tests, type checks, build or preview checks available');
+  });
+
+  it('automatically recovers once when a provider reports success without a final response', async () => {
+    const countFile = join(tempEnv.dir, 'agy-empty-response-count');
+    writeFileSync(tempEnv.fakeAgy, `#!/usr/bin/env node
+const fs = require('node:fs');
+const readline = require('node:readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let prompt = '';
+  try { prompt = JSON.parse(line).message?.content || ''; } catch {}
+  fs.appendFileSync(${JSON.stringify(tempEnv.invocationsPath)}, JSON.stringify({ prompt }) + '\\n');
+  const count = fs.existsSync(${JSON.stringify(countFile)}) ? Number(fs.readFileSync(${JSON.stringify(countFile)}, 'utf8')) + 1 : 1;
+  fs.writeFileSync(${JSON.stringify(countFile)}, String(count));
+  console.log(JSON.stringify({ event: 'init', conversation_id: 'agy-recovery-session' }));
+  console.log(JSON.stringify({ event: 'result', result: { conversation_id: 'agy-recovery-session', status: 'SUCCESS', response: count === 1 ? '' : 'Recovered: inspected the workspace and completed the final response.' } }));
+});
+`, 'utf8');
+    chmodSync(tempEnv.fakeAgy, 0o755);
+    const conversation = createConversation('Recover empty response');
+    const result = await runConversationAgent(conversation.id, 'Build a small landing page and verify it.');
+    expect(result.answer).toContain('Recovered: inspected the workspace');
+    expect(readCalls()).toHaveLength(2);
+    expect(readCalls()[1].prompt).toContain('RECOVERY INSTRUCTION');
+    const activity = readConversationActivity(conversation.id);
+    expect(activity.events.some(event => event.kind === 'agent.recovery')).toBe(true);
+    expect(activity.finished).toBe(true);
   });
 
   it('applies an independent agent profile and its bounded runtime configuration to chat', async () => {

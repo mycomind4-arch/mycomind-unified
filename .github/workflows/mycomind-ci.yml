@@ -31,15 +31,22 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: third_party/mycomind-manus-runtime/requirements-ci.txt
-      - name: Install original tool runtime dependencies
-        run: python -m pip install -r third_party/mycomind-manus-runtime/requirements-ci.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            third_party/mycomind-manus-runtime/requirements-ci.txt
+      - name: Install Python backend and original tool runtime dependencies
+        run: python -m pip install -r backend/requirements.txt -r third_party/mycomind-manus-runtime/requirements-ci.txt
+      - name: Run Python backend tests
+        run: python -m pytest -q backend/tests
+      - name: Run isolated legacy Manus runtime tests
+        working-directory: third_party/mycomind-manus-runtime
+        run: python -m pytest -q tests
       - name: Install locked dependencies
         run: npm ci
       - name: TypeScript check
         run: npm run typecheck
       - name: Run automated tests
-        run: npm test
+        run: npm test -- --maxWorkers=2
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run tool and component acceptance checks

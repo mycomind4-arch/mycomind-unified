@@ -148,14 +148,13 @@ def test_unified_dashboard_includes_capability_pipeline(tmp_path, monkeypatch):
     assert "simulations" in dashboard and "evolution_outcomes" in dashboard
 
 
-def test_lab_dashboard_http_handler_returns_persistent_mission_data(tmp_path, monkeypatch):
+def test_lab_dashboard_tool_returns_persistent_mission_data(tmp_path, monkeypatch):
     from app import tools
-    from app.server import lab_dashboard_api
     setup_lab(tmp_path, monkeypatch)
     mission = json.loads(tools.run("lab_create_mission", {
-        "title": "Dashboard route", "goal": "Expose persisted Lab state"
+        "title": "Dashboard tool", "goal": "Expose persisted Lab state"
     }, {}))
-    payload = lab_dashboard_api(limit=50)
+    payload = json.loads(tools.run("lab_dashboard", {"mission_id": mission["id"], "limit": 50}, {}))
     assert payload["missions"][0]["id"] == mission["id"]
     assert "capability_pipeline" in payload
     assert "guardrails" in payload

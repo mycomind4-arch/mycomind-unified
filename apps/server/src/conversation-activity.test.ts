@@ -3,6 +3,7 @@ import {
   beginConversationActivity,
   finishConversationActivity,
   publishConversationActivity,
+  publishConversationFailure,
   readConversationActivity
 } from './conversation-activity';
 
@@ -33,6 +34,16 @@ describe('conversation activity stream', () => {
     expect(completed.finished).toBe(true);
     expect(completed.events.map(event => event.kind)).toEqual(['file_change', 'conversation.finished']);
     expect(JSON.parse(completed.events[1].payload_json)).toEqual({ status: 'completed' });
+  });
+
+  it('publishes actionable failures into the live conversation stream', () => {
+    const id = 'test-conversation-failure';
+    beginConversationActivity(id);
+    publishConversationFailure(id, 'Provider authentication failed.');
+    const snapshot = readConversationActivity(id);
+    expect(snapshot.events).toHaveLength(1);
+    expect(snapshot.events[0].kind).toBe('agent.error');
+    expect(JSON.parse(snapshot.events[0].payload_json)).toEqual({ message: 'Provider authentication failed.' });
   });
 
   it('starts a fresh event sequence for a subsequent turn in the same conversation', () => {

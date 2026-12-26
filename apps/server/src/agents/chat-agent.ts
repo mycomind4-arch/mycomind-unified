@@ -9,7 +9,7 @@ import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey 
 import { getProviderCooldown, type CodingProvider } from './provider-health';
 import { prepareAgentTeam } from '../agent-team-bridge';
 import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, updateTaskHandoff, listTaskHandoffs, saveDurableMemory, saveExplicitOwnerInstruction } from '../continuity-memory';
-import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from '../conversation-activity';
+import { beginConversationActivity, finishConversationActivity, publishConversationActivity, publishConversationFailure } from '../conversation-activity';
 import { buildCapabilityLearningContext } from '../capability-learning';
 import { loadAgentWorkspaceContext } from '../agent-workspace';
 import { buildAgentTriadContext } from '../agent-triad';
@@ -85,6 +85,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     });
     let maxConcurrentAgents = agentRuntimeProfile.maxConcurrentAgents;
     modelForMetrics = agentRuntimeProfile.model;
+    publishConversationActivity(id, { kind: 'message', payload: { text: `Task identified as ${taskClass.replace('-', ' ')} · ${agentRuntimeProfile.reasoningEffort} reasoning · up to ${agentRuntimeProfile.maxSpecialists} specialists · ${Math.round(agentRuntimeProfile.timeoutMs / 60000)} minute execution budget.` } });
     agentRunId = startAgentRun({
       agentId: agentProfile?.id || 'mycomind-main', conversationId: id, provider: activeProvider,
       model: agentRuntimeProfile.model, taskClass, maxConcurrentAgents,
@@ -100,6 +101,19 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const cognitionContext = buildCognitionContext(prompt, { conversationId: id, limit: 6 });
     const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'conversation', scopeId: id });
     const environmentContext = buildProjectEnvironmentContext({ scopeType: 'conversation', scopeId: id });
+    const registeredProjects = sqlite.prepare('SELECT name,slug,path FROM projects ORDER BY updated_at DESC LIMIT 100').all() as Array<{ name: string; slug: string; path: string }>;
+    const approvedRoots = sqlite.prepare('SELECT path,access FROM approved_filesystem_roots ORDER BY path').all() as Array<{ path: string; access: string }>;
+    const projectAccessContext = [
+      'REGISTERED PROJECT WORKSPACES:',
+      ...(registeredProjects.length ? registeredProjects.map(project => `- ${project.name} (${project.slug}) · ${project.path}`) : ['- No projects are currently registered in MycoMind.']),
+      '', 'EXPLICITLY APPROVED FILESYSTEM ROOTS:',
+      ...(approvedRoots.length ? approvedRoots.map(root => `- ${root.path} · ${root.access}`) : ['- No external filesystem roots are approved.']),
+      '', 'ACCESS AND ROUTING RULES:',
+      '- This ordinary chat turn runs in its own isolated conversation workspace, not inside one of the project folders above.',
+      '- Do not claim to have edited an existing project unless the actual project workspace is selected and the file changes are verified.',
+      '- If the owner asks to change a named project that is not registered or is outside the approved roots, explain the exact boundary and direct them to Projects → Import before editing. Do not attempt to bypass the filesystem grant.',
+      '- If a matching registered project exists, direct the owner to open that project workspace for edits rather than silently creating a disconnected copy.'
+    ].join('\n');
     const reasoningInstructions = 'For substantial work in this isolated workspace, inspect its environment inventory and scan it if missing or stale. Inspect the scoped world model before consequential planning; compare competing plans with the simulator when suitable variables exist. Separate observations from hypotheses, state uncertainty, and record verified outcomes. Simulation is not execution.';
     const contextSections = createAgentContextSections({
       foundation: agentWorkspaceContext,
@@ -113,6 +127,26 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       worldModel: worldModelContext,
       reasoningPolicy: reasoningInstructions,
       environmentKind: 'conversation'
+    });
+    contextSections.push({
+      id: 'registered-project-access', title: 'Registered projects and filesystem access',
+      source: 'MycoMind local project registry and explicit filesystem grants',
+      content: projectAccessContext, priority: 98, maxChars: 4200
+    });
+    if (taskClass === 'implementation') contextSections.push({
+      id: 'implementation-delivery-contract', title: 'Implementation and delivery contract',
+      source: 'MycoMind execution policy', priority: 99, maxChars: 3200,
+      content: [
+        'This is an implementation request, not a request for advice or a plan alone.',
+        '1. Convert the request into a short list of observable acceptance criteria.',
+        '2. Inspect the current workspace, relevant files, existing components, dependencies and available tools before changing anything.',
+        '3. Build the requested working artifact. Prefer existing maintained components and preserve unrelated work.',
+        '4. Run the most relevant tests, type checks, build or preview checks available. Inspect the actual output and fix failures before stopping.',
+        '5. If a command or approach fails, diagnose the concrete error and try a materially different safe approach instead of repeating it blindly.',
+        '6. Keep the owner informed with concise, concrete progress updates. If blocked, state the exact blocker and preserve the work already completed.',
+        '7. Report the files changed, checks actually run, results, remaining gaps and any required next action. Never claim a preview, test, file write or deployment succeeded without evidence.',
+        'Workspace boundary: this turn is running in an isolated conversation workspace. Do not imply that an existing named application or repository was modified unless its actual authorized project directory was selected and the changes are verified. Do not deploy or publish without explicit authorization.'
+      ].join('\n')
     });
     // Answer capability questions in chat instead of treating them as edit requests.
     // Conversation workspaces are isolated from the application's source checkout.
@@ -205,30 +239,43 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     };
 
     const messages: string[] = [];
-    for await (const event of runCodingAgentWithFailover({
-      prompt: coordinatedPrompt,
-      workingDirectory: root,
-      preferredProvider: activeProvider,
-      getSessionId,
-      signal: controller.signal,
-      onSessionId: saveSessionId,
-      onProviderChange: selectProvider,
-      selectedModel: agentRuntimeProfile.model,
-      workspaceContext: `conversation:${id}`,
-      agentOptions: {
-        maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
-        reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
-        researchMode, allowLocalFallback: activeProvider === 'ollama'
-      },
-      antigravityAccountEnvironment
-    })) {
-      if (agentRunId) recordAgentRunEvent(agentRunId, event);
-      publishConversationActivity(id, event);
-      if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
-      if (event.kind === 'message') messages.push(event.payload.text);
+    const executeAgentPass = async (passPrompt: string) => {
+      for await (const event of runCodingAgentWithFailover({
+        prompt: passPrompt,
+        workingDirectory: root,
+        preferredProvider: activeProvider,
+        getSessionId,
+        signal: controller.signal,
+        onSessionId: saveSessionId,
+        onProviderChange: selectProvider,
+        selectedModel: agentRuntimeProfile.model,
+        workspaceContext: `conversation:${id}`,
+        agentOptions: {
+          maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
+          reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
+          researchMode, allowLocalFallback: activeProvider === 'ollama'
+        },
+        antigravityAccountEnvironment
+      })) {
+        if (agentRunId) recordAgentRunEvent(agentRunId, event);
+        publishConversationActivity(id, event);
+        if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
+        if (event.kind === 'message' && event.payload.text.trim()) messages.push(event.payload.text.trim());
+      }
+    };
+    await executeAgentPass(coordinatedPrompt);
+    if (!messages.length && !controller.signal.aborted) {
+      publishConversationActivity(id, {
+        kind: 'agent.recovery',
+        payload: { message: 'The agent finished without a user-facing response. Checking the workspace and attempting one recovery pass without repeating completed work.' }
+      });
+      await executeAgentPass([
+        coordinatedPrompt,
+        'RECOVERY INSTRUCTION — The previous pass ended without a final user-facing response. Inspect the current workspace and conversation state first. Determine whether any requested work was actually completed; do not repeat or overwrite completed work. If the task remains incomplete, continue it safely and verify the result. Then return a concise, useful final response. If blocked, state the exact blocker and what remains.'
+      ].join('\n\n'));
     }
     const answer = messages.join('\n\n').trim();
-    if (!answer) throw new Error('The agent returned no response.');
+    if (!answer) throw new Error('The agent completed without a final response, including after one recovery attempt. No completion is being claimed.');
     // Preserve a provenance-labelled conversation checkpoint. Agent-generated claims remain unverified.
     saveDurableMemory({
       scopeType: 'conversation', scopeId: id, memoryType: 'checkpoint',
@@ -249,6 +296,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     return { answer, provider: activeProvider };
   } catch (error) {
     runError = error instanceof Error ? error.message : String(error);
+    if (!controller.signal.aborted) publishConversationFailure(id, runError);
     throw error;
   } finally {
     if (controller.signal.aborted) {
