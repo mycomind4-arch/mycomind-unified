@@ -485,3 +485,8 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 ### 2026-12-26 — Embedded Chrome live test
 
 - Live installed Chrome passed public navigation, DOM inspection, screenshot, local fixture form fill/click, two-tab creation/switch/close and cleanup. One transient cold-navigation attempt is retained as a reliability caveat.
+
+
+### 2026-12-26 — Historical regression blockers closed
+
+- Current full suite (68 files / 334 tests) passes both media-preview test files and plugin-manager shared gateway integration tests. The historical failures are no longer reproducible; assertions were not weakened.

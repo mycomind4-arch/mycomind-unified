@@ -91,7 +91,7 @@ Continue building a curated, tested, searchable skill catalog whose skills call 
 - [ ] **End-to-end task verification:** define reusable acceptance contracts for coding, research, documents, books, media, browser tasks, local computer tasks and deployments. Verification must inspect actual outputs and user-facing behavior.
 - [ ] **Provider reliability:** test each configured provider for authentication, model availability, streaming, tool calls, timeouts, cancellation, fallback and accurate usage reporting. Do not claim provider health from configuration alone.
 - [ ] **Tool registry reconciliation:** reconcile the differing 149-tool availability classifications in documentation against the live registry; test schemas, credentials, permissions and actual execution.
-- [ ] **Close known test failures:** investigate the two media-preview expectation failures and the plugin-manager shared-access timeout recorded in the 2026-12-23 audit. Determine whether implementation or test assumptions are wrong; do not weaken tests merely to obtain a green suite.
+- [x] **Close known test failures:** the 2026-12-26 full regression run passes all 68 test files / 334 tests, including `apps/server/src/media-studio-preview.test.ts`, `tests/ui/media-studio-preview.test.ts`, and `apps/server/src/plugin-manager.test.ts`. The previously recorded media-preview expectation failures and plugin-manager shared-access timeout are no longer reproducible. No assertions were weakened to obtain this result.
 
 ### P1 — Build the Capability Exchange
 
@@ -691,3 +691,10 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Local loopback fixture verified DOM inspection, form fill, button click, and expected page update. Second-tab creation, switching, closing, and active-tab state all passed.
 - A transient cold navigation attempt failed once; repeat session and complete local workflow passed. Monitor startup/network reliability.
 - Still open: real live-provider multi-agent collaboration, long-running restart-resume under real execution, complete media pipelines and deployment-preparation acceptance.
+
+
+### 2026-12-26 — P0 regression blockers reconciled
+
+- The historical media-preview expectation failures and plugin-manager shared-access timeout were rechecked against the complete current regression suite. All three relevant test files are included in the 68-file / 334-test passing run.
+- Marked this specific P0 regression item complete. This does not certify all media playback/download/edit workflows or all plugin providers live; those remain separate acceptance requirements.
+- Remaining P0 items: full MycoCommander certification, real coordinator/specialist workforce certification, reusable end-to-end task verification, provider reliability, and live tool registry/permission reconciliation.

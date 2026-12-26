@@ -744,3 +744,9 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - Passed: unit/regression suite, tool acceptance, component acceptance, skill/package inventory, and live embedded Chrome navigation/inspection/screenshots/form interaction/tab lifecycle.
 - Not yet certified end-to-end: real-provider specialist collaboration under available live credentials, hours-long autonomous task execution across an app restart, all media download/edit/preview paths, and deployment preparation. These remain explicitly open rather than inferred from unit tests.
+
+
+## 2026-12-26 — Historical regression blockers closed
+
+- Full suite includes and passes both Media Studio preview test files and the plugin-manager shared local gateway integration test. The two historical preview expectation failures and shared-access timeout are no longer reproducible.
+- No tests were weakened. Live media pipeline and third-party provider certification remain distinct open items.
