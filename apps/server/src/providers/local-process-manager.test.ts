@@ -85,6 +85,34 @@ describe('native local process manager', () => {
     await expect(readFile(target, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('exercises the approval HTTP lifecycle without executing rejected or replayed requests', async () => {
+    const { app } = await import('../app');
+    const target = join(root, 'http-approval-fixture.txt');
+    await writeFile(target, 'fixture');
+    const request = () => manager.requestLocalProcessStart({ rootId, cwd: '.', executable: 'rm', args: ['http-approval-fixture.txt'], reason: 'Remove a temporary HTTP approval fixture.' });
+    const rejected = await request();
+    if (rejected.status !== 'approval_required' || !('approvalId' in rejected)) throw new Error('Expected approval request.');
+    const reject = await app.request('/api/approvals/' + rejected.approvalId + '/reject', { method: 'POST' });
+    expect(reject.status).toBe(200);
+    const denied = await app.request('/api/approvals/' + rejected.approvalId + '/approve', { method: 'POST' });
+    expect(denied.status).toBe(400);
+    expect(await readFile(target, 'utf8')).toBe('fixture');
+    const pending = await request();
+    if (pending.status !== 'approval_required' || !('approvalId' in pending)) throw new Error('Expected approval request.');
+    const list = await app.request('/api/approvals');
+    expect((await list.json() as { approvals: Array<{ id: string }> }).approvals.some(a => a.id === pending.approvalId)).toBe(true);
+    const approved = await app.request('/api/approvals/' + pending.approvalId + '/approve', { method: 'POST' });
+    expect(approved.status).toBe(200);
+    const payload = await approved.json() as { process: { processId: string } };
+    const finished = await waitForExit(payload.process.processId);
+    expect(finished.status).toBe('succeeded');
+    await expect(readFile(target, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const replay = await app.request('/api/approvals/' + pending.approvalId + '/approve', { method: 'POST' });
+    expect(replay.status).toBe(400);
+    const history = await app.request('/api/approvals?status=all');
+    expect((await history.json() as { approvals: Array<{ id: string; status: string }> }).approvals.find(a => a.id === pending.approvalId)?.status).toBe('executed');
+  });
+
   it('limits macOS application launching to the approved app list', async () => {
     if (process.platform !== 'darwin') return;
     await expect(manager.startLocalProcess({ rootId, cwd: '.', executable: 'open', args: ['-a','Unknown Test App'], reason: 'Attempt a blocked application launch.' })).rejects.toThrow('approved macOS app list');

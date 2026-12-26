@@ -715,3 +715,9 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Linked interrupted approved runs to a failed approval result so the UI does not imply an operation remains executable or completed.
 - Verification: native process-manager suite 9/9 passed, including a real detached orphan-process recovery test; fresh monorepo TypeScript typecheck and `git diff --check` both passed after the final test addition.
 - Limitations: this is restart cleanup, not transparent continuation/resume of arbitrary processes; child processes still inherit the local OS user's permissions and are not sandboxed.
+
+### 2026-12-26 — Native process approval HTTP lifecycle
+
+- Added an API-level integration test using a temporary approved workspace and real process execution. It checks pending listing, rejection without execution, approval of the requested command, successful completion, replay rejection and recorded history.
+- Verification: focused native process-manager suite passed 10/10. This exercises the HTTP handlers in-process, not a browser-driven UI or a separately running server.
+- Remaining: live browser approval interaction and broader MycoCommander acceptance; process restart cleanup is not transparent resume.
