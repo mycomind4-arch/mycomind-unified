@@ -421,3 +421,9 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Codex runs now receive a private task-filtered skill catalog (maximum eight relevant skills), preserving auth/session continuity and avoiding global skill-context overflow. Global Codex/Agents folders are not modified.
 - Added read-only specialist mode with no MCP tools for safer independent review.
 - Verification: 7 focused tests passed; root typecheck passed. Live specialist spawn remains pending because the Codex provider returned a usage-limit error before spawning.
+
+
+### 2026-12-26 — Conversation task auto-resume
+
+- Added startup recovery for interrupted substantial conversation-agent runs. Tasks resume from durable handoffs without requiring the owner to type “continue”; superseded requests, short chats and pending approvals are excluded.
+- Verification: 18/18 focused chat-routing and continuity tests passed. Project-run recovery, event replay, pause/redirect controls and multi-hour certification remain open.

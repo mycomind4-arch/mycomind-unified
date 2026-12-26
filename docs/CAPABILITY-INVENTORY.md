@@ -622,3 +622,17 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - Codex native specialist delegation is implemented with total and concurrent budgets, role guidance, activity reporting, and a read-only reviewer mode. A live end-to-end specialist spawn remains unverified because the Codex provider refused the smoke test due to its current usage limit; do not claim live certification until it is rerun after the provider reset or through another already-authorized provider.
 - Non-Codex providers currently receive provider-neutral workstream plans and execute sequentially unless their own runtime supports delegation. A cross-provider specialist worker pool is not yet implemented.
 - Specialist file ownership is guided by one-writer-per-file instructions; hard file-level locking is not yet implemented.
+
+
+## 2026-12-26 — Phase 6 conversation task restart recovery (initial implementation)
+
+- Added `recoverInterruptedConversationAgents()` and wired it into server startup after interrupted task handoffs are recovered. It finds substantial conversation `agent_runs` left in `running` state by a server restart, preserves the original task handoff, marks the old run interrupted/failed, and launches a replacement run from the original objective and last durable checkpoint.
+- The recovery path avoids short chat/greeting runs, active in-process conversations, superseded user requests, and conversations with pending owner approvals. It preserves the original provider/model preference and relies on normal provider failover and approval gates. The replacement assistant response is saved to the conversation when complete.
+- Verification: chat/run-routing and continuity-memory suites 18/18 passed, including a simulated restart where a substantial task resumed and delivered an assistant response.
+
+### Phase 6 remaining work
+
+- This initial recovery worker covers conversation-agent runs. Project-run recovery still marks interrupted runs failed rather than resuming them.
+- Conversation activity events are still process-local; a replacement run creates a fresh progress stream rather than replaying the complete pre-restart event history.
+- A distinct pause control, redirect control, and user-visible task queue/history still need implementation. Existing cancellation and durable task handoffs remain available.
+- Multi-hour task budgets and worker lifecycle/health monitoring still need end-to-end validation.

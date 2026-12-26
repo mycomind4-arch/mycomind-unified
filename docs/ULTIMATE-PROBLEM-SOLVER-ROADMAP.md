@@ -622,3 +622,11 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Resolved Codex skill-context overflow by constructing a private per-run Codex home exposing only up to eight task-relevant skill folders while preserving auth/session continuity and sanitizing legacy global MCP/plugin settings. The real owner skill directories are never modified.
 - Verification: 7 focused Codex/filtered-home tests passed and root typecheck passed. Live specialist spawn could not be certified: after the skill-budget issue was removed, the Codex provider returned a usage-limit error with retry time Dec 31, 2026, 2:28 PM.
 - Remaining Phase 5 gaps: live native spawn verification after quota reset; cross-provider specialist execution for non-Codex coordinators; hard file-level edit ownership locks.
+
+
+### 2026-12-26 — Phase 6 conversation task restart recovery
+
+- Server startup now detects interrupted substantial conversation-agent runs, preserves the original task handoff, and automatically starts a replacement run from the last durable checkpoint. The replacement saves its assistant response into the original conversation.
+- Recovery skips short chats, active conversations, superseded requests and tasks with pending owner approvals; provider/model preference is preserved and normal approval/failover controls remain active.
+- Verification: focused chat/run-routing and continuity-memory tests 18/18 passed.
+- Still outstanding: project-run restart recovery, durable replay of previous activity events, explicit pause/redirect controls, visible task queue/history, and multi-hour runtime certification.

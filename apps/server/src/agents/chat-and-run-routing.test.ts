@@ -12,6 +12,8 @@ const tempEnv = vi.hoisted(() => {
 
   process.env.MYCOMIND_HOME = dir;
   process.env.MYCOMIND_DB_PATH = `${dir}/db.sqlite`;
+  process.env.MYCOMIND_APPROVAL_DB_PATH = `${dir}/approvals.sqlite`;
+  process.env.MYCOMIND_APPROVAL_DB = `${dir}/approvals.sqlite`;
   process.env.MYCOMIND_PROJECTS_ROOT = projectsRoot;
   process.env.MYCOMIND_AGY_PATH = fakeAgy;
   return { dir, projectsRoot, invocationsPath, fakeAgy };
@@ -41,9 +43,11 @@ writeDefaultFakeAgy();
 
 import { sqlite } from '../db';
 import { runCodexAdapter } from './codex';
-import { runConversationAgent } from './chat-agent';
+import { recoverInterruptedConversationAgents, runConversationAgent } from './chat-agent';
+import { startAgentRun } from '../agent-performance';
+import { createTaskHandoff } from '../continuity-memory';
 import { readConversationActivity } from '../conversation-activity';
-import { createConversation } from '../ai-provider';
+import { createConversation, listConversationMessages, saveConversationMessage } from '../ai-provider';
 import { createAgentProfile } from './agent-config';
 import { prepareAgentTeam } from '../agent-team-bridge';
 import { getRun, getRunEvents, startRun } from '../run-manager';
@@ -165,13 +169,35 @@ rl.on('line', (line) => {
     expect(result.provider).toBe('antigravity');
     const call = readCalls()[0];
     expect(call.prompt).toContain('ACTIVE AGENT IDENTITY: Research Specialist (profile v1)');
-    expect(call.prompt).toContain('ROLE: research. PREFERRED MODEL: gpt-5.6-luna. REASONING: high. MAX SPECIALISTS: 1. TIME BUDGET: 10 minutes.');
+    expect(call.prompt).toContain('ROLE: research. PREFERRED MODEL: gpt-5.6-luna (owner-profile). REASONING: high. MAX SPECIALISTS: 1. TIME BUDGET: 10 minutes.');
     expect(call.prompt).toContain('distinguish fact from inference');
     const agentMemory = sqlite.prepare("SELECT scope_type,scope_id,confidence,source FROM durable_memories WHERE scope_type='agent' AND scope_id=? AND source='agent_conversation_checkpoint'").get(profile.id) as { scope_type: string; scope_id: string; confidence: string; source: string };
     expect(agentMemory).toMatchObject({ scope_type: 'agent', scope_id: profile.id, confidence: 'unverified', source: 'agent_conversation_checkpoint' });
     const runMetrics = sqlite.prepare('SELECT agent_id,provider,model,task_class,status,duration_ms FROM agent_runs WHERE conversation_id=?').get(conversation.id) as any;
     expect(runMetrics).toMatchObject({ agent_id: profile.id, provider: 'antigravity', model: 'gpt-5.6-luna', task_class: 'research', status: 'succeeded' });
     expect(runMetrics.duration_ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('automatically resumes an interrupted substantial conversation task after server restart', async () => {
+    const conversation = createConversation('Restart recovery');
+    const originalObjective = 'Build a small landing page and verify it with the available checks.';
+    saveConversationMessage(conversation.id, 'user', originalObjective, 'gpt-6-luna', null);
+    const oldRunId = startAgentRun({ agentId: 'main', conversationId: conversation.id, provider: 'antigravity', model: 'gpt-6-luna', taskClass: 'implementation', maxConcurrentAgents: 2, maxSpecialists: 1 });
+    const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: conversation.id, title: 'Build a small landing page', objective: originalObjective, status: 'active' });
+
+    expect(recoverInterruptedConversationAgents()).toBe(1);
+    expect((sqlite.prepare('SELECT status FROM agent_runs WHERE id=?').get(oldRunId) as { status: string }).status).toBe('failed');
+
+    let messages = listConversationMessages(conversation.id);
+    for (let attempt = 0; attempt < 200 && !messages.some(message => message.role === 'assistant'); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      messages = listConversationMessages(conversation.id);
+    }
+    expect(messages.some(message => message.role === 'assistant' && message.content.includes('Antigravity reply'))).toBe(true);
+    const recoveryCall = readCalls().find(call => call.prompt.includes('RESUME AFTER MYCOMIND SERVER RESTART'));
+    expect(recoveryCall?.prompt).toContain(originalObjective);
+    const resumedHandoff = sqlite.prepare('SELECT id,resumed_from FROM task_handoffs WHERE workspace_id=? AND id<>? ORDER BY created_at DESC LIMIT 1').get(conversation.id, handoff.id) as { id: string; resumed_from: string | null };
+    expect(resumedHandoff.resumed_from).toBe(handoff.id);
   });
 
   it('preserves the active agent identity and mandate when Codex team setup succeeds', async () => {
@@ -205,11 +231,11 @@ rl.on('line', (line) => {
     const result = await runConversationAgent(conversation.id, 'Research the legal requirements and cite controlling authorities.');
     expect(result.provider).toBe('codex');
     expect(capturedPrompt).toContain('ACTIVE AGENT IDENTITY: Legal Research Specialist (profile v1)');
-    expect(capturedPrompt).toContain('ROLE: research. PREFERRED MODEL: gpt-6-luna. REASONING: high.');
+    expect(capturedPrompt).toContain('ROLE: research. PREFERRED MODEL: gpt-6-luna (owner-profile). REASONING: high.');
     expect(capturedPrompt).toContain('You are a careful legal research specialist.');
     expect(capturedPrompt).toContain('TEAM COORDINATOR INSTRUCTIONS');
     expect(capturedPrompt).toContain('OWNER-APPROVED ARCHITECTURE CONTEXT');
-    expect(prepareAgentTeam).toHaveBeenCalledWith(expect.any(String), 'Research the legal requirements and cite controlling authorities.', { activeAgentId: profile.id, maxSpecialists: 1 });
+    expect(prepareAgentTeam).toHaveBeenCalledWith(expect.any(String), 'Research the legal requirements and cite controlling authorities.', { activeAgentId: profile.id, maxSpecialists: 1, materialize: true });
   });
 
   it('fails over chat from Codex to Antigravity, persists session continuity, and uses real newlines', async () => {

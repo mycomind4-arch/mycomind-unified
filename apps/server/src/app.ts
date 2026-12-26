@@ -2,7 +2,7 @@ import { getResearchReport, listResearchReports } from './research-library';
 import { crawlMediaInput, resolveMediaPreview, openMediaPreview, startTimelineRender } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
-import { cancelConversationAgent, runConversationAgent } from './agents/chat-agent';
+import { cancelConversationAgent, recoverInterruptedConversationAgents, runConversationAgent } from './agents/chat-agent';
 import { createAgentProfile, getAgentProfile, listAgentProfiles, updateAgentProfile } from './agents/agent-config';
 import { getCodingProviderStatus } from './agents/provider-router';
 import { beginAntigravityLogin, cancelAntigravityLogin, createAntigravityAccount, getAntigravityLoginState, listAntigravityAccounts, removeAntigravityAccount, renameAntigravityAccount, selectAntigravityAccount, submitAntigravityAuthorizationCode } from './agents/antigravity-accounts';
@@ -280,6 +280,7 @@ app.get('/api/web-search', async c => {
 // Any task left active by the previous backend process becomes a durable paused handoff.
 recoverInterruptedTaskHandoffs();
 recoverInterruptedRuns();
+recoverInterruptedConversationAgents();
 // The API is loopback-only, but browsers can still attempt cross-origin requests
 // against localhost. Accept browser-originated traffic only from the configured UI.
 const trustedWebOrigins = new Set([

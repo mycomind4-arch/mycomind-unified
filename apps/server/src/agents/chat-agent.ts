@@ -4,6 +4,8 @@ import { assembleAgentContext, createAgentContextSections } from '../agent-conte
 import { resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { sqlite } from '../db';
+import { listConversationMessages, saveConversationMessage } from '../ai-provider';
+import { getApprovals } from '../approval-manager';
 import { runCodingAgentWithFailover } from './provider-router';
 import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey } from './antigravity-accounts';
 import { getProviderCooldown, type CodingProvider } from './provider-health';
@@ -315,4 +317,81 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     activeConversationControllers.delete(id);
     activeConversations.delete(id);
   }
+}
+
+/**
+ * Resume substantial conversation assignments that were still running when the
+ * previous server process stopped. The original user message and task handoff
+ * remain the source of truth; a new agent run resumes from that durable context.
+ */
+export function recoverInterruptedConversationAgents(): number {
+  const interrupted = sqlite.prepare(`SELECT id,conversation_id,provider,model,task_class,started_at
+    FROM agent_runs WHERE status='running' AND conversation_id IS NOT NULL ORDER BY started_at DESC`).all() as Array<{
+      id: string; conversation_id: string; provider: string; model: string | null; task_class: string; started_at: string;
+    }>;
+  if (!interrupted.length) return 0;
+  let pendingApprovals: Array<{ conversation_id?: string | null }>;
+  try { pendingApprovals = getApprovals('pending'); }
+  catch (error) {
+    console.warn('[conversation-recovery] Approval state unavailable; interrupted tasks will not be auto-resumed.', error instanceof Error ? error.message : error);
+    return 0;
+  }
+  const seenConversations = new Set<string>();
+  let resumed = 0;
+  for (const run of interrupted) {
+    const failInterruptedRun = (reason: string) => finishAgentRun(run.id, {
+      status: 'failed', provider: run.provider, model: run.model || undefined,
+      durationMs: Math.max(0, Date.now() - Date.parse(run.started_at)), error: reason
+    });
+    if (activeConversations.has(run.conversation_id)) continue;
+    if (seenConversations.has(run.conversation_id)) {
+      failInterruptedRun('A newer conversation run superseded this interrupted run.');
+      continue;
+    }
+    seenConversations.add(run.conversation_id);
+    if (['simple','simple-chat','greeting'].includes(run.task_class)) {
+      failInterruptedRun('Backend restarted during a short conversational response; no autonomous work was resumed.');
+      continue;
+    }
+    if (pendingApprovals.some(approval => approval.conversation_id === run.conversation_id)) {
+      failInterruptedRun('The interrupted task is waiting for an owner approval. Its handoff is retained; no duplicate action was started.');
+      continue;
+    }
+    const messages = listConversationMessages(run.conversation_id);
+    const latestUser = [...messages].reverse().find(message => message.role === 'user');
+    if (!latestUser || Date.parse(latestUser.created_at) > Date.parse(run.started_at) + 1000) {
+      failInterruptedRun('The conversation changed after this run started; automatic resume was skipped to avoid executing a superseded request.');
+      continue;
+    }
+    const handoff = listTaskHandoffs({ workspaceType: 'conversation', workspaceId: run.conversation_id, limit: 30 })
+      .find(task => ['active','paused','blocked','failed'].includes(task.status));
+    const objective = String(handoff?.objective || latestUser.content).slice(0, 24_000);
+    if (!objective.trim()) {
+      failInterruptedRun('No durable task objective was available to resume.');
+      continue;
+    }
+    const supportedProvider = ['codex','antigravity','gemini-cli','ollama'].includes(run.provider)
+      ? run.provider as CodingProvider : undefined;
+    const model = run.model || latestUser.model || 'gpt-6-luna';
+    const resumePrompt = [
+      'RESUME AFTER MYCOMIND SERVER RESTART',
+      'The owner already authorized the original assignment. Do not ask them to type continue.',
+      'Original user objective:', objective,
+      'Inspect the current conversation workspace and the previous durable task handoff. Continue from the last recorded checkpoint, preserve completed work, and do not repeat completed steps unnecessarily.',
+      'Stay within the original approved scope. Consequential external, destructive, publication, or cost-incurring actions still require their normal approval. Verify the result before declaring completion.'
+    ].join('\n\n');
+    failInterruptedRun('MycoMind restarted during this assignment. A new background run is resuming it from the durable task handoff.');
+    resumed += 1;
+    void (async () => {
+      try {
+        const result = await runConversationAgent(run.conversation_id, resumePrompt, model, run.task_class.includes('research'), supportedProvider);
+        saveConversationMessage(run.conversation_id, 'assistant', result.answer,
+          result.provider === 'local-greeting' ? null : model, result.provider);
+      } catch (error) {
+        publishConversationFailure(run.conversation_id, `Automatic task recovery failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    })();
+  }
+  if (resumed) console.info(`[conversation-recovery] Resumed ${resumed} interrupted conversation task(s).`);
+  return resumed;
 }

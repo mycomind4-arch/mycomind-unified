@@ -49,3 +49,10 @@ Use the first-party `mycomind_local_process_*` tools for authorized local develo
 Use `mycomind_local_process_start` to start work, `mycomind_local_process_status` to inspect output/status, `mycomind_local_process_list` to review recent sessions, and `mycomind_local_process_stop` to cancel a running process. Destructive, external-network, publication, and system-changing commands create an exact-command approval request; do not attempt to bypass it. High-risk approval execution is handled through MycoMind Approvals. Process output and metadata are persisted in the local database; if the server restarts before a child exits, its session is marked `interrupted` and any linked approval is failed rather than falsely reported as complete. Background process continuation/resume across restarts is not yet guaranteed.
 
 Important boundary: the command interface constrains executable, arguments, working directory, and approval, but it is not an operating-system sandbox. Child processes inherit the local user's permissions. Do not claim that filesystem access is OS-isolated; never run commands outside the approved project scope, and require explicit approval for destructive or external actions.
+
+
+## Long-running conversation tasks and restart recovery
+
+Substantial conversation assignments create durable `agent_runs` records and task handoffs. On server startup, MycoMind marks interrupted handoffs paused and calls `recoverInterruptedConversationAgents()`. Eligible non-trivial tasks are automatically resumed from the latest user objective and previous durable handoff; the original user message remains the source of truth, and completed work must be inspected before continuing. Short chats, superseded requests, and conversations with pending owner approvals are not auto-resumed. Do not ask the owner to type “continue” merely because the server restarted. Existing approval gates still apply.
+
+The recovery worker currently covers conversation-agent runs. Project-run recovery, durable replay of old conversation-activity events, and separate pause/redirect controls remain distinct work; do not claim those are complete.
