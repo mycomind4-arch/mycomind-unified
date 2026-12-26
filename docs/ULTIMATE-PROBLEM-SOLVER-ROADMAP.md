@@ -721,3 +721,8 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added an API-level integration test using a temporary approved workspace and real process execution. It checks pending listing, rejection without execution, approval of the requested command, successful completion, replay rejection and recorded history.
 - Verification: focused native process-manager suite passed 10/10. This exercises the HTTP handlers in-process, not a browser-driven UI or a separately running server.
 - Remaining: live browser approval interaction and broader MycoCommander acceptance; process restart cleanup is not transparent resume.
+
+### 2026-12-26 — Native process cancellation UI
+
+- The Approvals view now exposes the existing cancellation action for executing native local processes as well as workspace checks, using the same cancellation endpoint.
+- This is a UI wiring change; live browser interaction remains to be verified. No broader MycoCommander certification is claimed.
