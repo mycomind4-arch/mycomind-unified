@@ -30,3 +30,7 @@ backend/data/
 
 # Large upstream research checkouts are local staging only; provenance is tracked in docs.
 third_party/research-checkouts/
+
+# Third-party candidate source checkouts are local staging only; keep integration guidance tracked.
+third_party/integration-candidates/*/
+!third_party/integration-candidates/INTEGRATION-GUIDE.md
