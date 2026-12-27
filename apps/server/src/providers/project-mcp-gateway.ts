@@ -1,3 +1,5 @@
+import { inspectApprovedDeletion } from './local-filesystem';
+import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
@@ -61,6 +63,7 @@ const filesystemTools = [
   { name: 'mycomind_filesystem_create_directory', description: 'Create one directory level inside a root explicitly granted read-write access.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, path: { type: 'string' } }, required: ['rootId','path'], additionalProperties: false } },
   { name: 'mycomind_filesystem_move_file', description: 'Move a regular file within the same approved read-write root. Destination must not already exist.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, fromPath: { type: 'string' }, toPath: { type: 'string' } }, required: ['rootId','fromPath','toPath'], additionalProperties: false } },
   { name: 'mycomind_filesystem_search', description: 'Search filenames inside an owner-approved folder. Optional text search scans only bounded UTF-8 text files, skips symlinks, credentials, dependency/build folders, and returns bounded snippets.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, query: { type: 'string', minLength: 1, maxLength: 200 }, path: { type: 'string' }, includeContent: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, required: ['rootId','query'], additionalProperties: false } },
+  { name: 'mycomind_filesystem_delete_file', description: 'Request owner approval to permanently delete one regular file in an approved read-write root. No deletion occurs until approved.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, path: { type: 'string' }, reason: { type: 'string', minLength: 12 } }, required: ['rootId','path','reason'], additionalProperties: false } },
   { name: 'mycomind_filesystem_copy_file', description: 'Copy one regular file within the same approved read-write root, up to 50 MB. Destination must not exist; symlinks are not followed.', inputSchema: { type: 'object', properties: { rootId: { type: 'string' }, fromPath: { type: 'string' }, toPath: { type: 'string' } }, required: ['rootId','fromPath','toPath'], additionalProperties: false } }
 ];
 
@@ -519,6 +522,13 @@ async function callTaskHandoffTool(name: string, args: Record<string, unknown>) 
 
 async function callFilesystemTool(name: string, args: Record<string, unknown>) {
   switch (name) {
+    case 'mycomind_filesystem_delete_file': {
+      const reason = String(args.reason || '');
+      if (reason.length < 12 || reason.length > 1000) throw new Error('Provide a reason between 12 and 1000 characters.');
+      const snapshot = await inspectApprovedDeletion(String(args.rootId || ''), String(args.path || ''));
+      const approval = createToolApproval({ toolName: 'mycomind_filesystem_delete_file', risk: 'high', description: 'Permanently delete ' + snapshot.path, reason, args: snapshot, conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined, projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined });
+      return { status: 'approval_required', approvalId: approval.id, message: 'No file was deleted. Review this exact action in Approvals.' };
+    }
     case 'mycomind_filesystem_list_roots': return listApprovedFilesystemRoots();
     case 'mycomind_filesystem_list_directory': return listApprovedDirectory(String(args.rootId || ''), String(args.path || ''));
     case 'mycomind_filesystem_read_file': return await readApprovedFile(String(args.rootId || ''), String(args.path || ''));

@@ -288,3 +288,23 @@ export async function createApprovedBinaryFile(rootId: string, relativePath: str
     await handle?.close().catch(() => {});
   }
 }
+
+/** Snapshot a regular file for an exact, owner-approved deletion. */
+export async function inspectApprovedDeletion(rootId: string, path: string) {
+  const root = rootById(rootId, true);
+  const target = relativeTarget(root, path);
+  const { info } = await assertExistingInside(root, target);
+  if (!info.isFile()) throw new Error('Only regular files can be deleted.');
+  return { rootId, path, device: String(info.dev), inode: String(info.ino), size: info.size, modified: info.mtimeMs };
+}
+
+/** Called only by the approval executor; refuse if the file changed since review. */
+export async function executeApprovedDeletion(snapshot: Awaited<ReturnType<typeof inspectApprovedDeletion>>) {
+  const current = await inspectApprovedDeletion(snapshot.rootId, snapshot.path);
+  if (JSON.stringify(current) !== JSON.stringify(snapshot)) throw new Error('File changed since approval was requested; request a new approval.');
+  const root = rootById(snapshot.rootId, true);
+  const target = relativeTarget(root, snapshot.path);
+  await assertParentInside(root, target);
+  await unlink(target);
+  return { deleted: snapshot.path };
+}

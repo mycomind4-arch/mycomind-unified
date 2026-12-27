@@ -74,7 +74,7 @@ export async function* runAntigravityAdapter(
       'mycomind_filesystem_write_file',
       'mycomind_filesystem_create_file',
       'mycomind_filesystem_create_directory',
-      'mycomind_filesystem_move_file',
+      'mycomind_filesystem_move_file', 'mycomind_filesystem_copy_file', 'mycomind_filesystem_search', 'mycomind_filesystem_delete_file',
       'mycomind_memory_search',
       'mycomind_memory_save',
       'mycomind_web_search',

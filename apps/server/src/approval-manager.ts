@@ -1,3 +1,4 @@
+import { executeApprovedDeletion, inspectApprovedDeletion } from './providers/local-filesystem';
 import { callPluginTool, callProjectMcpTool, getPluginTools } from './plugin-manager';
 import { classifyConnectedToolRisk, toolSchemaFingerprint } from './tool-risk';
 import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getToolApproval, listToolApprovals, transitionToolApproval } from './approval-store';
@@ -55,6 +56,19 @@ export async function approveAndExecute(id: string) {
   if (row.status !== 'pending') throw new Error('This approval is no longer pending.');
   if (row.expires_at <= new Date().toISOString()) { expireToolApproval(id); throw new Error('This approval request expired. Ask the agent to submit it again.'); }
   if (!transitionToolApproval(id, 'pending', 'approved', true)) throw new Error('This approval expired or was already decided.');
+  if (row.tool_name === 'mycomind_filesystem_delete_file') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('Deletion approval could not be consumed.');
+    try {
+      const snapshot = JSON.parse(row.args_json) as Awaited<ReturnType<typeof inspectApprovedDeletion>>;
+      const result = await executeApprovedDeletion(snapshot);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Deletion failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
   if (row.tool_name === 'mycomind_workspace_run_check') {
     if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This workspace check approval could not be consumed.');
     try {
