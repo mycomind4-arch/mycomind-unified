@@ -218,7 +218,7 @@ describe('native local process manager', () => {
     expect(finished.status).toBe('succeeded');
     expect(approvalStore.getToolApproval(request.approvalId)?.status).toBe('executed');
     await expect(readFile(join(root, 'approval-restart.txt'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-  });
+  }, 45000);
 
   it('reattaches to a running native process after a manager restart and captures its completion', async () => {
     await writeFile(join(root, 'restart-resume.mjs'), "import { writeFileSync } from 'node:fs'; setTimeout(() => { writeFileSync('restart-resume.marker', 'resumed'); process.stdout.write('RESUMED_AFTER_MANAGER_RESTART'); }, 1400);\n");

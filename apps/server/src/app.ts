@@ -29,6 +29,7 @@ import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTool
 import { requestConnectedToolApproval } from './tool-risk';
 import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunMetrics, recordAgentFeedback } from './agent-performance';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
+import { resolveSseCursor } from './sse-cursor';
 import { callSecurityWorkbenchTool } from './providers/security-workbench';
 import { connectLiteLLM, disconnectLiteLLM, litellmStatus } from './providers/litellm-gateway';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
@@ -884,7 +885,7 @@ app.post('/api/conversations/:id/cancel', (c) => {
 app.get('/api/conversations/:id/events', (c) => {
   const id = c.req.param('id');
   if (!getConversation(id)) return c.json({ error: 'Conversation not found.' }, 404);
-  const after = Math.max(0, Number(c.req.query('after') || 0));
+  const after = resolveSseCursor(c.req.query('after'), c.req.header('last-event-id'));
   return streamSSE(c, async (stream) => {
     let lastSeq = Number.isFinite(after) ? after : 0;
     let idlePolls = 0;
@@ -1202,7 +1203,7 @@ app.get('/api/runs/:id/events', (c) => {
   if (!getRun(id)) return c.json({ error: 'Run not found.' }, 404);
   return streamSSE(c, async (stream) => {
     let aborted = false;
-    let lastSeq = 0;
+    let lastSeq = resolveSseCursor(c.req.query('after'), c.req.header('last-event-id'));
     stream.onAbort(() => { aborted = true; });
     while (!aborted) {
       const events = getRunEvents(id, lastSeq);
