@@ -313,10 +313,18 @@ case "input":
     guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20 else {
         emit(["ok": false, "error": "Window index must be between 0 and 19."], exitCode: 2)
     }
-    guard let app = runningApplication(requestedName),
-          app.isActive,
-          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
-        emit(["ok": false, "error": "The target app must be frontmost before approved keyboard or mouse input."], exitCode: 1)
+    guard let app = runningApplication(requestedName) else {
+        emit(["ok": false, "error": "The requested application is not running."], exitCode: 1)
+    }
+    if !app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+        _ = app.activate(options: [.activateIgnoringOtherApps])
+        for _ in 0..<20 {
+            if app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { break }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+    guard app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+        emit(["ok": false, "error": "macOS did not bring the approved target app to the foreground. No input was sent."], exitCode: 1)
     }
     let windows = children(AXUIElementCreateApplication(app.processIdentifier))
     guard windowIndex < windows.count else { emit(["ok": false, "error": "The inspected window no longer exists."], exitCode: 1) }
