@@ -1,5 +1,5 @@
 import { inspectApprovedDeletion } from './local-filesystem';
-import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp } from './native-desktop-control';
+import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, inspectNativeDesktopWindowTree, pressNativeDesktopElement } from './native-desktop-control';
 import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
@@ -391,14 +391,66 @@ const nativeDesktopTools = [
   { name: 'mycomind_desktop_apps_list', description: 'List running macOS desktop applications and identify the frontmost app. Read-only metadata; does not capture screen contents or send input.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_desktop_app_inspect', description: 'Inspect whether one allowlisted macOS app is running and read its process ID, bundle ID and foreground state. Window-level inspection requires macOS Accessibility permission; does not capture screen contents or send input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
   { name: 'mycomind_desktop_app_open', description: 'Launch or open one explicitly allowlisted macOS desktop application. This does not click, type, submit forms, or access app content.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
-  { name: 'mycomind_desktop_app_activate', description: 'Bring one explicitly allowlisted macOS desktop application to the foreground. This does not send keyboard or mouse input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } }
+  { name: 'mycomind_desktop_app_activate', description: 'Bring one explicitly allowlisted macOS desktop application to the foreground. This does not send keyboard or mouse input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
+  { name: 'mycomind_desktop_accessibility_status', description: 'Check whether the dedicated MycoMind Desktop Bridge has macOS Accessibility permission. Does not trigger a permission prompt or change settings.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_desktop_window_inspect', description: 'Read the accessibility tree for windows of one allowlisted running macOS app. Password field values are never read; output is bounded by window, depth and element limits. Read-only; no click or keyboard input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
+  { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } }
 ];
+
+function resolveInspectedDesktopControl(tree: Record<string, unknown>, path: number[]) {
+  const windows = Array.isArray(tree.windows) ? tree.windows as Array<Record<string, unknown>> : [];
+  const windowNode = windows[path[0]];
+  let node: Record<string, unknown> | undefined = windowNode;
+  if (!node) throw new Error('That window path is no longer present. Inspect the app again.');
+  for (const index of path.slice(1)) {
+    const childNodes: Array<Record<string, unknown>> = Array.isArray(node.children) ? node.children as Array<Record<string, unknown>> : [];
+    node = childNodes[index];
+    if (!node) throw new Error('That control path is not present in the bounded accessibility tree. Inspect a different control.');
+  }
+  const role = String(node.role || '');
+  const allowedRoles = new Set(['AXButton','AXCheckBox','AXRadioButton','AXPopUpButton','AXMenuButton','AXMenuItem','AXTab','AXLink','AXDisclosureTriangle']);
+  const actions = Array.isArray(node.actions) ? node.actions.map(String) : [];
+  if (!allowedRoles.has(role) || !actions.includes('AXPress')) throw new Error('Only an explicitly pressable button, checkbox, radio, menu item, tab or link can be requested.');
+  return {
+    role,
+    title: String(node.title || ''),
+    label: String(node.label || ''),
+    help: String(node.help || ''),
+    identifier: String(node.identifier || ''),
+    windowTitle: String(windowNode.title || ''),
+    windowIdentifier: String(windowNode.identifier || '')
+  };
+}
 
 async function callNativeDesktopTool(name: string, args: Record<string, unknown>) {
   if (name === 'mycomind_desktop_apps_list') return listNativeDesktopApps();
   if (name === 'mycomind_desktop_app_inspect') return inspectNativeDesktopApp(String(args.app || ''));
   if (name === 'mycomind_desktop_app_open') return openNativeDesktopApp(String(args.app || ''));
   if (name === 'mycomind_desktop_app_activate') return activateNativeDesktopApp(String(args.app || ''));
+  if (name === 'mycomind_desktop_accessibility_status') return getNativeDesktopAccessibilityStatus();
+  if (name === 'mycomind_desktop_window_inspect') return inspectNativeDesktopWindowTree(String(args.app || ''));
+  if (name === 'mycomind_desktop_element_press') {
+    const reason = String(args.reason || '').trim();
+    if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this desktop control needs to be pressed (12–1000 characters).');
+    const app = String(args.app || '');
+    const path = Array.isArray(args.path) ? args.path.map(Number) : [];
+    if (path.length < 2 || path.length > 8 || path.some(value => !Number.isInteger(value) || value < 0 || value > 29)) {
+      throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
+    }
+    const tree = await inspectNativeDesktopWindowTree(app);
+    if (tree.ok !== true) throw new Error(String(tree.message || 'Desktop accessibility inspection is unavailable.'));
+    const fingerprint = resolveInspectedDesktopControl(tree, path);
+    const approval = createToolApproval({
+      toolName: 'mycomind_desktop_element_press',
+      risk: 'high',
+      description: 'Press one inspected ' + fingerprint.role + ' control in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + path.join(', ') + '].',
+      reason,
+      args: { app, path, fingerprint },
+      conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined,
+      projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
+    });
+    return { status: 'approval_required', approvalId: approval.id, message: 'No desktop control was activated. Review the exact app and accessibility path in Approvals.' };
+  }
   throw new Error('Unknown native desktop operation.');
 }
 

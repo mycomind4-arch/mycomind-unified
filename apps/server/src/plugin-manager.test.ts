@@ -150,6 +150,9 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_inspect');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_open');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_activate');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_accessibility_status');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_window_inspect');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_element_press');
 
       const desktopInventory = await gateway.client.callTool({ name: 'mycomind_desktop_apps_list', arguments: {} });
       expect(desktopInventory.isError).not.toBe(true);

@@ -3,13 +3,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 
-const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn() }));
+const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn(), pressDesktopElement: vi.fn() }));
 vi.mock('./workspace-checks', () => ({
   startApprovedWorkspaceCheck: mocks.startWorkspaceCheck,
   getWorkspaceCheckProcess: mocks.getWorkspaceCheckProcess,
   cancelWorkspaceCheckProcess: mocks.cancelWorkspaceCheckProcess
 }));
 vi.mock('./plugin-manager', () => ({ callPluginTool: mocks.callPluginTool }));
+vi.mock('./providers/native-desktop-control', () => ({ pressNativeDesktopElement: mocks.pressDesktopElement }));
 
 const approvalDbPath = join(tmpdir(), 'mycomind-approval-manager-test-' + process.pid + '-' + Date.now() + '.sqlite');
 process.env.MYCOMIND_APPROVAL_DB = approvalDbPath;
@@ -21,9 +22,42 @@ beforeEach(() => {
   mocks.getWorkspaceCheckProcess.mockReset();
   mocks.cancelWorkspaceCheckProcess.mockReset();
   mocks.callPluginTool.mockReset();
+  mocks.pressDesktopElement.mockReset();
 });
 
 describe('approval manager for native workspace checks', () => {
+  it('executes one exact desktop accessibility press only after owner approval', async () => {
+    mocks.pressDesktopElement.mockResolvedValue({ app: 'Finder', path: [0, 1], action: 'AXPress', performed: true });
+    const fingerprint = { role: 'AXButton', title: 'Open', label: '', help: '', identifier: 'open-button', windowTitle: 'Finder', windowIdentifier: '' };
+    const row = store.createToolApproval({
+      toolName: 'mycomind_desktop_element_press',
+      risk: 'high',
+      description: 'Press one Finder toolbar control at [0, 1].',
+      reason: 'The owner asked MycoMind to activate this exact Finder control.',
+      args: { app: 'Finder', path: [0, 1], fingerprint }
+    });
+    const result = await manager.approveAndExecute(row.id);
+    expect(mocks.pressDesktopElement).toHaveBeenCalledTimes(1);
+    expect(mocks.pressDesktopElement).toHaveBeenCalledWith('Finder', [0, 1], fingerprint);
+    expect(result.approval?.status).toBe('executed');
+    expect(result.approval?.result_json).toContain('AXPress');
+    await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
+    expect(mocks.pressDesktopElement).toHaveBeenCalledTimes(1);
+  });
+
+  it('never executes a rejected desktop accessibility press', async () => {
+    const row = store.createToolApproval({
+      toolName: 'mycomind_desktop_element_press',
+      risk: 'high',
+      description: 'Press one Finder toolbar control.',
+      reason: 'Verify rejected desktop controls never execute.',
+      args: { app: 'Finder', path: [0, 1], fingerprint: { role: 'AXButton', title: 'Open', label: '', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '' } }
+    });
+    store.transitionToolApproval(row.id, 'pending', 'rejected', true);
+    await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
+    expect(mocks.pressDesktopElement).not.toHaveBeenCalled();
+  });
+
   it('consumes a one-time approval before running the fixed workspace check', async () => {
     mocks.startWorkspaceCheck.mockImplementation(async (check: string, approvalId: string, onComplete: (result: { check: string; status: 'passed'|'failed'|'cancelled'; exitCode: number|null; durationMs: number; output: string }) => void) => {
       const result = { check, status: 'passed' as const, exitCode: 0, durationMs: 18, output: 'typecheck passed' };

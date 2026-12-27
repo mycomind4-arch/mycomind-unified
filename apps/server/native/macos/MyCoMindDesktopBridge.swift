@@ -1,0 +1,160 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+func emit(_ object: [String: Any], exitCode: Int32 = 0) -> Never {
+    let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+    FileHandle.standardOutput.write(data)
+    FileHandle.standardOutput.write(Data([0x0A]))
+    exit(exitCode)
+}
+
+func accessibilityTrusted() -> Bool { AXIsProcessTrusted() }
+
+func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+    if let string = value as? String { return string }
+    if let number = value as? NSNumber { return number.stringValue }
+    return nil
+}
+
+func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+          let result = value,
+          CFGetTypeID(result) == AXUIElementGetTypeID() else { return nil }
+    return (result as! AXUIElement)
+}
+
+func children(_ element: AXUIElement) -> [AXUIElement] {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
+          let array = value as? [AXUIElement] else { return [] }
+    return array
+}
+
+func actions(_ element: AXUIElement) -> [String] {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(element, &names) == .success, let names else { return [] }
+    return names as! [String]
+}
+
+struct TreeBudget { var remaining = 250 }
+
+func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: inout TreeBudget) -> [String: Any] {
+    if budget.remaining <= 0 { return ["truncated": true] }
+    budget.remaining -= 1
+    let role = stringAttribute(element, kAXRoleAttribute as String) ?? "Unknown"
+    let title = stringAttribute(element, kAXTitleAttribute as String)
+    let label = stringAttribute(element, kAXDescriptionAttribute as String)
+    let help = stringAttribute(element, kAXHelpAttribute as String)
+    let identifier = stringAttribute(element, "AXIdentifier")
+    let subrole = stringAttribute(element, kAXSubroleAttribute as String)
+    var result: [String: Any] = ["path": path, "role": role, "actions": actions(element).filter { ["AXPress", "AXRaise", "AXShowMenu"].contains($0) }]
+    if let title, !title.isEmpty { result["title"] = String(title.prefix(160)) }
+    if let label, !label.isEmpty { result["label"] = String(label.prefix(160)) }
+    if let help, !help.isEmpty { result["help"] = String(help.prefix(160)) }
+    if let identifier, !identifier.isEmpty { result["identifier"] = String(identifier.prefix(160)) }
+    if subrole == "AXSecureTextField" { result["valueRedacted"] = true }
+    if depth < 5 && budget.remaining > 0 {
+        let childElements = children(element)
+        if !childElements.isEmpty {
+            result["children"] = childElements.prefix(30).enumerated().map { index, child in
+                inspectElement(child, path: path + [index], depth: depth + 1, budget: &budget)
+            }
+            if childElements.count > 30 { result["childrenTruncated"] = true }
+        }
+    } else { result["childrenTruncated"] = true }
+    return result
+}
+
+func runningApplication(_ requestedName: String) -> NSRunningApplication? {
+    NSWorkspace.shared.runningApplications.first { $0.localizedName == requestedName || $0.bundleIdentifier == requestedName }
+}
+
+let allowedAppNames: Set<String> = [
+    "Google Chrome", "Safari", "Firefox", "Visual Studio Code", "Xcode",
+    "Finder", "Preview", "Terminal", "TextEdit", "Activity Monitor",
+    "Notes", "Calendar", "Mail", "Pages", "Numbers", "Keynote", "Photos", "Music"
+]
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+guard let command = arguments.first else { emit(["ok": false, "error": "Missing command. Use status or inspect."], exitCode: 2) }
+
+switch command {
+case "status":
+    let trusted = accessibilityTrusted()
+    emit(["ok": true, "platform": "macos", "accessibilityTrusted": trusted, "permission": trusted ? "granted" : "required", "helperBundleIdentifier": Bundle.main.bundleIdentifier ?? "unknown"])
+case "inspect":
+    guard arguments.count >= 2 else { emit(["ok": false, "error": "inspect requires an allowlisted app name."], exitCode: 2) }
+    guard allowedAppNames.contains(arguments[1]) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MycoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    let requestedName = arguments[1]
+    guard let app = runningApplication(requestedName) else { emit(["ok": true, "app": requestedName, "running": false, "windows": [] as [Any]]) }
+    let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    let windowElements = children(appElement)
+    let windowResults = windowElements.prefix(20).enumerated().map { index, window in
+        var budget = TreeBudget()
+        return inspectElement(window, path: [index], depth: 0, budget: &budget)
+    }
+    emit(["ok": true, "app": requestedName, "running": true, "pid": app.processIdentifier, "bundleIdentifier": app.bundleIdentifier ?? "", "frontmost": app.isActive, "windowCount": windowElements.count, "windows": windowResults, "limits": ["maxWindows": 20, "maxDepth": 5, "maxElementsPerWindow": 250]])
+case "press":
+    guard arguments.count >= 4 else { emit(["ok": false, "error": "press requires an allowlisted app name, accessibility path and inspected fingerprint."], exitCode: 2) }
+    let requestedName = arguments[1]
+    guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MycoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    let path = arguments[2].split(separator: ",").compactMap { Int($0) }
+    guard let fingerprintData = Data(base64Encoded: arguments[3]),
+          let expected = (try? JSONSerialization.jsonObject(with: fingerprintData)) as? [String: String] else {
+        emit(["ok": false, "error": "The inspected accessibility fingerprint is invalid."], exitCode: 2)
+    }
+    guard path.count >= 2 && path.count <= 8 && path.allSatisfy({ $0 >= 0 && $0 <= 1000 }) else {
+        emit(["ok": false, "error": "The accessibility path is invalid or exceeds its bounds."], exitCode: 2)
+    }
+    guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
+    let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    let windowElements = children(appElement)
+    guard path[0] < windowElements.count else { emit(["ok": false, "error": "The window index is no longer valid. Inspect the app again."], exitCode: 1) }
+    let selectedWindow = windowElements[path[0]]
+    let windowFingerprint = [
+        "windowTitle": stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? "",
+        "windowIdentifier": stringAttribute(selectedWindow, "AXIdentifier") ?? ""
+    ]
+    guard expected["windowTitle"] == windowFingerprint["windowTitle"]
+        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"] else {
+        emit(["ok": false, "error": "The target window changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
+    }
+    var target = selectedWindow
+    for childIndex in path.dropFirst() {
+        let nested = children(target)
+        guard childIndex < nested.count else { emit(["ok": false, "error": "The accessibility path changed. Inspect the app again before requesting another approval."], exitCode: 1) }
+        target = nested[childIndex]
+    }
+    let role = stringAttribute(target, kAXRoleAttribute as String) ?? "Unknown"
+    let currentFingerprint = [
+        "role": role,
+        "title": stringAttribute(target, kAXTitleAttribute as String) ?? "",
+        "label": stringAttribute(target, kAXDescriptionAttribute as String) ?? "",
+        "help": stringAttribute(target, kAXHelpAttribute as String) ?? "",
+        "identifier": stringAttribute(target, "AXIdentifier") ?? "",
+        "windowTitle": windowFingerprint["windowTitle"] ?? "",
+        "windowIdentifier": windowFingerprint["windowIdentifier"] ?? ""
+    ]
+    guard currentFingerprint == expected else {
+        emit(["ok": false, "error": "The UI control changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
+    }
+    let allowedRoles: Set<String> = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXMenuItem", "AXTab", "AXLink", "AXDisclosureTriangle"]
+    guard allowedRoles.contains(role) && actions(target).contains("AXPress") else {
+        emit(["ok": false, "error": "Only an explicitly exposed press action on an approved control role can be invoked."], exitCode: 1)
+    }
+    let result = AXUIElementPerformAction(target, kAXPressAction as CFString)
+    guard result == .success else { emit(["ok": false, "error": "macOS rejected the approved accessibility press action.", "axError": result.rawValue], exitCode: 1) }
+    emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
+default:
+    emit(["ok": false, "error": "Unsupported command. Use status, inspect or press."], exitCode: 2)
+}

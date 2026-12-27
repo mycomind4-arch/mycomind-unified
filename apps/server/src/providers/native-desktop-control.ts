@@ -1,4 +1,7 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -66,6 +69,62 @@ export async function activateNativeDesktopApp(appInput: string) {
   const app = assertAllowedApp(appInput);
   await execFileAsync('/usr/bin/open', ['-a', app], { timeout: 15000, maxBuffer: 64 * 1024 });
   return { app, requested: 'activate', accepted: true, note: 'The OS was asked to bring the allowlisted app forward. Inspect it separately to verify focus.' };
+}
+
+function nativeDesktopBridgeBinaryPath() {
+  const app = process.env.MYCOMIND_NATIVE_BRIDGE_APP
+    ? resolve(process.env.MYCOMIND_NATIVE_BRIDGE_APP)
+    : join(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'), 'native', 'MyCoMindDesktopBridge.app');
+  return join(app, 'Contents', 'MacOS', 'MyCoMindDesktopBridge');
+}
+
+async function runNativeDesktopBridge(args: string[]) {
+  assertMacOS();
+  const binary = nativeDesktopBridgeBinaryPath();
+  if (!existsSync(binary)) throw new Error('MycoMind Desktop Bridge is not built. Run npm run build:desktop-bridge first.');
+  try {
+    const { stdout } = await execFileAsync(binary, args, { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+    return JSON.parse(stdout.trim()) as Record<string, unknown>;
+  } catch (error) {
+    const stdout = String((error as { stdout?: string }).stdout || '').trim();
+    if (stdout) {
+      try {
+        const result = JSON.parse(stdout) as Record<string, unknown>;
+        throw new Error(String(result.error || result.message || 'Native desktop bridge rejected the request.'));
+      } catch (parseError) {
+        if (parseError instanceof Error && parseError.message !== 'Unexpected end of JSON input') throw parseError;
+      }
+    }
+    throw error;
+  }
+}
+
+export async function getNativeDesktopAccessibilityStatus() {
+  return runNativeDesktopBridge(['status']);
+}
+
+export async function inspectNativeDesktopWindowTree(appInput: string) {
+  const app = assertAllowedApp(appInput);
+  return runNativeDesktopBridge(['inspect', app]);
+}
+
+export async function pressNativeDesktopElement(appInput: string, pathInput: unknown, fingerprintInput: unknown) {
+  const app = assertAllowedApp(appInput);
+  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 8
+    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 29)) {
+    throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
+  }
+  if (!fingerprintInput || typeof fingerprintInput !== 'object' || Array.isArray(fingerprintInput)) {
+    throw new Error('A fresh inspected UI-control fingerprint is required.');
+  }
+  const fingerprint = fingerprintInput as Record<string, unknown>;
+  const expected = ['role', 'title', 'label', 'help', 'identifier', 'windowTitle', 'windowIdentifier'];
+  if (expected.some(key => typeof (fingerprint[key] ?? '') !== 'string' || String(fingerprint[key] ?? '').length > 160)) {
+    throw new Error('The inspected UI-control fingerprint is invalid.');
+  }
+  const path = pathInput.map(Number);
+  const encodedFingerprint = Buffer.from(JSON.stringify(Object.fromEntries(expected.map(key => [key, String(fingerprint[key] ?? '')])))).toString('base64');
+  return runNativeDesktopBridge(['press', app, path.join(','), encodedFingerprint]);
 }
 
 export const nativeDesktopAllowedApps = [...allowedApps].sort();

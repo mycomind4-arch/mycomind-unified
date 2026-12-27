@@ -1,5 +1,39 @@
-import { describe, expect, it } from 'vitest';
-import { activateNativeDesktopApp, inspectNativeDesktopApp, listNativeDesktopApps, nativeDesktopAllowedApps, openNativeDesktopApp } from './native-desktop-control';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import {
+  activateNativeDesktopApp,
+  getNativeDesktopAccessibilityStatus,
+  inspectNativeDesktopApp,
+  inspectNativeDesktopWindowTree,
+  listNativeDesktopApps,
+  nativeDesktopAllowedApps,
+  openNativeDesktopApp,
+  pressNativeDesktopElement
+} from './native-desktop-control';
+
+let tempRoot = '';
+let previousBridgePath: string | undefined;
+
+beforeAll(async () => {
+  tempRoot = await mkdtemp(join(tmpdir(), 'mycomind-native-bridge-'));
+  previousBridgePath = process.env.MYCOMIND_NATIVE_BRIDGE_APP;
+  process.env.MYCOMIND_NATIVE_BRIDGE_APP = join(tempRoot, 'MyCoMindDesktopBridge.app');
+  execFileSync('bash', ['scripts/build-native-desktop-bridge.sh'], {
+    cwd: process.cwd(),
+    env: { ...process.env, MYCOMIND_NATIVE_BRIDGE_APP: process.env.MYCOMIND_NATIVE_BRIDGE_APP },
+    encoding: 'utf8',
+    timeout: 120_000
+  });
+}, 120_000);
+
+afterAll(async () => {
+  if (previousBridgePath === undefined) delete process.env.MYCOMIND_NATIVE_BRIDGE_APP;
+  else process.env.MYCOMIND_NATIVE_BRIDGE_APP = previousBridgePath;
+  if (tempRoot) await rm(tempRoot, { recursive: true, force: true });
+});
 
 describe('native macOS desktop application control', () => {
   it('exposes a finite explicit app allowlist', () => {
@@ -17,7 +51,28 @@ describe('native macOS desktop application control', () => {
     expect(typeof result.frontmostApp).toBe('string');
   });
 
-  it('inspects Finder windows using read-only accessibility metadata', async () => {
+  it('checks the dedicated bridge Accessibility permission without prompting', async () => {
+    const status = await getNativeDesktopAccessibilityStatus();
+    expect(status.platform).toBe('macos');
+    expect(typeof status.accessibilityTrusted).toBe('boolean');
+    expect(['granted', 'required']).toContain(status.permission);
+  });
+
+  it('inspects a real Finder accessibility tree when authorized, otherwise reports the precise permission gate', async () => {
+    const status = await getNativeDesktopAccessibilityStatus();
+    const result = await inspectNativeDesktopWindowTree('Finder');
+    if (status.accessibilityTrusted) {
+      expect(result.ok).toBe(true);
+      expect(result.running).toBe(true);
+      expect(result.bundleIdentifier).toBe('com.apple.finder');
+      expect(result.windowCount).toBeGreaterThan(0);
+      expect(Array.isArray(result.windows)).toBe(true);
+    } else {
+      expect(result.status).toBe('permission_required');
+    }
+  });
+
+  it('inspects Finder process metadata using LaunchServices', async () => {
     const result = await inspectNativeDesktopApp('Finder');
     expect(result.app).toBe('Finder');
     expect(result.running).toBe(true);
@@ -30,6 +85,13 @@ describe('native macOS desktop application control', () => {
     await expect(inspectNativeDesktopApp('System Settings')).rejects.toThrow('allowlist');
     await expect(openNativeDesktopApp('System Settings')).rejects.toThrow('allowlist');
     await expect(activateNativeDesktopApp('System Settings')).rejects.toThrow('allowlist');
+    await expect(inspectNativeDesktopWindowTree('System Settings')).rejects.toThrow('allowlist');
+  });
+
+  it('rejects stale or out-of-range accessibility paths without pressing a control', async () => {
+    const fingerprint = { role: 'AXButton', title: 'Open', label: '', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '' };
+    await expect(pressNativeDesktopElement('System Settings', [0, 1], fingerprint)).rejects.toThrow('allowlist');
+    await expect(pressNativeDesktopElement('Finder', [19, 19], fingerprint)).rejects.toThrow('window index is no longer valid');
   });
 
   it('opens and activates Finder without injecting input', async () => {
@@ -37,6 +99,7 @@ describe('native macOS desktop application control', () => {
     expect(opened.accepted).toBe(true);
     const activated = await activateNativeDesktopApp('Finder');
     expect(activated.accepted).toBe(true);
+    expect(activated.requested).toBe('activate');
     const inspected = await inspectNativeDesktopApp('Finder');
     expect(inspected.running).toBe(true);
   });

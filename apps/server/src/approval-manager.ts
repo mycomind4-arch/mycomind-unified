@@ -5,6 +5,7 @@ import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getTo
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
 import { getLocalProcessByApprovalId, startApprovedLocalProcess, stopLocalProcess } from './providers/local-process-manager';
+import { pressNativeDesktopElement } from './providers/native-desktop-control';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
@@ -65,6 +66,19 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), result };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Deletion failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_desktop_element_press') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This desktop-control approval could not be consumed.');
+    try {
+      const args = JSON.parse(row.args_json) as { app: string; path: number[]; fingerprint: Record<string, string> };
+      const result = await pressNativeDesktopElement(args.app, args.path, args.fingerprint);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved desktop control failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }
