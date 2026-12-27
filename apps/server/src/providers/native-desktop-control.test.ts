@@ -122,12 +122,13 @@ describe('native macOS desktop application control', () => {
   });
 
   it('rejects unsafe or malformed native keyboard and mouse requests before dispatch', async () => {
-    await expect(sendNativeDesktopInput('System Settings', 0, 'Settings', '', 'key', 'tab', '')).rejects.toThrow('allowlist');
-    await expect(sendNativeDesktopInput('Finder', 0, 'Finder', '', 'key', 'command-q', '')).rejects.toThrow('safe navigation-key');
-    await expect(sendNativeDesktopInput('Finder', 0, 'Finder', '', 'click', '-1', '20')).rejects.toThrow('non-negative');
-    await expect(sendNativeDesktopInput('Finder', 0, 'Finder', '', 'scroll', '0', '0')).rejects.toThrow('non-zero');
-    await expect(sendNativeDesktopInput('Finder', 0, 'Finder', '', 'scroll', '0', '1201')).rejects.toThrow('non-zero integers');
-    await expect(sendNativeDesktopInput('Finder', 0, 'Finder', '', 'drag', '10', '20')).rejects.toThrow('must be key, click or scroll');
+    await expect(sendNativeDesktopInput('System Settings', 0, 4242, 'Settings', '', 'key', 'tab', '')).rejects.toThrow('allowlist');
+    await expect(sendNativeDesktopInput('Finder', 0, 0, 'Finder', '', 'key', 'tab', '')).rejects.toThrow('stable macOS window ID');
+    await expect(sendNativeDesktopInput('Finder', 0, 4242, 'Finder', '', 'key', 'command-q', '')).rejects.toThrow('safe navigation-key');
+    await expect(sendNativeDesktopInput('Finder', 0, 4242, 'Finder', '', 'click', '-1', '20')).rejects.toThrow('non-negative');
+    await expect(sendNativeDesktopInput('Finder', 0, 4242, 'Finder', '', 'scroll', '0', '0')).rejects.toThrow('non-zero');
+    await expect(sendNativeDesktopInput('Finder', 0, 4242, 'Finder', '', 'scroll', '0', '1201')).rejects.toThrow('non-zero integers');
+    await expect(sendNativeDesktopInput('Finder', 0, 4242, 'Finder', '', 'drag', '10', '20')).rejects.toThrow('must be key, click or scroll');
   });
 
   it('opens and activates Finder without injecting input', async () => {

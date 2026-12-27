@@ -87,8 +87,8 @@ export async function approveAndExecute(id: string) {
   if (row.tool_name === 'mycomind_desktop_input') {
     if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This desktop-input approval could not be consumed.');
     try {
-      const args = JSON.parse(row.args_json) as { app: string; windowIndex: number; windowTitle: string; windowIdentifier: string; action: string; arg1: string; arg2: string };
-      const result = await sendNativeDesktopInput(args.app, args.windowIndex, args.windowTitle, args.windowIdentifier, args.action, args.arg1, args.arg2);
+      const args = JSON.parse(row.args_json) as { app: string; windowIndex: number; windowId: number; windowTitle: string; windowIdentifier: string; action: string; arg1: string; arg2: string };
+      const result = await sendNativeDesktopInput(args.app, args.windowIndex, args.windowId, args.windowTitle, args.windowIdentifier, args.action, args.arg1, args.arg2);
       finishToolApproval(id, 'executed', result);
       return { approval: getToolApproval(id), result };
     } catch (error) {

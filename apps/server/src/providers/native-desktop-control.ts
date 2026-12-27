@@ -174,10 +174,12 @@ export async function setNativeDesktopElementValue(appInput: string, pathInput: 
 }
 
 
-export async function sendNativeDesktopInput(appInput: string, windowIndexInput: unknown, windowTitleInput: unknown, windowIdentifierInput: unknown, actionInput: unknown, arg1Input: unknown, arg2Input: unknown) {
+export async function sendNativeDesktopInput(appInput: string, windowIndexInput: unknown, windowIdInput: unknown, windowTitleInput: unknown, windowIdentifierInput: unknown, actionInput: unknown, arg1Input: unknown, arg2Input: unknown) {
   const app = assertAllowedApp(appInput);
   const windowIndex = Number(windowIndexInput);
   if (!Number.isInteger(windowIndex) || windowIndex < 0 || windowIndex > 19) throw new Error('Window index must be between 0 and 19.');
+  const windowId = Number(windowIdInput);
+  if (!Number.isSafeInteger(windowId) || windowId <= 0 || windowId > 0xffffffff) throw new Error('A fresh stable macOS window ID is required.');
   if (typeof windowTitleInput !== 'string' || windowTitleInput.length > 160 || typeof windowIdentifierInput !== 'string' || windowIdentifierInput.length > 160) throw new Error('A fresh inspected window title and identifier are required.');
   const action = String(actionInput || '');
   const arg1 = String(arg1Input ?? '');
@@ -190,7 +192,7 @@ export async function sendNativeDesktopInput(appInput: string, windowIndexInput:
     const dx = Number(arg1), dy = Number(arg2);
     if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) > 1200 || Math.abs(dy) > 1200 || (dx === 0 && dy === 0)) throw new Error('Scroll deltas must be non-zero integers within +/-1200.');
   } else if (action !== 'key') throw new Error('Input action must be key, click or scroll.');
-  return runNativeDesktopBridge(['input', app, String(windowIndex), windowTitleInput, windowIdentifierInput, action, arg1, arg2, '', '']);
+  return runNativeDesktopBridge(['input', app, String(windowIndex), windowTitleInput, windowIdentifierInput, action, arg1, arg2, '', '', String(windowId)]);
 }
 
 export const nativeDesktopAllowedApps = [...allowedApps].sort();

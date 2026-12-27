@@ -36,6 +36,35 @@ func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElemen
     return (result as! AXUIElement)
 }
 
+func accessibilityWindowID(_ element: AXUIElement) -> UInt32? {
+    var ownerPID: pid_t = 0
+    guard AXUIElementGetPid(element, &ownerPID) == .success,
+          let title = stringAttribute(element, kAXTitleAttribute as String) else { return nil }
+    var positionValue: CFTypeRef?
+    var sizeValue: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
+          AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
+          let positionValue, let sizeValue,
+          CFGetTypeID(positionValue) == AXValueGetTypeID(), CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &origin),
+          AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
+    let windows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+    let matches = windows.filter { info in
+        guard (info[kCGWindowOwnerPID as String] as? Int) == Int(ownerPID),
+              (info[kCGWindowName as String] as? String ?? "") == title,
+              (info[kCGWindowLayer as String] as? Int ?? 1) == 0,
+              let bounds = info[kCGWindowBounds as String] as? [String: Any],
+              let x = bounds["X"] as? CGFloat, let y = bounds["Y"] as? CGFloat,
+              let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat else { return false }
+        return abs(x - origin.x) < 3 && abs(y - origin.y) < 3
+            && abs(width - size.width) < 3 && abs(height - size.height) < 3
+    }
+    guard matches.count == 1 else { return nil }
+    return matches[0][kCGWindowNumber as String] as? UInt32
+}
+
 func children(_ element: AXUIElement) -> [AXUIElement] {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success,
@@ -61,6 +90,7 @@ func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: ino
     let identifier = stringAttribute(element, "AXIdentifier")
     let subrole = stringAttribute(element, kAXSubroleAttribute as String)
     var result: [String: Any] = ["path": path, "role": role, "actions": actions(element).filter { ["AXPress", "AXRaise", "AXShowMenu"].contains($0) }]
+    if path.count == 1, let windowID = accessibilityWindowID(element) { result["windowId"] = Int(windowID) }
     if let title, !title.isEmpty { result["title"] = String(title.prefix(160)) }
     if let label, !label.isEmpty { result["label"] = String(label.prefix(160)) }
     if let help, !help.isEmpty { result["help"] = String(help.prefix(160)) }
@@ -304,21 +334,34 @@ case "set-value":
     }
     emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXValue", "performed": true, "textLength": text.count, "valueFingerprint": textValueFingerprint(target) ?? ""])
 case "input":
-    guard arguments.count >= 10 else { emit(["ok": false, "error": "input requires app, window fingerprint, action and bounded action arguments."], exitCode: 2) }
+    guard arguments.count >= 11 else { emit(["ok": false, "error": "input requires app, stable window ID, window fingerprint, action and bounded action arguments."], exitCode: 2) }
     let requestedName = arguments[1]
     guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
     guard accessibilityTrusted() else {
         emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MyCoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
     }
-    guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20 else {
-        emit(["ok": false, "error": "Window index must be between 0 and 19."], exitCode: 2)
+    guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20,
+          let expectedWindowID = UInt32(arguments[10]), expectedWindowID != 0 else {
+        emit(["ok": false, "error": "A valid inspected window index and stable macOS window ID are required."], exitCode: 2)
     }
     guard let app = runningApplication(requestedName) else {
         emit(["ok": false, "error": "The requested application is not running."], exitCode: 1)
     }
+    func matchingTargetWindow() -> AXUIElement? {
+        let matches = children(AXUIElementCreateApplication(app.processIdentifier)).filter {
+            accessibilityWindowID($0) == expectedWindowID
+                && (stringAttribute($0, kAXTitleAttribute as String) ?? "") == arguments[3]
+                && (stringAttribute($0, "AXIdentifier") ?? "") == arguments[4]
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+    guard let initialTarget = matchingTargetWindow() else {
+        emit(["ok": false, "error": "The approved macOS window ID no longer matches the inspected title and identifier. Inspect again."], exitCode: 1)
+    }
     if !app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
-        _ = app.activate(options: [.activateIgnoringOtherApps])
-        for _ in 0..<20 {
+        _ = AXUIElementPerformAction(initialTarget, kAXRaiseAction as CFString)
+        _ = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        for _ in 0..<30 {
             if app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { break }
             Thread.sleep(forTimeInterval: 0.1)
         }
@@ -326,14 +369,10 @@ case "input":
     guard app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
         emit(["ok": false, "error": "macOS did not bring the approved target app to the foreground. No input was sent."], exitCode: 1)
     }
-    let windows = children(AXUIElementCreateApplication(app.processIdentifier))
-    guard windowIndex < windows.count else { emit(["ok": false, "error": "The inspected window no longer exists."], exitCode: 1) }
-    let window = windows[windowIndex]
-    let title = stringAttribute(window, kAXTitleAttribute as String) ?? ""
-    let identifier = stringAttribute(window, "AXIdentifier") ?? ""
-    guard title == arguments[3] && identifier == arguments[4] else {
-        emit(["ok": false, "error": "The target window changed after approval. Inspect again and request fresh approval."], exitCode: 1)
+    guard let window = matchingTargetWindow() else {
+        emit(["ok": false, "error": "The approved macOS window could not be uniquely re-identified after activation. No input was sent."], exitCode: 1)
     }
+    let title = stringAttribute(window, kAXTitleAttribute as String) ?? ""
     let action = arguments[5]
     if action == "key" {
         let keyCodes: [String: CGKeyCode] = [

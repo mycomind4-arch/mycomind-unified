@@ -87,11 +87,11 @@ describe('approval manager for native workspace checks', () => {
       risk: 'high',
       description: 'Press Tab in the inspected TextEdit test window.',
       reason: 'The owner approved this exact keyboard navigation action.',
-      args: { app: 'TextEdit', windowIndex: 0, windowTitle: 'Test Document', windowIdentifier: '', action: 'key', arg1: 'tab', arg2: '' }
+      args: { app: 'TextEdit', windowIndex: 0, windowId: 4242, windowTitle: 'Test Document', windowIdentifier: '', action: 'key', arg1: 'tab', arg2: '' }
     });
     const result = await manager.approveAndExecute(row.id);
     expect(mocks.sendDesktopInput).toHaveBeenCalledTimes(1);
-    expect(mocks.sendDesktopInput).toHaveBeenCalledWith('TextEdit', 0, 'Test Document', '', 'key', 'tab', '');
+    expect(mocks.sendDesktopInput).toHaveBeenCalledWith('TextEdit', 0, 4242, 'Test Document', '', 'key', 'tab', '');
     expect(result.approval?.status).toBe('executed');
     await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
     expect(mocks.sendDesktopInput).toHaveBeenCalledTimes(1);
