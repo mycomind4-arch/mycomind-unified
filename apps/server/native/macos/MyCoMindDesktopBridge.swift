@@ -103,6 +103,31 @@ case "inspect":
         return inspectElement(window, path: [index], depth: 0, budget: &budget)
     }
     emit(["ok": true, "app": requestedName, "running": true, "pid": app.processIdentifier, "bundleIdentifier": app.bundleIdentifier ?? "", "frontmost": app.isActive, "windowCount": windowElements.count, "windows": windowResults, "limits": ["maxWindows": 20, "maxDepth": 5, "maxElementsPerWindow": 250]])
+case "raise":
+    guard arguments.count >= 5 else { emit(["ok": false, "error": "raise requires an allowlisted app, window index and inspected window fingerprint."], exitCode: 2) }
+    let requestedName = arguments[1]
+    guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MyCoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20 else {
+        emit(["ok": false, "error": "Window index must be between 0 and 19."], exitCode: 2)
+    }
+    guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
+    let appWindows = children(AXUIElementCreateApplication(app.processIdentifier))
+    guard windowIndex < appWindows.count else { emit(["ok": false, "error": "The selected window no longer exists. Inspect the app again."], exitCode: 1) }
+    let selectedWindow = appWindows[windowIndex]
+    let currentTitle = stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? ""
+    let currentIdentifier = stringAttribute(selectedWindow, "AXIdentifier") ?? ""
+    guard currentTitle == arguments[3] && currentIdentifier == arguments[4] else {
+        emit(["ok": false, "error": "The target window changed after inspection. Inspect the app again."], exitCode: 1)
+    }
+    guard actions(selectedWindow).contains("AXRaise") else {
+        emit(["ok": false, "error": "macOS does not expose a raise action for this window."], exitCode: 1)
+    }
+    let result = AXUIElementPerformAction(selectedWindow, kAXRaiseAction as CFString)
+    guard result == .success else { emit(["ok": false, "error": "macOS rejected the window raise action.", "axError": result.rawValue], exitCode: 1) }
+    emit(["ok": true, "app": requestedName, "windowIndex": windowIndex, "windowTitle": currentTitle, "raised": true])
 case "screenshot":
     guard arguments.count >= 3 else { emit(["ok": false, "error": "screenshot requires an allowlisted app name and window index."], exitCode: 2) }
     let requestedName = arguments[1]
@@ -193,5 +218,5 @@ case "press":
     guard result == .success else { emit(["ok": false, "error": "macOS rejected the approved accessibility press action.", "axError": result.rawValue], exitCode: 1) }
     emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
 default:
-    emit(["ok": false, "error": "Unsupported command. Use status, inspect, screenshot or press."], exitCode: 2)
+    emit(["ok": false, "error": "Unsupported command. Use status, inspect, raise, screenshot or press."], exitCode: 2)
 }

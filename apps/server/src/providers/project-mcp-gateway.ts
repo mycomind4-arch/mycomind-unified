@@ -1,5 +1,5 @@
 import { inspectApprovedDeletion } from './local-filesystem';
-import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, inspectNativeDesktopWindowTree, pressNativeDesktopElement, captureNativeDesktopWindow } from './native-desktop-control';
+import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, inspectNativeDesktopWindowTree, pressNativeDesktopElement, captureNativeDesktopWindow, raiseNativeDesktopWindow } from './native-desktop-control';
 import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
@@ -395,6 +395,7 @@ const nativeDesktopTools = [
   { name: 'mycomind_desktop_accessibility_status', description: 'Check whether the dedicated MycoMind Desktop Bridge has macOS Accessibility permission. Does not trigger a permission prompt or change settings.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_desktop_window_inspect', description: 'Read the accessibility tree for windows of one allowlisted running macOS app. Password field values are never read; output is bounded by window, depth and element limits. Read-only; no click or keyboard input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
   { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } },
+  { name: 'mycomind_desktop_window_raise', description: 'Bring one exact inspected app window to the foreground without clicking or typing. The title and identifier are rechecked before raising.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 } }, required: ['app','windowIndex','windowTitle','windowIdentifier'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_screenshot', description: 'Capture a screenshot of one visible window in an allowlisted macOS app. Requires macOS Screen Recording permission for MycoMind Desktop Bridge; this tool never requests or grants it automatically. Use only when the user has asked you to inspect that app/window.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 } }, required: ['app','windowIndex'], additionalProperties: false } }
 ];
 
@@ -431,6 +432,7 @@ async function callNativeDesktopTool(name: string, args: Record<string, unknown>
   if (name === 'mycomind_desktop_accessibility_status') return getNativeDesktopAccessibilityStatus();
   if (name === 'mycomind_desktop_window_inspect') return inspectNativeDesktopWindowTree(String(args.app || ''));
   if (name === 'mycomind_desktop_window_screenshot') return captureNativeDesktopWindow(String(args.app || ''), args.windowIndex);
+  if (name === 'mycomind_desktop_window_raise') return raiseNativeDesktopWindow(String(args.app || ''), args.windowIndex, args.windowTitle, args.windowIdentifier);
   if (name === 'mycomind_desktop_element_press') {
     const reason = String(args.reason || '').trim();
     if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this desktop control needs to be pressed (12–1000 characters).');

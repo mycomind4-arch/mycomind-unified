@@ -12,7 +12,8 @@ import {
   listNativeDesktopApps,
   nativeDesktopAllowedApps,
   openNativeDesktopApp,
-  pressNativeDesktopElement
+  pressNativeDesktopElement,
+  raiseNativeDesktopWindow
 } from './native-desktop-control';
 
 let tempRoot = '';
@@ -98,6 +99,11 @@ describe('native macOS desktop application control', () => {
     await expect(openNativeDesktopApp('System Settings')).rejects.toThrow('allowlist');
     await expect(activateNativeDesktopApp('System Settings')).rejects.toThrow('allowlist');
     await expect(inspectNativeDesktopWindowTree('System Settings')).rejects.toThrow('allowlist');
+  });
+
+  it('rejects stale or out-of-range window identities without raising a window', async () => {
+    await expect(raiseNativeDesktopWindow('System Settings', 0, '', '')).rejects.toThrow('allowlist');
+    await expect(raiseNativeDesktopWindow('Finder', 19, '', '')).rejects.toThrow('selected window no longer exists');
   });
 
   it('rejects stale or out-of-range accessibility paths without pressing a control', async () => {

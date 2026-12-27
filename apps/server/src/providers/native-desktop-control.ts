@@ -108,6 +108,16 @@ export async function inspectNativeDesktopWindowTree(appInput: string) {
   return runNativeDesktopBridge(['inspect', app]);
 }
 
+export async function raiseNativeDesktopWindow(appInput: string, windowIndexInput: unknown, windowTitleInput: unknown, windowIdentifierInput: unknown) {
+  const app = assertAllowedApp(appInput);
+  const windowIndex = Number(windowIndexInput);
+  if (!Number.isInteger(windowIndex) || windowIndex < 0 || windowIndex > 19) throw new Error('Window index must be between 0 and 19.');
+  if (typeof windowTitleInput !== 'string' || windowTitleInput.length > 160 || typeof windowIdentifierInput !== 'string' || windowIdentifierInput.length > 160) {
+    throw new Error('A fresh inspected window title and identifier are required.');
+  }
+  return runNativeDesktopBridge(['raise', app, String(windowIndex), windowTitleInput, windowIdentifierInput]);
+}
+
 export async function captureNativeDesktopWindow(appInput: string, windowIndexInput: unknown) {
   const app = assertAllowedApp(appInput);
   const windowIndex = Number(windowIndexInput);
