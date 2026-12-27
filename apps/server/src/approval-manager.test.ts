@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 
-const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn(), pressDesktopElement: vi.fn() }));
+const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn(), pressDesktopElement: vi.fn(), browserAgentAct: vi.fn() }));
 vi.mock('./workspace-checks', () => ({
   startApprovedWorkspaceCheck: mocks.startWorkspaceCheck,
   getWorkspaceCheckProcess: mocks.getWorkspaceCheckProcess,
@@ -11,6 +11,7 @@ vi.mock('./workspace-checks', () => ({
 }));
 vi.mock('./plugin-manager', () => ({ callPluginTool: mocks.callPluginTool }));
 vi.mock('./providers/native-desktop-control', () => ({ pressNativeDesktopElement: mocks.pressDesktopElement }));
+vi.mock('./providers/embedded-browser', () => ({ browserAgentAct: mocks.browserAgentAct }));
 
 const approvalDbPath = join(tmpdir(), 'mycomind-approval-manager-test-' + process.pid + '-' + Date.now() + '.sqlite');
 process.env.MYCOMIND_APPROVAL_DB = approvalDbPath;
@@ -23,9 +24,41 @@ beforeEach(() => {
   mocks.cancelWorkspaceCheckProcess.mockReset();
   mocks.callPluginTool.mockReset();
   mocks.pressDesktopElement.mockReset();
+  mocks.browserAgentAct.mockReset();
 });
 
 describe('approval manager for native workspace checks', () => {
+  it('executes a Stagehand browser action only after one-time owner approval', async () => {
+    mocks.browserAgentAct.mockResolvedValue({ success: true, action: 'clicked' });
+    const row = store.createToolApproval({
+      toolName: 'mycomind_browser_agent_act',
+      risk: 'high',
+      description: 'Stagehand action on the exact inspected embedded-browser page.',
+      reason: 'The owner approved this exact page interaction.',
+      args: { instruction: 'Click the Continue button.', pageFingerprint: 'sha256-page-snapshot' }
+    });
+    const result = await manager.approveAndExecute(row.id);
+    expect(mocks.browserAgentAct).toHaveBeenCalledTimes(1);
+    expect(mocks.browserAgentAct).toHaveBeenCalledWith('Click the Continue button.', 'sha256-page-snapshot');
+    expect(result.approval?.status).toBe('executed');
+    await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
+    expect(mocks.browserAgentAct).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a changed browser page as a failed approval instead of acting on a different page', async () => {
+    mocks.browserAgentAct.mockRejectedValue(new Error('The browser page changed after approval was requested.'));
+    const row = store.createToolApproval({
+      toolName: 'mycomind_browser_agent_act',
+      risk: 'high',
+      description: 'Stagehand action on the exact inspected embedded-browser page.',
+      reason: 'The owner approved this exact page interaction.',
+      args: { instruction: 'Click the Continue button.', pageFingerprint: 'stale-page-snapshot' }
+    });
+    await expect(manager.approveAndExecute(row.id)).rejects.toThrow(/page changed after approval/);
+    expect(mocks.browserAgentAct).toHaveBeenCalledTimes(1);
+    expect(store.getToolApproval(row.id)?.status).toBe('failed');
+  });
+
   it('executes one exact desktop accessibility press only after owner approval', async () => {
     mocks.pressDesktopElement.mockResolvedValue({ app: 'Finder', path: [0, 1], action: 'AXPress', performed: true });
     const fingerprint = { role: 'AXButton', title: 'Open', label: '', help: '', identifier: 'open-button', windowTitle: 'Finder', windowIdentifier: '' };

@@ -6,6 +6,7 @@ import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWor
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
 import { getLocalProcessByApprovalId, startApprovedLocalProcess, stopLocalProcess } from './providers/local-process-manager';
 import { pressNativeDesktopElement } from './providers/native-desktop-control';
+import { browserAgentAct } from './providers/embedded-browser';
 
 export function getApprovals(status = 'pending') {
   if (status !== 'all' && !['pending','approved','rejected','executing','executed','failed','cancelled','expired'].includes(status)) throw new Error('Invalid approval status.');
@@ -66,6 +67,19 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), result };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Deletion failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_browser_agent_act') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This Stagehand browser approval could not be consumed.');
+    try {
+      const args = JSON.parse(row.args_json) as { instruction: string; pageFingerprint: string };
+      const result = await browserAgentAct(args.instruction, args.pageFingerprint);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved Stagehand browser action failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

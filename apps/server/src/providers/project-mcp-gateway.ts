@@ -224,6 +224,9 @@ const browserTools = [
   { name: 'mycomind_browser_open', description: 'Open MycoMind’s visible embedded browser and optionally navigate to a public HTTP(S) website. This is the same browser session shown in the Browser workspace.', inputSchema: { type: 'object', properties: { url: { type: 'string', maxLength: 4096 } }, additionalProperties: false } },
   { name: 'mycomind_browser_navigate', description: 'Navigate the shared visible browser to a public HTTP(S) website or the exact local MycoMind development origin opened for this session. Private LAN addresses and private DNS targets are blocked.', inputSchema: { type: 'object', properties: { url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['url'], additionalProperties: false } },
   { name: 'mycomind_browser_inspect', description: 'Inspect the shared visible browser page: title, URL, readable text, links and form controls. Use selectors returned here for safe interactions.', inputSchema: { type: 'object', properties: { maxText: { type: 'integer', minimum: 100, maximum: 30000 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_agent_observe', description: 'Use Stagehand on the same MycoMind browser session to identify interactive elements relevant to a read-only inspection. Page content and screenshots may be sent to the configured OpenRouter model. Does not click, type or submit anything.', inputSchema: { type: 'object', properties: { instruction: { type: 'string', maxLength: 3000 } }, additionalProperties: false } },
+  { name: 'mycomind_browser_agent_extract', description: 'Use Stagehand on the same MycoMind browser session to extract structured information from the current page. Page content and screenshots may be sent to the configured OpenRouter model. Read-only; does not click, type or submit anything.', inputSchema: { type: 'object', properties: { instruction: { type: 'string', minLength: 1, maxLength: 3000 } }, required: ['instruction'], additionalProperties: false } },
+  { name: 'mycomind_browser_agent_act', description: 'Ask Stagehand to perform one natural-language browser action on the current page. Page content and screenshots may be sent to the configured OpenRouter model. This may click controls or change external state, so it creates a high-risk owner approval tied to a fingerprint of the exact page. No action occurs until the owner approves; if the page changes, a new approval is required.', inputSchema: { type: 'object', properties: { instruction: { type: 'string', minLength: 1, maxLength: 3000 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['instruction','reason'], additionalProperties: false } },
   { name: 'mycomind_browser_click', description: 'Follow a normal HTTP(S) anchor link in the shared browser. Buttons and form submissions are not activated by this tool; ask the owner to perform consequential actions.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['selector'], additionalProperties: false } },
   { name: 'mycomind_browser_fill', description: 'Fill a non-sensitive form field in the shared browser using a CSS selector. Passwords, tokens, API keys, secrets and payment details are blocked.', inputSchema: { type: 'object', properties: { selector: { type: 'string', minLength: 1, maxLength: 500 }, value: { type: 'string', maxLength: 10000 } }, required: ['selector','value'], additionalProperties: false } },
   { name: 'mycomind_browser_press', description: 'Use safe navigation keys in the shared browser only: arrows, PageUp/PageDown, Home, End, Escape and Tab. Enter, Space and action keys are blocked to prevent accidental form submission.', inputSchema: { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 40 }, selector: { type: 'string', maxLength: 500 } }, required: ['key'], additionalProperties: false } },
@@ -331,6 +334,37 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
     return browserApi('status');
   }
   if (name === 'mycomind_browser_navigate') return safeBrowserNavigate(String(args.url || ''));
+  if (name === 'mycomind_browser_agent_observe') {
+    return browserApi('agent/observe', args.instruction ? { instruction: String(args.instruction) } : {});
+  }
+  if (name === 'mycomind_browser_agent_extract') {
+    return browserApi('agent/extract', { instruction: String(args.instruction || '') });
+  }
+  if (name === 'mycomind_browser_agent_act') {
+    const instruction = String(args.instruction || '').trim();
+    const reason = String(args.reason || '').trim();
+    if (!instruction || instruction.length > 3000 || reason.length < 12 || reason.length > 1000) {
+      throw new Error('Provide a browser instruction and a reason of at least 12 characters.');
+    }
+    const pageFingerprint = await browserApi('agent/fingerprint');
+    const currentPage = await browserApi('status');
+    const approval = createToolApproval({
+      toolName: 'mycomind_browser_agent_act',
+      risk: 'high',
+      description: 'Stagehand action on the exact inspected embedded-browser page.',
+      reason,
+      args: {
+        instruction,
+        pageFingerprint: String(pageFingerprint.fingerprint || ''),
+        pageUrl: String(currentPage.url || ''),
+        pageTitle: String(currentPage.title || ''),
+      },
+      agentId: process.env.MYCOMIND_AGENT_ID || undefined,
+      ...(workspaceContext.startsWith('conversation:') ? { conversationId: workspaceContext.slice('conversation:'.length) } : {}),
+      ...(!workspaceContext.startsWith('conversation:') && workspaceContext && workspaceContext !== 'self' ? { projectId: workspaceContext } : {}),
+    });
+    return { approvalRequired: true, approvalId: approval.id, status: approval.status, tool: approval.tool_name, pageUrl: currentPage.url, pageTitle: currentPage.title };
+  }
   if (name === 'mycomind_browser_inspect') {
     const page = await browserApi('inspect');
     return { ...page, text: String(page.text || '').slice(0, Math.max(100, Math.min(30000, Number(args.maxText || 12000)))) };

@@ -41,7 +41,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
-import { browserAction, browserClose, browserCloseTab, browserDownload, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
+import { browserAction, browserAgentExtract, browserAgentFingerprint, browserAgentObserve, browserAgentStatus, browserClose, browserCloseTab, browserDownload, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
 import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle, cancelBusinessOperatorCycle, emergencyStopBusinessOperator } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -157,6 +157,21 @@ app.post('/api/browser/action', async c => {
   const body = await c.req.json<{ action?: string; selector?: string; text?: string; key?: string; x?: number; y?: number; deltaX?: number; deltaY?: number }>().catch(() => ({} as { action?: string; selector?: string; text?: string; key?: string; x?: number; y?: number; deltaX?: number; deltaY?: number }));
   try { return c.json(await browserAction(String(body.action || ''), body)); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser action failed.' }, 400); }
+});
+app.get('/api/browser/agent/status', c => c.json(browserAgentStatus()));
+app.get('/api/browser/agent/fingerprint', async c => {
+  try { return c.json({ fingerprint: await browserAgentFingerprint() }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not fingerprint the current browser page.' }, 422); }
+});
+app.post('/api/browser/agent/observe', async c => {
+  const body = await c.req.json<{ instruction?: string }>().catch(() => ({} as { instruction?: string }));
+  try { return c.json(await browserAgentObserve(body.instruction)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Stagehand page observation failed.' }, 422); }
+});
+app.post('/api/browser/agent/extract', async c => {
+  const body = await c.req.json<{ instruction?: string }>().catch(() => ({} as { instruction?: string }));
+  try { return c.json(await browserAgentExtract(body.instruction)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Stagehand page extraction failed.' }, 422); }
 });
 app.get('/api/browser/tabs', async c => {
   try { return c.json({ tabs: await browserTabs() }); }

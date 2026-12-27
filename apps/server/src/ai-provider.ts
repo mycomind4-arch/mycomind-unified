@@ -162,6 +162,56 @@ export async function completeOpenRouterChat(model: string, messages: ChatMessag
   return text;
 }
 
+export async function completeOpenRouterChatTurn(input: {
+  model: string;
+  messages: Array<Record<string, unknown>>;
+  tools?: Array<Record<string, unknown>>;
+  toolChoice?: 'auto' | 'required' | 'none';
+  responseFormat?: Record<string, unknown>;
+  temperature?: number;
+  stop?: string[];
+}) {
+  if (!openRouterKey) throw new Error('Connect OpenRouter in Plugins & connections before using Stagehand browser actions.');
+  if (!input.model || input.model.length > 200 || !/^[a-zA-Z0-9._:/-]+$/.test(input.model)) throw new Error('Choose a valid Stagehand model identifier.');
+  if (!Array.isArray(input.messages) || input.messages.length < 1 || input.messages.length > 40) throw new Error('Stagehand model requests must contain between 1 and 40 messages.');
+  const request = {
+    model: input.model,
+    messages: input.messages,
+    ...(input.tools?.length ? { tools: input.tools, tool_choice: input.toolChoice || 'auto' } : {}),
+    ...(input.responseFormat ? { response_format: input.responseFormat } : {}),
+    ...(Number.isFinite(input.temperature) ? { temperature: input.temperature } : {}),
+    ...(input.stop?.length ? { stop: input.stop.slice(0, 8) } : {}),
+    stream: false,
+  };
+  const body = JSON.stringify(request);
+  if (body.length > 12_000_000) throw new Error('Stagehand model request exceeds the 12 MB safety limit.');
+  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${openRouterKey}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'http://127.0.0.1', 'X-Title': 'MycoMind Unified' },
+    body,
+    signal: AbortSignal.timeout(90_000),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    choices?: Array<{ message?: { role?: string; content?: string | Array<{ type?: string; text?: string }>; tool_calls?: Array<{ id?: string; type?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number }; prompt_tokens_details?: { cached_tokens?: number } };
+    error?: { message?: string };
+  };
+  if (!response.ok) throw new Error(payload.error?.message || `Stagehand model request failed (${response.status}).`);
+  const choice = payload.choices?.[0];
+  if (!choice?.message) throw new Error('OpenRouter returned no Stagehand model response.');
+  return {
+    message: choice.message,
+    finishReason: choice.finish_reason || undefined,
+    usage: payload.usage ? {
+      inputTokens: Number(payload.usage.prompt_tokens || 0),
+      outputTokens: Number(payload.usage.completion_tokens || 0),
+      totalTokens: Number(payload.usage.total_tokens || 0),
+      ...(payload.usage.completion_tokens_details?.reasoning_tokens === undefined ? {} : { reasoningTokens: payload.usage.completion_tokens_details.reasoning_tokens }),
+      ...(payload.usage.prompt_tokens_details?.cached_tokens === undefined ? {} : { cachedInputTokens: payload.usage.prompt_tokens_details.cached_tokens }),
+    } : undefined,
+  };
+}
+
 export function createConversation(title: string, agentId: string | null = null) {
   const id = randomUUID(); const now = new Date().toISOString();
   sqlite.prepare('INSERT INTO conversations (id,title,agent_id,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, title.slice(0,100) || 'New conversation', agentId, now, now);
