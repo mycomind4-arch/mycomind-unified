@@ -30,6 +30,7 @@ import { requestConnectedToolApproval } from './tool-risk';
 import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunMetrics, recordAgentFeedback } from './agent-performance';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { callSecurityWorkbenchTool } from './providers/security-workbench';
+import { connectLiteLLM, disconnectLiteLLM, litellmStatus } from './providers/litellm-gateway';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedProcess, getApprovals, rejectApproval } from './approval-manager';
 import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage, searchConversations } from './ai-provider';
@@ -513,13 +514,20 @@ app.post('/api/marketing/strategy', async (c) => {
 
 app.get('/api/ai/providers', async (c) => {
   const codingProviders = await getCodingProviderStatus();
-  return c.json({ providers: { ...providerStatus(), ...codingProviders } });
+  return c.json({ providers: { ...providerStatus(), litellm: litellmStatus(), ...codingProviders } });
 });
 app.post('/api/ai/providers/openrouter/connect', async (c) => {
   try { const body = await c.req.json<{ apiKey?: string }>(); return c.json({ providers: await connectOpenRouter(body.apiKey || '') }); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'OpenRouter connection failed.' }, 400); }
 });
 app.post('/api/ai/providers/openrouter/disconnect', (c) => c.json({ providers: disconnectOpenRouter() }));
+app.post('/api/ai/providers/litellm/connect', async (c) => {
+  try {
+    const body = await c.req.json<{ baseUrl?: string; apiKey?: string; model?: string }>();
+    return c.json({ providers: { ...providerStatus(), litellm: await connectLiteLLM({ baseUrl: body.baseUrl || '', apiKey: body.apiKey || '', model: body.model || '' }) } });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'LiteLLM connection failed.' }, 400); }
+});
+app.post('/api/ai/providers/litellm/disconnect', (c) => c.json({ providers: { ...providerStatus(), litellm: disconnectLiteLLM() } }));
 app.post('/api/ai/providers/cloudflare-workers-ai/connect', async (c) => {
   try {
     const body = await c.req.json<{ apiToken?: string }>();

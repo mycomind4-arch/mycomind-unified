@@ -110,3 +110,5 @@ export class InMemoryTelemetryExporter implements TelemetryExporter, AuditSink {
   async exportAudit(event: AuditEvent) { this.audits.push(event); }
   async append(event: AuditEvent) { this.audits.push(event); }
 }
+
+export { LangfuseOtelExporter, spanToLangfuseOtel, type LangfuseOtelConfig } from "./langfuse-otel.js";

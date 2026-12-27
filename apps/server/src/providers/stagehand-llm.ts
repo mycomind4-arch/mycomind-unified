@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientLLM } from '@browserbasehq/stagehand';
 import { completeCloudflareWorkersAIChatTurn, completeOpenRouterChatTurn, providerStatus, type CloudflareToolDefinition } from '../ai-provider';
+import { completeLiteLLMChatTurn, litellmStatus } from './litellm-gateway';
 
 type GenerateParams = Parameters<ClientLLM['generate']>[0];
 type GenerateResult = Awaited<ReturnType<ClientLLM['generate']>>;
@@ -88,8 +89,10 @@ export function createStagehandLlmCallback(): ClientLLM['generate'] {
     };
     const status = providerStatus();
     const preference = (process.env.MYCOMIND_STAGEHAND_PROVIDER || '').trim().toLowerCase();
+    const gateway = litellmStatus();
     const useCloudflare = preference === 'cloudflare' || (!preference && status.cloudflareWorkersAI.connected);
     const useOpenRouter = preference === 'openrouter' || (!preference && !useCloudflare && status.openrouter.connected);
+    const useLiteLLM = preference === 'litellm' || (!preference && !useCloudflare && !useOpenRouter && gateway.connected);
     const tools = request.tools?.map(tool => ({
       type: 'function' as const,
       function: {
@@ -130,8 +133,22 @@ export function createStagehandLlmCallback(): ClientLLM['generate'] {
         cloudflareTools.length && request.toolChoice?.mode === 'required' ? 'required' : 'auto',
       );
       message = result;
+    } else if (useLiteLLM) {
+      if (!gateway.connected) throw new Error('Connect a LiteLLM gateway in Plugins before selecting it for Stagehand.');
+      const result = await completeLiteLLMChatTurn({
+        model: process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || gateway.model || undefined,
+        messages: stagehandMessagesToOpenRouter(request.messages),
+        tools,
+        toolChoice: request.toolChoice?.mode,
+        responseFormat,
+        temperature: request.temperature,
+        stop: request.stopSequences,
+      });
+      message = result.message;
+      finishReason = result.finishReason;
+      usage = result.usage;
     } else if (useOpenRouter) {
-      if (!status.openrouter.connected) throw new Error('Connect OpenRouter or Cloudflare Workers AI before using Stagehand semantic browser actions.');
+      if (!status.openrouter.connected) throw new Error('Connect OpenRouter, Cloudflare Workers AI or LiteLLM before using Stagehand semantic browser actions.');
       const result = await completeOpenRouterChatTurn({
         model: process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || 'openai/gpt-4o-mini',
         messages: stagehandMessagesToOpenRouter(request.messages),
@@ -145,7 +162,7 @@ export function createStagehandLlmCallback(): ClientLLM['generate'] {
       finishReason = result.finishReason;
       usage = result.usage;
     } else {
-      throw new Error('Connect Cloudflare Workers AI or OpenRouter before using Stagehand semantic browser actions.');
+      throw new Error('Connect Cloudflare Workers AI, OpenRouter or LiteLLM before using Stagehand semantic browser actions.');
     }
 
     const text = typeof message.content === 'string'

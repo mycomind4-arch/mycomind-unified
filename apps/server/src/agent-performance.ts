@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { LangfuseOtelExporter } from '@mycomind/observability-engine';
 import { sqlite } from './db';
 
 export type AgentRunStatus = 'succeeded' | 'failed' | 'cancelled';
@@ -52,9 +53,44 @@ export function recordAgentRunEvent(runId: string, event: { kind: string; payloa
 }
 export function finishAgentRun(runId: string, input: { status: AgentRunStatus; provider: string; model?: string; durationMs: number; error?: string | null }) {
   const message = input.error ? cleanError(input.error) : null;
+  const finishedAt = new Date().toISOString();
   sqlite.prepare("UPDATE agent_runs SET status=?,provider=?,model=?,duration_ms=?,finished_at=?,error_code=COALESCE(error_code,?),error_message=COALESCE(error_message,?) WHERE id=? AND status='running'")
     .run(input.status, input.provider, input.model || null, Math.max(0, Math.floor(input.durationMs)),
-      new Date().toISOString(), message ? errorCode(message) : null, message, runId);
+      finishedAt, message ? errorCode(message) : null, message, runId);
+  exportAgentRunToLangfuse(runId, finishedAt);
+}
+
+function exportAgentRunToLangfuse(runId: string, finishedAt: string) {
+  const publicKey = process.env.LANGFUSE_PUBLIC_KEY?.trim();
+  const secretKey = process.env.LANGFUSE_SECRET_KEY?.trim();
+  if (!publicKey || !secretKey) return;
+  const row = sqlite.prepare('SELECT agent_id,provider,model,task_class,status,started_at,duration_ms,specialists_spawned,tool_calls,files_changed,error_code FROM agent_runs WHERE id=?').get(runId) as {
+    agent_id: string | null; provider: string; model: string | null; task_class: string; status: AgentRunStatus;
+    started_at: string; duration_ms: number | null; specialists_spawned: number; tool_calls: number; files_changed: number; error_code: string | null;
+  } | undefined;
+  if (!row) return;
+  try {
+    const exporter = new LangfuseOtelExporter({
+      baseUrl: process.env.LANGFUSE_BASE_URL?.trim() || 'https://cloud.langfuse.com',
+      publicKey,
+      secretKey,
+      timeoutMs: 5000
+    });
+    void exporter.exportSpan({
+      name: 'mycomind.agent.run', traceId: runId, spanId: runId + ':agent-run',
+      startedAt: row.started_at, endedAt: finishedAt, durationMs: Math.max(0, row.duration_ms || 0),
+      status: row.status === 'succeeded' ? 'ok' : 'error',
+      attributes: {
+        provider: row.provider, ...(row.model ? { model: row.model } : {}), taskClass: row.task_class,
+        ...(row.agent_id ? { agentId: row.agent_id } : {}), runId, status: row.status,
+        ...(row.error_code ? { errorCode: row.error_code } : {}),
+        specialistCount: row.specialists_spawned, toolCalls: row.tool_calls, filesChanged: row.files_changed
+      },
+      events: []
+    }).catch(error => console.warn('[langfuse] Metadata-only trace export failed:', error instanceof Error ? error.message : 'unknown error'));
+  } catch (error) {
+    console.warn('[langfuse] Trace exporter configuration is invalid:', error instanceof Error ? error.message : 'unknown error');
+  }
 }
 export function listAgentRunMetrics(agentId: string, days = 30, limit = 30) {
   const safeDays = Number.isFinite(days) ? Math.max(1, Math.min(365, Math.floor(days))) : 30;
