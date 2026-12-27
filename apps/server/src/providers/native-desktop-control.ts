@@ -78,12 +78,12 @@ function nativeDesktopBridgeBinaryPath() {
   return join(app, 'Contents', 'MacOS', 'MyCoMindDesktopBridge');
 }
 
-async function runNativeDesktopBridge(args: string[]) {
+async function runNativeDesktopBridge(args: string[], maxBuffer = 2 * 1024 * 1024) {
   assertMacOS();
   const binary = nativeDesktopBridgeBinaryPath();
   if (!existsSync(binary)) throw new Error('MycoMind Desktop Bridge is not built. Run npm run build:desktop-bridge first.');
   try {
-    const { stdout } = await execFileAsync(binary, args, { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+    const { stdout } = await execFileAsync(binary, args, { timeout: 20000, maxBuffer });
     return JSON.parse(stdout.trim()) as Record<string, unknown>;
   } catch (error) {
     const stdout = String((error as { stdout?: string }).stdout || '').trim();
@@ -106,6 +106,13 @@ export async function getNativeDesktopAccessibilityStatus() {
 export async function inspectNativeDesktopWindowTree(appInput: string) {
   const app = assertAllowedApp(appInput);
   return runNativeDesktopBridge(['inspect', app]);
+}
+
+export async function captureNativeDesktopWindow(appInput: string, windowIndexInput: unknown) {
+  const app = assertAllowedApp(appInput);
+  const windowIndex = Number(windowIndexInput);
+  if (!Number.isInteger(windowIndex) || windowIndex < 0 || windowIndex > 19) throw new Error('Window index must be between 0 and 19.');
+  return runNativeDesktopBridge(['screenshot', app, String(windowIndex)], 16 * 1024 * 1024);
 }
 
 export async function pressNativeDesktopElement(appInput: string, pathInput: unknown, fingerprintInput: unknown) {

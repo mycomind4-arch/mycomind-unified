@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   activateNativeDesktopApp,
+  captureNativeDesktopWindow,
   getNativeDesktopAccessibilityStatus,
   inspectNativeDesktopApp,
   inspectNativeDesktopWindowTree,
@@ -56,6 +57,8 @@ describe('native macOS desktop application control', () => {
     expect(status.platform).toBe('macos');
     expect(typeof status.accessibilityTrusted).toBe('boolean');
     expect(['granted', 'required']).toContain(status.permission);
+    expect(typeof status.screenCaptureTrusted).toBe('boolean');
+    expect(['granted', 'required']).toContain(status.screenCapturePermission);
   });
 
   it('inspects a real Finder accessibility tree when authorized, otherwise reports the precise permission gate', async () => {
@@ -70,6 +73,15 @@ describe('native macOS desktop application control', () => {
     } else {
       expect(result.status).toBe('permission_required');
     }
+  });
+
+  it('refuses window screenshots until Screen Recording permission is granted without prompting', async () => {
+    const status = await getNativeDesktopAccessibilityStatus();
+    if (status.screenCaptureTrusted) return;
+    const result = await captureNativeDesktopWindow('Finder', 0);
+    expect(result.status).toBe('permission_required');
+    expect(result.permission).toBe('screen_capture');
+    expect(String(result.message)).toContain('Screen Recording');
   });
 
   it('inspects Finder process metadata using LaunchServices', async () => {

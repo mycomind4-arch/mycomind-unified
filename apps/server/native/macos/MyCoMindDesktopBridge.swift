@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CoreGraphics
 import Foundation
 
 func emit(_ object: [String: Any], exitCode: Int32 = 0) -> Never {
@@ -85,7 +86,8 @@ guard let command = arguments.first else { emit(["ok": false, "error": "Missing 
 switch command {
 case "status":
     let trusted = accessibilityTrusted()
-    emit(["ok": true, "platform": "macos", "accessibilityTrusted": trusted, "permission": trusted ? "granted" : "required", "helperBundleIdentifier": Bundle.main.bundleIdentifier ?? "unknown"])
+    let screenCaptureTrusted = CGPreflightScreenCaptureAccess()
+    emit(["ok": true, "platform": "macos", "accessibilityTrusted": trusted, "permission": trusted ? "granted" : "required", "screenCaptureTrusted": screenCaptureTrusted, "screenCapturePermission": screenCaptureTrusted ? "granted" : "required", "helperBundleIdentifier": Bundle.main.bundleIdentifier ?? "unknown"])
 case "inspect":
     guard arguments.count >= 2 else { emit(["ok": false, "error": "inspect requires an allowlisted app name."], exitCode: 2) }
     guard allowedAppNames.contains(arguments[1]) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
@@ -101,6 +103,41 @@ case "inspect":
         return inspectElement(window, path: [index], depth: 0, budget: &budget)
     }
     emit(["ok": true, "app": requestedName, "running": true, "pid": app.processIdentifier, "bundleIdentifier": app.bundleIdentifier ?? "", "frontmost": app.isActive, "windowCount": windowElements.count, "windows": windowResults, "limits": ["maxWindows": 20, "maxDepth": 5, "maxElementsPerWindow": 250]])
+case "screenshot":
+    guard arguments.count >= 3 else { emit(["ok": false, "error": "screenshot requires an allowlisted app name and window index."], exitCode: 2) }
+    let requestedName = arguments[1]
+    guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MycoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    guard CGPreflightScreenCaptureAccess() else {
+        emit(["ok": false, "status": "permission_required", "permission": "screen_capture", "message": "Enable MycoMind Desktop Bridge in macOS System Settings > Privacy & Security > Screen Recording. MycoMind does not request or grant this permission automatically."])
+    }
+    guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20 else {
+        emit(["ok": false, "error": "Window index must be between 0 and 19."], exitCode: 2)
+    }
+    guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
+    let appWindows = children(AXUIElementCreateApplication(app.processIdentifier))
+    guard windowIndex < appWindows.count else { emit(["ok": false, "error": "The selected window no longer exists. Inspect the app again."], exitCode: 1) }
+    let selectedWindow = appWindows[windowIndex]
+    let selectedTitle = stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? ""
+    let cgWindows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+    let matches = cgWindows.filter {
+        ($0[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier)
+            && ($0[kCGWindowName as String] as? String ?? "") == selectedTitle
+            && ($0[kCGWindowLayer as String] as? Int ?? 1) == 0
+    }
+    guard matches.count == 1, let windowNumber = matches.first?[kCGWindowNumber as String] as? UInt32 else {
+        emit(["ok": false, "error": "The selected accessibility window could not be mapped unambiguously to one visible macOS window."], exitCode: 1)
+    }
+    guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(windowNumber), [.bestResolution]) else {
+        emit(["ok": false, "error": "macOS did not provide a screenshot for the selected window."], exitCode: 1)
+    }
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    guard let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else {
+        emit(["ok": false, "error": "The selected window screenshot could not be encoded as JPEG."], exitCode: 1)
+    }
+    emit(["ok": true, "app": requestedName, "windowIndex": windowIndex, "windowTitle": selectedTitle, "windowId": windowNumber, "width": image.width, "height": image.height, "mimeType": "image/jpeg", "imageBase64": jpeg.base64EncodedString()])
 case "press":
     guard arguments.count >= 4 else { emit(["ok": false, "error": "press requires an allowlisted app name, accessibility path and inspected fingerprint."], exitCode: 2) }
     let requestedName = arguments[1]
@@ -156,5 +193,5 @@ case "press":
     guard result == .success else { emit(["ok": false, "error": "macOS rejected the approved accessibility press action.", "axError": result.rawValue], exitCode: 1) }
     emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
 default:
-    emit(["ok": false, "error": "Unsupported command. Use status, inspect or press."], exitCode: 2)
+    emit(["ok": false, "error": "Unsupported command. Use status, inspect, screenshot or press."], exitCode: 2)
 }
