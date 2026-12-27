@@ -275,6 +275,18 @@ describe('native local process manager', () => {
     await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error('Verified orphan process was not terminated.')), 4000))]);
   });
 
+  it('marks processes from a prior host boot interrupted without signaling potentially reused PIDs', async () => {
+    const db = await import('../db');
+    const processId = randomUUID();
+    db.sqlite.prepare("INSERT INTO local_process_runs (id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,process_token,supervisor_pid,host_boot_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(processId, rootId, root, process.execPath, '[]', 'medium', 'running', process.pid, new Date().toISOString(), new Date(Date.now() + 60_000).toISOString(), '', 'Simulate a host reboot with a stale process record.', randomUUID(), process.pid, 'prior-host-boot-id');
+    expect(manager.recoverInterruptedLocalProcesses()).toBe(1);
+    const recovered = manager.getLocalProcessStatus(processId);
+    expect(recovered?.status).toBe('interrupted');
+    expect(recovered?.pid).toBeNull();
+    expect(recovered?.output).toContain('host rebooted');
+    expect(() => process.kill(process.pid, 0)).not.toThrow();
+  });
+
   it('stops a running process and records cancellation', async () => {
     await writeFile(join(root, 'long.mjs'), "setInterval(() => process.stdout.write('tick\\n'), 100);\n");
     const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['long.mjs'], reason: 'Run a temporary process for cancellation testing.', timeoutMs: 30000 });

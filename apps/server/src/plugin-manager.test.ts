@@ -146,6 +146,16 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_task_handoff_checkpoint');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_capability_health');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_browser_download');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_apps_list');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_inspect');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_open');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_app_activate');
+
+      const desktopInventory = await gateway.client.callTool({ name: 'mycomind_desktop_apps_list', arguments: {} });
+      expect(desktopInventory.isError).not.toBe(true);
+      const desktopPayload = JSON.parse((desktopInventory as { content: Array<{ type: string; text?: string }> }).content.find(item => item.type === 'text')?.text || '{}') as { platform?: string; runningApps?: Array<{ name: string; bundleId: string }> };
+      expect(desktopPayload.platform).toBe('macos');
+      expect(desktopPayload.runningApps?.some(app => app.name === 'Finder' && app.bundleId === 'com.apple.finder')).toBe(true);
 
       const healthSnapshot = await gateway.client.callTool({ name: 'mycomind_capability_health', arguments: {} });
       expect(healthSnapshot.isError).not.toBe(true);
@@ -207,6 +217,7 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(JSON.stringify(result)).toContain('conversation:hello');
       const audit = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ? ORDER BY rowid').all(context) as Array<{status:string;tool_name:string}>;
       expect(audit).toEqual([
+        { status: 'succeeded', tool_name: 'mycomind_desktop_apps_list' },
         { status: 'succeeded', tool_name: 'mycomind_task_handoff_get' },
         { status: 'succeeded', tool_name: 'mycomind_task_handoff_checkpoint' },
         { status: 'succeeded', tool_name: 'mycomind_memory_save' },

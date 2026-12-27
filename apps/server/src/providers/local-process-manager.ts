@@ -4,6 +4,7 @@ import { access, readFile, realpath } from 'node:fs/promises';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { uptime } from 'node:os';
 import { dbPath, sqlite } from '../db';
 import { listApprovedFilesystemRoots } from './local-filesystem';
 import { createToolApproval, finishToolApproval, getToolApproval } from '../approval-store';
@@ -20,6 +21,24 @@ const activeProcesses = new Map<string, ActiveProcess>();
 const MAX_OUTPUT = 24_000;
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const MAX_TIMEOUT_MS = 60 * 60_000;
+function resolveHostBootId(): string {
+  if (process.platform === 'darwin') {
+    try {
+      const value = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8', timeout: 3000 });
+      const seconds = value.match(/sec = (\d+)/)?.[1];
+      if (seconds) return 'darwin:' + seconds;
+    } catch { /* Use the monotonic uptime fallback below. */ }
+  }
+  if (process.platform === 'linux') {
+    try {
+      const value = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+      if (value) return 'linux:' + value;
+    } catch { /* Use the monotonic uptime fallback below. */ }
+  }
+  return process.platform + ':' + Math.floor((Date.now() - uptime() * 1000) / 1000);
+}
+const HOST_BOOT_ID = resolveHostBootId();
+
 const allowedExecutables = new Set(['open','node','npm','npx','pnpm','yarn','git','python','python3','uv','pytest','ruff','ffmpeg','ffprobe','pdftotext','pdfinfo','soffice','pandoc','magick','convert','identify','sqlite3','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip','mkdir','touch','cp','mv','rm','rmdir','curl','wget','ssh','scp','chmod','chown']);
 const allowedMacApps = new Set(['Google Chrome','Safari','Firefox','Visual Studio Code','Xcode','Finder','Preview','Terminal','TextEdit','Activity Monitor','Notes','Calendar','Mail','Pages','Numbers','Keynote','Photos','Music']);
 const readOnlyCommands = new Set(['open','rg','grep','find','sed','awk','cat','head','tail','ls','pwd','stat','file','du','df','which','wc','sort','uniq','tar','unzip','zip']);
@@ -267,8 +286,8 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
   const startedPath = join(runDirectory, 'started.json');
   writeFileSync(logPath, '', { mode: 0o600 });
   const snapshot: LocalProcessSnapshot = { processId, approvalId: options.approvalId || null, rootId: input.rootId, cwd: input.cwd, executable: input.executable, args: [...input.args], risk: input.risk, status: 'running', pid: null, startedAt, finishedAt: null, exitCode: null, durationMs: 0, timeoutAt, output: '', reason: input.reason };
-  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id,process_token,supervisor_pid,log_path,status_path,started_path)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', null, startedAt, timeoutAt, '', input.reason, options.conversationId || null, processToken, null, logPath, statusPath, startedPath);
+  sqlite.prepare(`INSERT INTO local_process_runs (id,approval_id,root_id,cwd,executable,args_json,risk,status,pid,started_at,timeout_at,output,reason,conversation_id,process_token,supervisor_pid,log_path,status_path,started_path,host_boot_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(processId, options.approvalId || null, input.rootId, input.cwd, input.executable, JSON.stringify(input.args), input.risk, 'running', null, startedAt, timeoutAt, '', input.reason, options.conversationId || null, processToken, null, logPath, statusPath, startedPath, HOST_BOOT_ID);
   let supervisorPid: number | null = null;
   try {
     const supervisor = spawn(process.execPath, [SUPERVISOR_SCRIPT, JSON.stringify({ executable: input.executable, args: input.args, cwd: input.cwd, timeoutMs: input.timeoutMs, logPath, statusPath, startedPath })], {
@@ -421,6 +440,19 @@ export function recoverInterruptedLocalProcesses(): number {
   let recovered = 0;
   for (const row of rows) {
     if (activeProcesses.has(row.id)) continue;
+    if (row.host_boot_id && row.host_boot_id !== HOST_BOOT_ID) {
+      const snapshot = rowToSnapshot(row);
+      snapshot.pid = null;
+      snapshot.status = 'interrupted';
+      snapshot.finishedAt = new Date().toISOString();
+      snapshot.durationMs = Math.max(0, Date.now() - Date.parse(row.started_at));
+      snapshot.output = (readProcessOutput(row.log_path) || snapshot.output) + '\n' + 'The host rebooted while this process was running. Its old process IDs were not signaled because they may have been reused.';
+      persist(snapshot);
+      cleanupRunArtifacts(row.log_path);
+      if (row.approval_id) finishToolApproval(row.approval_id, 'failed', snapshot, 'Host reboot interrupted the operation; it was not resumed.');
+      recovered += 1;
+      continue;
+    }
     const token = row.process_token || '';
     const started = readJsonFile<{ supervisorPid: number; childPid: number | null; startedAt: string }>(row.started_path);
     const supervisorPid = row.supervisor_pid || started?.supervisorPid || null;

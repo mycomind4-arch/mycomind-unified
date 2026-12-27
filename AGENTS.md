@@ -103,3 +103,8 @@ The live browser acceptance path uses the existing Playwright-controlled install
 - OpenAI Skydive is a closed product; openSkydive is an independent Apache-2.0 open-source implementation, not OpenAI source or an affiliated project.
 - Treat network Skydive as a legacy candidate pending dependency, maintenance and security review. Do not deploy privileged probes or capture traffic without explicit owner approval.
 - Do not initialize REA submodules, install toolchains/dependencies, run imported code, grant desktop permissions or connect any of these candidates to production until the specific action is reviewed and authorized.
+
+## Native desktop application control
+Use the first-party mycomind_desktop_* tools for the allowlisted macOS application inventory, launch and activation operations. App inventory uses LaunchServices and reports process metadata only. Window-level inspection and GUI interaction require macOS Accessibility authorization for the actual MycoMind server runtime; do not assume authorization, silently grant it, or work around TCC. Browser tasks should use the controlled embedded Chrome tools, not generic desktop input. Never send keystrokes/clicks into arbitrary apps or submit consequential external actions without a separate owner-approved interaction contract.
+
+Native process records include a host boot identity. A run from a prior boot must be marked interrupted and its old PID must never be signaled because the OS may have reused it. Only reattach to a detached supervisor when the host boot identity is unchanged and the existing process token/supervisor identity checks pass. Host-reboot interruption is not process continuation.

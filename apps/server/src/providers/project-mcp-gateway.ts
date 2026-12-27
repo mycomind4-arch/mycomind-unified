@@ -1,4 +1,5 @@
 import { inspectApprovedDeletion } from './local-filesystem';
+import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp } from './native-desktop-control';
 import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
@@ -386,6 +387,21 @@ async function callBrowserTool(name: string, args: Record<string, unknown>) {
   throw new Error('Unknown browser operation.');
 }
 
+const nativeDesktopTools = [
+  { name: 'mycomind_desktop_apps_list', description: 'List running macOS desktop applications and identify the frontmost app. Read-only metadata; does not capture screen contents or send input.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'mycomind_desktop_app_inspect', description: 'Inspect whether one allowlisted macOS app is running and read its process ID, bundle ID and foreground state. Window-level inspection requires macOS Accessibility permission; does not capture screen contents or send input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
+  { name: 'mycomind_desktop_app_open', description: 'Launch or open one explicitly allowlisted macOS desktop application. This does not click, type, submit forms, or access app content.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
+  { name: 'mycomind_desktop_app_activate', description: 'Bring one explicitly allowlisted macOS desktop application to the foreground. This does not send keyboard or mouse input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } }
+];
+
+async function callNativeDesktopTool(name: string, args: Record<string, unknown>) {
+  if (name === 'mycomind_desktop_apps_list') return listNativeDesktopApps();
+  if (name === 'mycomind_desktop_app_inspect') return inspectNativeDesktopApp(String(args.app || ''));
+  if (name === 'mycomind_desktop_app_open') return openNativeDesktopApp(String(args.app || ''));
+  if (name === 'mycomind_desktop_app_activate') return activateNativeDesktopApp(String(args.app || ''));
+  throw new Error('Unknown native desktop operation.');
+}
+
 const localProcessTools = [
   { name: 'mycomind_local_process_start', description: 'Start an allowlisted local development, media, or approved macOS app-launch command using an executable plus argument array (never a shell string). On macOS, `open -a` is limited to an explicit app allowlist, with its working directory inside an owner-approved read-write root. Returns a process ID for background monitoring. Destructive, external-network, publication and system-changing commands require explicit approval. Child processes inherit the local user account permissions; this is a scoped command interface, not an OS sandbox.', inputSchema: { type: 'object', properties: { rootId: { type: 'string', minLength: 1 }, cwd: { type: 'string', maxLength: 2000 }, executable: { type: 'string', minLength: 1, maxLength: 256 }, args: { type: 'array', items: { type: 'string', maxLength: 4096 }, maxItems: 100 }, reason: { type: 'string', minLength: 12, maxLength: 1000 }, timeoutMs: { type: 'integer', minimum: 1000, maximum: 3600000 } }, required: ['rootId','executable','args','reason'], additionalProperties: false } },
   { name: 'mycomind_local_process_status', description: 'Read the persisted status and recent output for a MycoMind-managed local process.', inputSchema: { type: 'object', properties: { processId: { type: 'string', minLength: 1 } }, required: ['processId'], additionalProperties: false } },
@@ -605,7 +621,7 @@ async function upstream(serverId: string): Promise<Client> {
 }
 
 async function collectMcpToolDescriptors(observedAt: string) {
-  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...localProcessTools,
+  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools,
     ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []),
     ...(taskHandoffId ? taskHandoffTools : []), ...capabilityDiscoveryTools];
   const descriptors = describeMcpTools('mycomind-local-gateway', 'MycoMind Native Gateway', nativeTools.map(tool => ({ ...tool, risk: classifyConnectedToolRisk(tool.name, tool.description || '') })), 'local', observedAt);
@@ -782,7 +798,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...localProcessTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -876,6 +892,17 @@ async function main() {
       } catch (error) {
         audit('mycomind-task-handoff', request.params.name, 'failed', Date.now() - started, 'TASK_HANDOFF_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Task handoff operation failed.' }], isError: true };
+      }
+    }
+    if (request.params.name.startsWith('mycomind_desktop_')) {
+      const started = Date.now();
+      try {
+        const result = await callNativeDesktopTool(request.params.name, (request.params.arguments || {}) as Record<string, unknown>);
+        audit('mycomind-native-desktop', request.params.name, 'succeeded', Date.now() - started);
+        return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        audit('mycomind-native-desktop', request.params.name, 'failed', Date.now() - started, 'DESKTOP_OPERATION_REJECTED');
+        return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Native desktop operation failed.' }], isError: true };
       }
     }
     if (request.params.name.startsWith('mycomind_local_process_')) {
