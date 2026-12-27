@@ -2,7 +2,6 @@ import { mkdir } from 'node:fs/promises';
 import { buildProjectEnvironmentContext } from '../agent-environment';
 import { assembleAgentContext, createAgentContextSections } from '../agent-context';
 import { resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { sqlite } from '../db';
 import { listConversationMessages, saveConversationMessage } from '../ai-provider';
 import { getApprovals } from '../approval-manager';
@@ -21,6 +20,9 @@ import { buildWorldModelContext } from '../agent-world-model';
 import { classifyAgentTask, resolveAgentModelProfile } from './agent-runtime';
 import { getAgentProfile } from './agent-config';
 import { finishAgentRun, recordAgentRunEvent, startAgentRun } from '../agent-performance';
+import { runAgentWorkflow } from '../agent-workflow';
+import { verifyProject } from '../verification-manager';
+import { runBoundedRepairLoop } from '../repair-loop';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -46,7 +48,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
   let providerForMetrics: CodingProvider = providerOverride || 'antigravity';
   let modelForMetrics: string | undefined;
   try {
-    const row = sqlite.prepare('SELECT agent_thread_id, agent_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null; agent_id: string | null } | undefined;
+    const row = sqlite.prepare('SELECT agent_thread_id, agent_id, project_id FROM conversations WHERE id=?').get(id) as { agent_thread_id: string | null; agent_id: string | null; project_id: string } | undefined;
     if (!row) throw new Error('Conversation not found.');
     const agentProfile = row.agent_id ? getAgentProfile(row.agent_id) : undefined;
     if (row.agent_id && (!agentProfile || !agentProfile.enabled)) throw new Error('This agent is unavailable or disabled.');
@@ -66,9 +68,11 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       return { answer: "Hello! I'm MycoMind. What can I help you accomplish today?", provider: 'local-greeting' };
     }
 
-    // Every ordinary conversation gets a persistent, isolated local workspace.
-    // It uses the same provider rotation, specialist planner and continuity memory as project runs.
-    const root = resolve(process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind'), 'workspace', 'conversations', id);
+    // Conversations belonging to the same project share its real workspace.
+    // Conversation history and agent memory remain separate; project files and project-scoped memory are shared.
+    const project = sqlite.prepare('SELECT id,name,path FROM projects WHERE id=?').get(row.project_id) as { id: string; name: string; path: string } | undefined;
+    if (!project?.path) throw new Error('The project attached to this conversation is unavailable.');
+    const root = resolve(project.path);
     await mkdir(root, { recursive: true });
 
     const taskClass = classifyAgentTask(prompt, researchMode);
@@ -96,13 +100,13 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     runStartedAt = Date.now();
     const agentWorkspaceContext = await loadAgentWorkspaceContext(undefined, prompt, 11_000);
     const taskContext = buildTaskHandoffContext({ workspaceType: 'conversation', workspaceId: id, limit: 3 });
-    const memoryContext = buildDurableMemoryContext(prompt, { conversationId: id, agentId: agentProfile?.id, limit: 8 });
+    const memoryContext = buildDurableMemoryContext(prompt, { projectId: project.id, conversationId: id, agentId: agentProfile?.id, limit: 10 });
     const capabilityContext = buildCapabilityLearningContext(prompt);
     const triadContext = buildAgentTriadContext(prompt);
     const evolutionContext = buildAgentEvolutionContext(prompt);
     const cognitionContext = buildCognitionContext(prompt, { conversationId: id, limit: 6 });
-    const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'conversation', scopeId: id });
-    const environmentContext = buildProjectEnvironmentContext({ scopeType: 'conversation', scopeId: id });
+    const worldModelContext = buildWorldModelContext(prompt, { scopeType: 'project', scopeId: project.id });
+    const environmentContext = buildProjectEnvironmentContext({ scopeType: 'project', scopeId: project.id });
     const registeredProjects = sqlite.prepare('SELECT name,slug,path FROM projects ORDER BY updated_at DESC LIMIT 100').all() as Array<{ name: string; slug: string; path: string }>;
     const approvedRoots = sqlite.prepare('SELECT path,access FROM approved_filesystem_roots ORDER BY path').all() as Array<{ path: string; access: string }>;
     const projectAccessContext = [
@@ -111,12 +115,12 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       '', 'EXPLICITLY APPROVED FILESYSTEM ROOTS:',
       ...(approvedRoots.length ? approvedRoots.map(root => `- ${root.path} · ${root.access}`) : ['- No external filesystem roots are approved.']),
       '', 'ACCESS AND ROUTING RULES:',
-      '- This ordinary chat turn runs in its own isolated conversation workspace, not inside one of the project folders above.',
-      '- Do not claim to have edited an existing project unless the actual project workspace is selected and the file changes are verified.',
-      '- If the owner asks to change a named project that is not registered or is outside the approved roots, explain the exact boundary and direct them to Projects → Import before editing. Do not attempt to bypass the filesystem grant.',
-      '- If a matching registered project exists, direct the owner to open that project workspace for edits rather than silently creating a disconnected copy.'
+      `- This conversation belongs to the active project ${project.name} (${project.id}) and runs directly in its registered workspace: ${project.path}.`,
+      '- All conversations and agents in this project share its files, objectives, research and artifacts. Agent instructions and agent memory remain distinct.',
+      '- Do not switch to another project unless the owner explicitly changes the active project.',
+      '- Never claim a file change unless the change was made in this project workspace and verified.'
     ].join('\n');
-    const reasoningInstructions = 'For substantial work in this isolated workspace, inspect its environment inventory and scan it if missing or stale. Inspect the scoped world model before consequential planning; compare competing plans with the simulator when suitable variables exist. Separate observations from hypotheses, state uncertainty, and record verified outcomes. Simulation is not execution.';
+    const reasoningInstructions = 'For substantial work in the active shared project workspace, inspect its environment inventory and scan it if missing or stale. Inspect the project-scoped world model before consequential planning; compare competing plans with the simulator when suitable variables exist. Separate observations from hypotheses, state uncertainty, and record verified outcomes. Simulation is not execution.';
     const contextSections = createAgentContextSections({
       foundation: agentWorkspaceContext,
       taskContinuity: taskContext,
@@ -128,7 +132,7 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       environment: environmentContext,
       worldModel: worldModelContext,
       reasoningPolicy: reasoningInstructions,
-      environmentKind: 'conversation'
+      environmentKind: 'project'
     });
     contextSections.push({
       id: 'registered-project-access', title: 'Registered projects and filesystem access',
@@ -147,15 +151,15 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
         '5. If a command or approach fails, diagnose the concrete error and try a materially different safe approach instead of repeating it blindly.',
         '6. Keep the owner informed with concise, concrete progress updates. If blocked, state the exact blocker and preserve the work already completed.',
         '7. Report the files changed, checks actually run, results, remaining gaps and any required next action. Never claim a preview, test, file write or deployment succeeded without evidence.',
-        'Workspace boundary: this turn is running in an isolated conversation workspace. Do not imply that an existing named application or repository was modified unless its actual authorized project directory was selected and the changes are verified. Do not deploy or publish without explicit authorization.'
+        'Workspace boundary: this turn is running in the active project workspace shared by its conversations and participating agents. Verify actual file changes. Do not deploy or publish without explicit authorization.'
       ].join('\n')
     });
     // Answer capability questions in chat instead of treating them as edit requests.
-    // Conversation workspaces are isolated from the application's source checkout.
+    // Conversation capabilities operate within the active project's shared workspace.
     contextSections.push({
       id: 'chat-capability-truth', title: 'Chat and source-code access',
       source: 'MycoMind runtime architecture',
-      content: 'Ordinary chat runs in an isolated conversation workspace, not automatically in the MycoMind source repository. A project run can edit a selected project when access is configured. For questions about whether you can change your own code, answer directly and honestly: source changes require selecting the MycoMind repository as a project with appropriate access. Do not claim you changed files without evidence. A question about capabilities is not itself authorization to edit code. If access is unavailable, explain the limitation and how to select the project. Always return a useful text response, including when a tool or provider fails.',
+      content: 'Every conversation belongs to an active project and runs in that project’s shared working directory. Conversations and participating agents share project files, objectives, research and artifacts, while each agent keeps its own identity and memory. Use the selected project for requested work; do not silently switch projects. Do not claim you changed files without evidence. A question about capabilities is not itself authorization to edit code. Do not deploy or publish without explicit approval. Always return a useful text response, including when a tool or provider fails.',
       priority: 100, maxChars: 1500
     });
     const resumeIntent = /\b(continue|resume|pick up|carry on|keep going|proceed)\b/i.test(prompt);
@@ -173,37 +177,49 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       'ASSIGNED ENGINES: ' + (agentProfile.engines.join(', ') || 'select from the verified shared engine catalog') + '.',
       'AGENT OPERATING MANDATE (apply throughout this conversation):',
       agentProfile.systemPrompt,
-      'Keep this agent identity separate from the general MycoMind assistant. Use its mandate to prioritize and frame work, while preserving all MycoMind permissions, approval gates and verification rules.'
+      agentProfile.id === 'mycomind-main' ? 'You are the primary MyCoMind agent and orchestrator. Coordinate specialist agents, keep project-wide continuity, and remain accountable for the outcome.' : 'Keep this specialist agent identity distinct from the primary MyCoMind agent. Use its mandate to prioritize and frame work, while preserving all MyCoMind permissions, approval gates and verification rules.'
     ].join('\n\n') : '';
     if (agentProfileContext) contextSections.push({
       id: 'active-agent-profile', title: 'Active sidebar agent identity and mandate',
       source: 'owner-configured agent profile', content: agentProfileContext, priority: 100, maxChars: 13_500
     });
-    let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
-    let coordinatedPrompt = [continuityContext, 'CURRENT USER TASK\n' + prompt].filter(Boolean).join('\n\n');
+    let coordinatedPrompt = '';
+    const prepareCoordinatedPrompt = async () => {
+      let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
+      coordinatedPrompt = [continuityContext, 'CURRENT USER TASK\n' + prompt].filter(Boolean).join('\n\n');
 
-    if (agentRuntimeProfile.maxSpecialists > 0) {
-      try {
-        const materializeCodexProfiles = activeProvider === 'codex' && !getProviderCooldown('codex');
-        const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists, materialize: materializeCodexProfiles });
-        maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
-        // Add team-only sources to the shared context policy without replacing
-        // the profile, memory, skills or current-task context.
-        contextSections.push(
-          { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
-          { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 6_500 }
-        );
-        continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
-        coordinatedPrompt = [
-          continuityContext,
-          'ACTIVE TASK HANDOFF ID: ' + handoff.id,
-          'ACTIVE PROFILE EXECUTION CEILING: ' + agentRuntimeProfile.maxConcurrentAgents + ' concurrent specialist workers; ' + agentRuntimeProfile.maxSpecialists + ' total assignments. The active profile budget overrides the general task plan.',
-          'CURRENT USER TASK\n' + prompt
-        ].filter(Boolean).join('\n\n');
-      } catch (error) {
-        console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
+      if (agentRuntimeProfile.maxSpecialists > 0) {
+        try {
+          const materializeCodexProfiles = activeProvider === 'codex' && !getProviderCooldown('codex');
+          const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists, materialize: materializeCodexProfiles });
+          maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
+          // Add team-only sources to the shared context policy without replacing
+          // the profile, memory, skills or current-task context.
+          contextSections.push(
+            { id: 'canonical-architecture', title: 'Canonical architecture and capability inventory', source: 'repository architecture decisions and capability inventory', content: team.architectureContext, priority: 97, maxChars: 5_500 },
+            { id: 'delegation-plan', title: 'Task-specific specialist delegation plan', source: 'native Python swarm planner and selected owner profiles', content: team.instructions, priority: 89, maxChars: 6_500 },
+            ...team.selectedProfiles.map(profile => ({
+              id: 'specialist-memory-' + profile.id,
+              title: profile.name + ' persistent specialist memory',
+              source: 'project-shared memory plus this specialist agent’s private memory',
+              content: buildDurableMemoryContext(prompt, { projectId: project.id, agentId: profile.id, limit: 5 }),
+              priority: 84,
+              maxChars: 3_500
+            }))
+          );
+          continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
+          coordinatedPrompt = [
+            continuityContext,
+            'ACTIVE TASK HANDOFF ID: ' + handoff.id,
+            'ACTIVE PROFILE EXECUTION CEILING: ' + agentRuntimeProfile.maxConcurrentAgents + ' concurrent specialist workers; ' + agentRuntimeProfile.maxSpecialists + ' total assignments. The active profile budget overrides the general task plan.',
+            'CURRENT USER TASK\n' + prompt
+          ].filter(Boolean).join('\n\n');
+        } catch (error) {
+          console.warn('[mycomind-agent-team] Conversation delegation setup unavailable; continuing with the selected coding agent.', error instanceof Error ? error.message : 'unknown bridge error');
+        }
       }
-    }
+      return coordinatedPrompt;
+    };
 
     // Pin both the profile and its isolated HOME for the full turn. A manual
     // switch in Settings only affects subsequent turns.
@@ -241,65 +257,157 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       });
     };
 
-    const messages: string[] = [];
-    const executeAgentPass = async (passPrompt: string) => {
-      for await (const event of runCodingAgentWithFailover({
-        prompt: passPrompt,
-        workingDirectory: root,
-        preferredProvider: activeProvider,
-        getSessionId,
-        signal: controller.signal,
-        onSessionId: saveSessionId,
-        onProviderChange: selectProvider,
-        selectedModel: agentRuntimeProfile.model,
-        workspaceContext: `conversation:${id}`,
-        agentOptions: {
-          maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
-          reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
-          researchMode, allowLocalFallback: activeProvider === 'ollama'
-        },
-        antigravityAccountEnvironment
-      })) {
-        if (event.kind === 'message_partial') {
-          publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
-          continue;
+    const workflowResult = await runAgentWorkflow({
+      runId: agentRunId || handoff.id,
+      conversationId: id,
+      projectId: project.id,
+      taskClass,
+      prompt
+    }, {
+      prepare: prepareCoordinatedPrompt,
+      onStage: (stage, details) => {
+        if (stage === 'recover') publishConversationActivity(id, {
+          kind: 'agent.recovery',
+          payload: { message: 'The agent finished without a user-facing response. Checking the workspace and attempting one recovery pass without repeating completed work.' }
+        });
+        if (stage === 'verification_finished') publishConversationActivity(id, {
+          kind: 'agent.verification',
+          payload: {
+            status: (details?.status as 'verified' | 'unverified' | 'not_applicable' | 'failed') || 'unverified',
+            summary: typeof details?.summary === 'string' ? details.summary : 'No independent verification evidence was supplied.'
+          }
+        });
+      },
+      verify: async () => {
+        if (taskClass !== 'implementation') {
+          return {
+            status: 'unverified' as const,
+            summary: `No independent verifier is configured for task class "${taskClass}". Response delivery is not evidence of objective completion.`
+          };
         }
-        if (agentRunId) recordAgentRunEvent(agentRunId, event);
-        publishConversationActivity(id, event);
-        if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
-        if (event.kind === 'message' && event.payload.text.trim()) messages.push(event.payload.text.trim());
+        const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
+        let latestVerificationId = '';
+        const result = await runBoundedRepairLoop({
+          maxAttempts: 3,
+          verify: async () => {
+            const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot, prompt);
+            latestVerificationId = verification.id;
+            return verification;
+          },
+          repair: async (_failure, attempt, repairPrompt) => {
+            publishConversationActivity(id, {
+              kind: 'agent.recovery',
+              payload: { message: `Independent verification failed. Starting targeted repair attempt ${attempt} of 3.` }
+            });
+            const repairStream = runCodingAgentWithFailover({
+              prompt: [coordinatedPrompt, repairPrompt].filter(Boolean).join('\n\n'),
+              workingDirectory: root,
+              preferredProvider: activeProvider,
+              getSessionId,
+              signal: controller.signal,
+              onSessionId: saveSessionId,
+              onProviderChange: selectProvider,
+              selectedModel: agentRuntimeProfile.model,
+              workspaceContext: `project:${project.id}`,
+              agentOptions: {
+                maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
+                reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
+                researchMode, allowLocalFallback: activeProvider === 'ollama'
+              },
+              antigravityAccountEnvironment
+            });
+            for await (const event of repairStream) {
+              if (agentRunId) recordAgentRunEvent(agentRunId, event);
+              publishConversationActivity(id, event);
+              if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
+            }
+          }
+        });
+        const verification = result.verification;
+        const failed = verification.checks.filter(check => check.status === 'failed');
+        const passed = verification.checks.filter(check => check.status === 'passed');
+        const summary = `Project verification ${verification.status}; repair attempts: ${result.attempts}; stop reason: ${result.stopReason}. ${passed.length} checks passed, ${failed.length} failed. ` +
+          verification.checks.map(check => `${check.name}: ${check.status} — ${check.summary}`).join(' | ').slice(0, 1500);
+        return {
+          status: result.stopReason === 'verified' ? 'verified' as const : 'failed' as const,
+          summary,
+          evidence: verification.checks.map(check => ({
+            kind: 'project-check',
+            description: `${check.name}: ${check.status} — ${check.summary}`,
+            reference: latestVerificationId
+          }))
+        };
+      },
+      execute: async passPrompt => {
+        const passMessages: string[] = [];
+        for await (const event of runCodingAgentWithFailover({
+          prompt: passPrompt,
+          workingDirectory: root,
+          preferredProvider: activeProvider,
+          getSessionId,
+          signal: controller.signal,
+          onSessionId: saveSessionId,
+          onProviderChange: selectProvider,
+          selectedModel: agentRuntimeProfile.model,
+          workspaceContext: `project:${project.id}`,
+          agentOptions: {
+            maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
+            reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
+            researchMode, allowLocalFallback: activeProvider === 'ollama'
+          },
+          antigravityAccountEnvironment
+        })) {
+          if (event.kind === 'message_partial') {
+            publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
+            continue;
+          }
+          if (agentRunId) recordAgentRunEvent(agentRunId, event);
+          publishConversationActivity(id, event);
+          if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
+          if (event.kind === 'message' && event.payload.text.trim()) passMessages.push(event.payload.text.trim());
+        }
+        return passMessages.join('\n\n').trim();
       }
-    };
-    await executeAgentPass(coordinatedPrompt);
-    if (!messages.length && !controller.signal.aborted) {
-      publishConversationActivity(id, {
-        kind: 'agent.recovery',
-        payload: { message: 'The agent finished without a user-facing response. Checking the workspace and attempting one recovery pass without repeating completed work.' }
-      });
-      await executeAgentPass([
-        coordinatedPrompt,
-        'RECOVERY INSTRUCTION — The previous pass ended without a final user-facing response. Inspect the current workspace and conversation state first. Determine whether any requested work was actually completed; do not repeat or overwrite completed work. If the task remains incomplete, continue it safely and verify the result. Then return a concise, useful final response. If blocked, state the exact blocker and what remains.'
-      ].join('\n\n'));
-    }
-    const answer = messages.join('\n\n').trim();
+    });
+    const answer = workflowResult.answer;
     if (!answer) throw new Error('The agent completed without a final response, including after one recovery attempt. No completion is being claimed.');
-    // Preserve a provenance-labelled conversation checkpoint. Agent-generated claims remain unverified.
+    const verificationLabel = workflowResult.verification.status === 'verified' ? 'independently verified' : workflowResult.verification.status === 'failed' ? 'verification failed' : workflowResult.verification.status === 'not_applicable' ? 'verification not applicable' : 'not independently verified';
+    // Preserve the verifier's actual outcome; response delivery is not task completion.
     saveDurableMemory({
       scopeType: 'conversation', scopeId: id, memoryType: 'checkpoint',
       title: `Conversation checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 150)}`,
-      content: `User task: ${prompt.slice(0, 3000)}\n\nAgent response (not independently verified): ${answer.slice(0, 6000)}`,
-      confidence: 'unverified', source: 'conversation_agent', sourceRef: id
+      content: `User task: ${prompt.slice(0, 3000)}\n\nAgent response (${verificationLabel}): ${answer.slice(0, 6000)}\n\nVerification: ${workflowResult.verification.summary.slice(0, 1200)}`,
+      confidence: workflowResult.verification.status === 'verified' ? 'verified' : 'unverified', source: 'conversation_agent', sourceRef: id
     });
+    if (prompt.trim().length >= 40) {
+      saveDurableMemory({
+        scopeType: 'project', scopeId: project.id, memoryType: 'checkpoint',
+        title: `Project checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`,
+        content: `Agent: ${agentProfile?.name || 'MyCoMind'}\nConversation: ${id}\nUser task: ${prompt.slice(0, 2500)}\nAgent response (${verificationLabel}): ${answer.slice(0, 5000)}\n\nVerification: ${workflowResult.verification.summary.slice(0, 1000)}`,
+        confidence: workflowResult.verification.status === 'verified' ? 'verified' : 'unverified', source: 'project_conversation_checkpoint', sourceRef: id
+      });
+    }
     if (agentProfile && prompt.trim().length >= 40) {
       saveDurableMemory({
         scopeType: 'agent', scopeId: agentProfile.id, memoryType: 'checkpoint',
         title: `Agent checkpoint: ${prompt.replace(/\s+/g, ' ').slice(0, 140)}`,
-        content: `Conversation: ${id}\nUser task: ${prompt.slice(0, 2500)}\nAgent response (not independently verified): ${answer.slice(0, 5000)}`,
-        confidence: 'unverified', source: 'agent_conversation_checkpoint', sourceRef: id
+        content: `Conversation: ${id}\nUser task: ${prompt.slice(0, 2500)}\nAgent response (${verificationLabel}): ${answer.slice(0, 5000)}\n\nVerification: ${workflowResult.verification.summary.slice(0, 1000)}`,
+        confidence: workflowResult.verification.status === 'verified' ? 'verified' : 'unverified', source: 'agent_conversation_checkpoint', sourceRef: id
       });
     }
     activityStatus = 'completed';
-    if (taskHandoffId) updateTaskHandoff(taskHandoffId, { status: 'completed', currentState: `Response delivered by ${activeProvider}. Factual claims have not been independently verified.`, nextAction: 'Continue the conversation or ask for independent verification if the answer requires it.', completedWork: 'Agent response delivered to the conversation.' });
+    if (taskHandoffId) updateTaskHandoff(taskHandoffId, {
+      status: workflowResult.verification.status === 'verified' ? 'completed' : workflowResult.verification.status === 'failed' ? 'failed' : 'paused',
+      currentState: `Response delivered by ${activeProvider}. Verification: ${workflowResult.verification.status} — ${workflowResult.verification.summary.slice(0, 700)}`,
+      nextAction: workflowResult.verification.status === 'verified'
+        ? 'Continue with the next dependent task.'
+        : workflowResult.verification.status === 'failed'
+          ? 'Inspect the failed verification evidence and repair the remaining defect.'
+          : 'Run an appropriate independent verification before treating the requested objective as complete.',
+      completedWork: workflowResult.verification.status === 'verified'
+        ? 'Agent response delivered and objective independently verified.'
+        : 'Agent response delivered; objective completion remains unverified.'
+    });
     return { answer, provider: activeProvider };
   } catch (error) {
     runError = error instanceof Error ? error.message : String(error);

@@ -113,7 +113,10 @@ export function selectRelevantAgentProfiles(
   const taskWords = profileTokens(task);
   const recommendations = plan.suggested_specialists || [];
   const ranked = profiles.flatMap(profile => {
-    if (!profile.enabled || profile.builtin || profile.id === options.activeAgentId || profile.role === 'general') return [];
+    // Built-in coordinator profiles are not specialists, but MoneyMind is a persistent
+    // project teammate and must be eligible for business work alongside custom agents.
+    const persistentBusinessSpecialist = profile.id === 'autonomous-entrepreneur' && profile.role === 'business';
+    if (!profile.enabled || (profile.builtin && !persistentBusinessSpecialist) || profile.id === options.activeAgentId || profile.role === 'general') return [];
     const roleWorkstreams = ROLE_WORKSTREAMS[profile.role] || [];
     if (profile.role === 'business' && ![...taskWords].some(token => BUSINESS_INTENT_WORDS.has(token))) return [];
     const matchedWorkstreams = recommendations.filter(item => roleWorkstreams.includes(item.workstream));

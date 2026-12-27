@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS agent_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_feedback_agent_created ON agent_feedback(agent_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_feedback_run_category ON agent_feedback(agent_id,run_id,category) WHERE run_id IS NOT NULL;
-CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, agent_id TEXT NOT NULL DEFAULT 'mycomind-main' REFERENCES agents(id), project_id TEXT NOT NULL DEFAULT 'mycomind-home' REFERENCES projects(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS conversation_agent_sessions (conversation_id TEXT NOT NULL, provider TEXT NOT NULL, session_id TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(conversation_id, provider), FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS conversation_agent_preferences (conversation_id TEXT PRIMARY KEY, preferred_provider TEXT NOT NULL DEFAULT 'antigravity', updated_at TEXT NOT NULL, FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS conversation_messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, model TEXT, provider TEXT, created_at TEXT NOT NULL, FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE);
@@ -87,6 +87,15 @@ addColumnIfMissing('local_process_runs', 'started_path', 'ALTER TABLE local_proc
 addColumnIfMissing('local_process_runs', 'host_boot_id', 'ALTER TABLE local_process_runs ADD COLUMN host_boot_id TEXT');
 addColumnIfMissing('conversations', 'agent_thread_id', 'ALTER TABLE conversations ADD COLUMN agent_thread_id TEXT');
 addColumnIfMissing('conversations', 'agent_id', 'ALTER TABLE conversations ADD COLUMN agent_id TEXT REFERENCES agents(id)');
+addColumnIfMissing('conversations', 'project_id', 'ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects(id)');
+const defaultProjectId = 'mycomind-home';
+const defaultProjectSlug = 'mycomind-home';
+const defaultProjectPath = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'), defaultProjectSlug);
+mkdirSync(defaultProjectPath, { recursive: true });
+const defaultProjectNow = new Date().toISOString();
+sqlite.prepare('INSERT OR IGNORE INTO projects (id,slug,name,path,template,agent_runtime,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+  .run(defaultProjectId, defaultProjectSlug, 'MyCoMind Workspace', defaultProjectPath, 'conversation', 'codex', defaultProjectNow, defaultProjectNow);
+sqlite.exec('CREATE INDEX IF NOT EXISTS idx_conversations_project_agent_updated ON conversations(project_id, agent_id, updated_at DESC)');
 addColumnIfMissing('agents', 'role', "ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT 'specialist'");
 addColumnIfMissing('agents', 'version', 'ALTER TABLE agents ADD COLUMN version INTEGER NOT NULL DEFAULT 1');
 addColumnIfMissing('agents', 'preferred_provider', "ALTER TABLE agents ADD COLUMN preferred_provider TEXT NOT NULL DEFAULT 'auto'");
@@ -102,6 +111,21 @@ addColumnIfMissing('agents', 'engines_json', "ALTER TABLE agents ADD COLUMN engi
 addColumnIfMissing('agents', 'updated_at', "ALTER TABLE agents ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
 addColumnIfMissing('agents', 'tool_policy_json', "ALTER TABLE agents ADD COLUMN tool_policy_json TEXT NOT NULL DEFAULT '{}'");
 sqlite.prepare("UPDATE agents SET role='business',version=1,preferred_provider='auto',default_model='gpt-6-luna',reasoning_effort='medium',max_concurrent_agents=2,max_specialists=2,timeout_ms=900000,builtin=1,updated_at=created_at WHERE id='autonomous-entrepreneur' AND builtin=0").run();
-sqlite.prepare("INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at,role,version,preferred_provider,default_model,reasoning_effort,max_concurrent_agents,max_specialists,timeout_ms,enabled,builtin,skills_json,engines_json,updated_at,tool_policy_json) VALUES ('mycomind-main','MycoMind Main','Primary coordinating assistant and shared workspace agent.','Coordinates user requests, selects verified capabilities, and remains accountable for final results.',?,'general',1,'auto','gpt-6-luna','medium',2,2,900000,0,1,'[]','[]',?,'{}')").run(new Date().toISOString(), new Date().toISOString());
+sqlite.prepare("INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at,role,version,preferred_provider,default_model,reasoning_effort,max_concurrent_agents,max_specialists,timeout_ms,enabled,builtin,skills_json,engines_json,updated_at,tool_policy_json) VALUES ('mycomind-main','MyCoMind','Primary orchestrator and chief-of-staff agent.','Coordinates work across persistent specialist agents and remains accountable for outcomes. The active project is shared across its conversations and participating agents; agent identity and agent memory remain distinct.',?,'general',1,'auto','gpt-6-luna','medium',4,4,900000,1,1,'[]','[]',?,'{}')").run(new Date().toISOString(), new Date().toISOString());
+sqlite.prepare("UPDATE agents SET name='MyCoMind',description='Primary orchestrator and chief-of-staff agent.',enabled=1,builtin=1,system_prompt=CASE WHEN system_prompt LIKE '%chief-of-staff agent%' THEN system_prompt ELSE system_prompt || char(10) || char(10) || 'You are the primary orchestrator and chief-of-staff agent. Coordinate work across persistent specialist agents. The active project is shared across its conversations and participating agents; keep agent identity and agent memory distinct.' END WHERE id='mycomind-main'").run();
+sqlite.prepare("UPDATE agents SET name='MoneyMind',description='Autonomous entrepreneur agent focused on discovering, validating, building and improving legitimate income-generating businesses.',system_prompt=CASE WHEN system_prompt LIKE '%You are MoneyMind%' THEN system_prompt ELSE 'You are MoneyMind, MyCoMind’s autonomous entrepreneur agent.\n\n' || system_prompt END WHERE id='autonomous-entrepreneur'").run();
+sqlite.prepare("UPDATE projects SET name='MyCoMind Workspace' WHERE id='mycomind-home' AND name='MyCoMind Home'").run();
+sqlite.prepare("UPDATE conversations SET project_id=? WHERE project_id IS NULL OR project_id=''").run(defaultProjectId);
+sqlite.prepare("UPDATE conversations SET agent_id='mycomind-main' WHERE agent_id IS NULL OR agent_id=''").run();
+sqlite.exec(`
+  CREATE TRIGGER IF NOT EXISTS conversations_require_project_insert BEFORE INSERT ON conversations
+    WHEN NEW.project_id IS NULL OR NEW.project_id = '' BEGIN SELECT RAISE(ABORT, 'conversation must belong to a project'); END;
+  CREATE TRIGGER IF NOT EXISTS conversations_require_project_update BEFORE UPDATE OF project_id ON conversations
+    WHEN NEW.project_id IS NULL OR NEW.project_id = '' BEGIN SELECT RAISE(ABORT, 'conversation must belong to a project'); END;
+  CREATE TRIGGER IF NOT EXISTS conversations_require_agent_insert BEFORE INSERT ON conversations
+    WHEN NEW.agent_id IS NULL OR NEW.agent_id = '' BEGIN SELECT RAISE(ABORT, 'conversation must belong to an agent'); END;
+  CREATE TRIGGER IF NOT EXISTS conversations_require_agent_update BEFORE UPDATE OF agent_id ON conversations
+    WHEN NEW.agent_id IS NULL OR NEW.agent_id = '' BEGIN SELECT RAISE(ABORT, 'conversation must belong to an agent'); END;
+`);
 export const db = drizzle(sqlite, { schema });
 export { schema };

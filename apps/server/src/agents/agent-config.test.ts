@@ -18,7 +18,7 @@ afterAll(() => {
 
 describe('persistent agent identity and configuration', () => {
   it('migrates and preserves the built-in Autonomous Entrepreneur identity', () => {
-    expect(getAgentProfile('mycomind-main')).toMatchObject({ id: 'mycomind-main', role: 'general', builtin: true, enabled: false });
+    expect(getAgentProfile('mycomind-main')).toMatchObject({ id: 'mycomind-main', role: 'general', builtin: true, enabled: true });
     expect(getAgentProfile('autonomous-entrepreneur')).toMatchObject({
       id: 'autonomous-entrepreneur', role: 'business', builtin: true, enabled: true,
       preferredProvider: 'auto', defaultModel: 'gpt-6-luna', maxConcurrentAgents: 2, maxSpecialists: 2

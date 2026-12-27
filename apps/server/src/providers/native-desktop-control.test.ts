@@ -115,9 +115,10 @@ describe('native macOS desktop application control', () => {
   });
 
   it('rejects native text entry for unapproved apps, invalid paths and oversized payloads', async () => {
-    const fingerprint = { role: 'AXTextField', title: '', label: 'Search', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '', valueFingerprint: 'a'.repeat(64) };
+    const fingerprint = { role: 'AXTextField', title: '', label: 'Search', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '', windowId: '4294967295', valueFingerprint: 'a'.repeat(64) };
     await expect(setNativeDesktopElementValue('System Settings', [0, 1], fingerprint, 'hello')).rejects.toThrow('allowlist');
-    await expect(setNativeDesktopElementValue('Finder', [19, 1], fingerprint, 'hello')).rejects.toThrow('window index is no longer valid');
+    await expect(setNativeDesktopElementValue('Finder', [0, 50], fingerprint, 'hello')).rejects.toThrow('exact accessibility path');
+    await expect(setNativeDesktopElementValue('Finder', [19, 1], fingerprint, 'hello')).rejects.toThrow('stable macOS window ID');
     await expect(setNativeDesktopElementValue('Finder', [0, 1], fingerprint, 'x'.repeat(10001))).rejects.toThrow('10 KB');
   });
 

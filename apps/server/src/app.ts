@@ -22,6 +22,7 @@ import { homedir } from 'node:os';
 import { simpleGit } from 'simple-git';
 import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
+import { createDevelopmentCoordinator } from './development-coordinator';
 import { cancelRun, getRun, getRunEvents, recoverInterruptedRuns, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
 import { importChatGPTExport, searchMemory, getMemoryThread, memoryStatus, durableMemoryStatus, saveDurableMemory, searchDurableMemory, listAgentMemories, deleteAgentMemory, listTaskHandoffs, getTaskHandoff, listTaskAgentAssignments, recoverInterruptedTaskHandoffs } from './continuity-memory';
@@ -43,7 +44,7 @@ import { createDatabaseBackup, listDatabaseBackups, restoreDatabaseBackup } from
 import { getAgentSelfModel, listAgentCapabilities, listAgentArchitectureProposals, proposeAgentArchitectureChange, decideAgentArchitectureProposal, recordAgentArchitectureExperiment, adaptAgentOperatingProfile } from './agent-evolution';
 import { createCognitionNode, linkCognitionNodes, searchCognition, cognitionStatus } from './agent-cognition';
 import { upsertWorldVariable, listWorldVariables, upsertCausalEdge, listCausalEdges, simulateWorldScenario, getWorldScenario, recordWorldObservation, worldModelStatus, analyzeWorldModel } from './agent-world-model';
-import { browserAction, browserAgentExtract, browserAgentFingerprint, browserAgentObserve, browserAgentStatus, browserClose, browserCloseTab, browserDownload, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
+import { browserAction, browserAgentExtract, browserChatGPTStatus, browserSendChatGPTMessage, browserAgentFingerprint, browserAgentObserve, browserAgentStatus, browserClose, browserCloseTab, browserDownload, browserGetFieldInfo, browserGetLinkTarget, browserInspect, browserNavigate, browserNewTab, browserOpen, browserScreenshot, browserStatus, browserSwitchTab, browserTabs } from './providers/embedded-browser';
 import { getBusinessOperatorSettings, updateBusinessOperatorSettings, createBusinessObjective, listBusinessObjectives, updateBusinessObjective, listBusinessOpportunities, updateBusinessOpportunityStatus, listBusinessExperiments, updateBusinessExperimentStatus, listBusinessOperatorCycles, startBusinessOperatorCycle, cancelBusinessOperatorCycle, emergencyStopBusinessOperator } from './business-operator';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -80,6 +81,7 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+const developmentCoordinator = createDevelopmentCoordinator(sqlite);
 
 // Native local scheduler: reminders are durable SQLite records and deliveries
 // become durable inbox notifications; no external service or agent execution.
@@ -160,6 +162,17 @@ app.post('/api/browser/action', async c => {
   try { return c.json(await browserAction(String(body.action || ''), body)); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Browser action failed.' }, 400); }
 });
+
+app.get('/api/browser/chatgpt/status', async c => {
+  try { return c.json(await browserChatGPTStatus()); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not inspect ChatGPT session.' }, 503); }
+});
+app.post('/api/browser/chatgpt/send', async c => {
+  const body = await c.req.json<{ message?: string }>().catch(() => ({} as { message?: string }));
+  try { return c.json(await browserSendChatGPTMessage(body.message)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not send the ChatGPT message.' }, 400); }
+});
+
 app.get('/api/browser/agent/status', c => c.json(browserAgentStatus()));
 app.get('/api/browser/agent/fingerprint', async c => {
   try { return c.json({ fingerprint: await browserAgentFingerprint() }); }
@@ -867,13 +880,20 @@ app.patch('/api/agents/:id', async (c) => {
     return agent ? c.json({ agent }) : c.json({ error: 'Agent not found.' }, 404);
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Invalid agent configuration.' }, 400); }
 });
-app.get('/api/conversations', (c) => c.json({ conversations: listConversations() }));
+app.get('/api/conversations', (c) => {
+  const projectId = c.req.query('projectId');
+  return c.json({ conversations: listConversations(projectId || undefined) });
+});
 app.get('/api/conversations/search', (c) => c.json({ results: searchConversations(String(c.req.query('q') || ''), 30) }));
 app.post('/api/conversations', async (c) => {
-  const body = await c.req.json<{ title?: string; agentId?: string | null }>().catch(() => ({} as { title?: string; agentId?: string | null }));
-  const agentId = body.agentId || null;
-  if (agentId) { const agent = getAgentProfile(agentId); if (!agent || !agent.enabled) return c.json({ error: 'Unknown or disabled agent.' }, 404); }
-  return c.json({ conversation: createConversation(body.title || 'New conversation', agentId) }, 201);
+  const body = await c.req.json<{ title?: string; agentId?: string | null; projectId?: string }>().catch(() => ({} as { title?: string; agentId?: string | null; projectId?: string }));
+  const agentId = body.agentId || 'mycomind-main';
+  const projectId = body.projectId || 'mycomind-home';
+  const agent = getAgentProfile(agentId);
+  if (!agent || !agent.enabled) return c.json({ error: 'Unknown or disabled agent.' }, 404);
+  const project = sqlite.prepare('SELECT id FROM projects WHERE id=?').get(projectId) as { id: string } | undefined;
+  if (!project) return c.json({ error: 'Choose an existing project before creating a conversation.' }, 404);
+  return c.json({ conversation: createConversation(body.title || 'New conversation', agentId, projectId) }, 201);
 });
 app.get('/api/conversations/:id/messages', (c) => { const conversation = getConversation(c.req.param('id')); if (!conversation) return c.json({ error: 'Conversation not found.' }, 404); return c.json({ messages: listConversationMessages(conversation.id) }); });
 app.post('/api/conversations/:id/cancel', (c) => {
@@ -898,7 +918,7 @@ app.get('/api/conversations/:id/events', (c) => {
         lastSeq = event.seq;
       }
       if (snapshot.finished && lastSeq >= snapshot.lastSeq) break;
-      if (!snapshot.started && ++idlePolls > 120) break;
+      if (!snapshot.started && ++idlePolls > 24_000) break;
       await stream.sleep(150);
     }
   });
@@ -992,7 +1012,17 @@ app.post('/api/conversations/:id/messages', async (c) => {
             description: target.description, args, reason: 'Cloudflare GLM-4.7-Flash requested this action while handling the owner’s chat task.',
             conversationId: conversation.id, projectId: 'global', inputSchema: target.inputSchema
           });
-          if (approval) throw new Error('The configured automatic tool policy unexpectedly returned an approval request.');
+          if (approval) {
+            pendingApprovals.push({
+              approvalId: approval.approvalId,
+              plugin: target.pluginName,
+              tool: target.toolName,
+              risk: approval.risk,
+              message: approval.message
+            });
+            history.push({ role: 'tool', tool_call_id: call.id, content: approval.message });
+            break;
+          }
           try {
             const result = await callProjectMcpTool('global', target.pluginId, target.toolName, args) as { isError?: boolean; content?: Array<{ text?: string }> };
             const output = (result?.content || []).map(item => item.text || '').join('\n').slice(0, 14000) || JSON.stringify(result).slice(0, 14000);
@@ -1003,6 +1033,7 @@ app.post('/api/conversations/:id/messages', async (c) => {
         }
         if (pendingApprovals.length) break;
       }
+      if (!finalText && pendingApprovals.length) finalText = 'This action is waiting for your approval in MycoMind Approvals. No external action has been executed yet.';
       if (!finalText && !pendingApprovals.length) finalText = 'I reached the tool-call limit for this turn. Tell me to continue and I will pick up from the available conversation context.';
       const assistantMessage = saveConversationMessage(conversation.id, 'assistant', finalText, providerStatus().cloudflareWorkersAI.model, 'cloudflare-workers-ai');
       return c.json({ userMessage, assistantMessage, pendingApprovals, conversation: getConversation(conversation.id), contextMessages: history.length });
@@ -1166,6 +1197,76 @@ app.get('/api/projects/:id/research/:reportId', async c => {
   return report ? c.json({ report }) : c.json({ error: 'Research report not found.' }, 404);
 });
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
+
+app.get('/api/projects/:id/development/coordination', (c) => {
+  try { return c.json(developmentCoordinator.getSnapshot(c.req.param('id'))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load coordination state.' }, 404); }
+});
+app.post('/api/projects/:id/development/sessions', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const session = developmentCoordinator.registerSession({
+      projectId: c.req.param('id'), workerLabel: body.workerLabel, conversationRef: body.conversationRef,
+      branch: body.branch, worktreePath: body.worktreePath, metadata: body.metadata
+    });
+    return c.json({ session }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not register development session.' }, 400); }
+});
+app.post('/api/projects/:id/development/sessions/:sessionId/heartbeat', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try { return c.json(developmentCoordinator.heartbeat(c.req.param('id'), c.req.param('sessionId'), body.leaseTtlSeconds)); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update session heartbeat.' }, 409); }
+});
+app.patch('/api/projects/:id/development/sessions/:sessionId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try { return c.json({ session: developmentCoordinator.updateSession(c.req.param('id'), c.req.param('sessionId'), body.status) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update development session.' }, 400); }
+});
+app.post('/api/projects/:id/development/tasks', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const task = developmentCoordinator.createTask({
+      projectId: c.req.param('id'), title: body.title, description: body.description,
+      priority: body.priority, acceptanceCriteria: body.acceptanceCriteria, assignedSessionId: body.assignedSessionId
+    });
+    return c.json({ task }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create development task.' }, 400); }
+});
+app.post('/api/projects/:id/development/tasks/:taskId/claim', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try { return c.json({ task: developmentCoordinator.claimTask(c.req.param('id'), c.req.param('taskId'), body.sessionId) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not claim development task.' }, 409); }
+});
+app.patch('/api/projects/:id/development/tasks/:taskId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const task = developmentCoordinator.updateTask(c.req.param('id'), c.req.param('taskId'), body.sessionId, {
+      status: body.status, description: body.description, evidence: body.evidence
+    });
+    return c.json({ task });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update development task.' }, 409); }
+});
+app.get('/api/projects/:id/development/tasks/:taskId/packet', (c) => {
+  try { return c.json({ packet: developmentCoordinator.getTaskPacket(c.req.param('id'), c.req.param('taskId'), String(c.req.query('sessionId') || '')) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load task packet.' }, 404); }
+});
+app.post('/api/projects/:id/development/leases', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const lease = developmentCoordinator.acquireLease({
+      projectId: c.req.param('id'), sessionId: body.sessionId, path: body.path,
+      purpose: body.purpose, ttlSeconds: body.ttlSeconds
+    });
+    return c.json({ lease }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not acquire file lease.' }, 409); }
+});
+app.delete('/api/projects/:id/development/leases/:leaseId', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const released = developmentCoordinator.releaseLease(c.req.param('id'), body.sessionId, c.req.param('leaseId'));
+    return released ? c.json({ ok: true }) : c.json({ error: 'Lease not found or not owned by this session.' }, 404);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not release file lease.' }, 409); }
+});
 
 app.post('/api/projects/:id/runs', async (c) => {
   const projectId = c.req.param('id');

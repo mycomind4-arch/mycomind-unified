@@ -6,7 +6,8 @@ export type AdapterEvent =
   | { kind: 'file_change'; payload: { changes: { path: string; kind: 'add' | 'update' | 'delete' }[] } }
   | { kind: 'agent_activity'; payload: { action: string; agents: { id: string; name: string; role: string; status: string; model?: string; reasoningEffort?: string }[] } }
   | { kind: 'error'; payload: { message: string } }
-  | { kind: 'agent.recovery'; payload: { message: string } };
+  | { kind: 'agent.recovery'; payload: { message: string } }
+  | { kind: 'agent.verification'; payload: { status: 'verified' | 'unverified' | 'not_applicable' | 'failed'; summary: string } };
 
 export async function* runFakeAdapter(prompt: string, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
   if (signal.aborted) throw new DOMException('Run cancelled', 'AbortError');

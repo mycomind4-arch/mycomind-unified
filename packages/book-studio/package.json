@@ -8,6 +8,7 @@
     "react-dom": "^19.1.0"
   },
   "dependencies": {
+    "@mycomind/pdf-engine": "file:../pdf-engine",
     "@tiptap/extension-character-count": "^3.20.0",
     "@tiptap/extension-highlight": "^3.20.0",
     "@tiptap/extension-image": "^3.20.0",
@@ -22,7 +23,6 @@
     "lucide-react": "^0.575.0",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.5.438",
-    "tesseract.js": "^7.0.0",
     "zustand": "^5.0.11"
   }
 }

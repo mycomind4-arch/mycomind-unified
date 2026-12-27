@@ -276,7 +276,7 @@ See `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md` for the complete source/recovery bo
 | Capability | Evidence | Status / limits |
 |---|---|---|
 | Existing PDF editor reuse | packages/pdf-engine | Existing page operations, AcroForm inspect/fill, image-to-PDF, viewer/annotations and browser OCR reused; no duplicate editor imported |
-| Document intelligence engine | packages/document-intelligence-engine | Local PDF.js server extraction, page provenance and scanned detection; Docling and Anthropic adapters; structured schema/source validation. Remote adapters require explicit owner authorization and configuration |
+| Document intelligence engine | packages/document-intelligence-engine; packages/pdf-engine | Local PDF.js extraction, page provenance and scanned detection; Docling and Anthropic adapters; structured schema/source validation. Shared PDF engine provides MCDF archive/import, typed edit operations, revision/undo/redo and initial non-destructive overlay rendering; Book Studio persists archives in IndexedDB and exposes a text-edit/preview/export UI. Renderer is not full-fidelity and browser E2E remains unverified. Remote adapters require explicit owner authorization and configuration |
 | Document security engine | packages/document-security-engine | SHA-256, source provenance, conservative US-pattern PII candidate detection and fail-closed human privacy-review contracts. Detector is incomplete; no real redaction renderer |
 | Packet engine | packages/document-packet-engine | Storage-injected letter PDF generation, PDF/image enclosure assembly, hash verification, page counts and manifest/exhibit helpers |
 | Malware scanner service | services/document-malware-scanner | ClamAV HTTP service, Docker Compose and mocked service tests; not started, configured or production-certified |
@@ -784,3 +784,28 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 - If the supervisor is gone, MycoMind only signals the command group if its per-run token is verified. Legacy/unverifiable PIDs are never signaled. Completion output is persisted to SQLite and temporary run artifacts are deleted.
 - Focused process-manager suite: 15/15 passed, including success/output reattachment, cancellation after reattachment, timeout while the API is offline, and original approval completion after restart. Full regression: 69 files / 346 tests. Root typecheck, tool/component/browser/approval acceptance and production `npm run build` all passed; Vite emitted only the large PDF/BookStudio chunk advisory. Existing orphan cleanup, command restrictions, minimized environment, and HTTP approval lifecycle tests also pass.
 - Boundaries: API-server restart recovery is supported while the host remains running; host reboot and children that escape their process group are not covered. No OS-level sandbox is claimed.
+
+
+
+## PDF Platform consolidation audit — 2026-12-26
+
+See docs/PDF-PLATFORM-CONSOLIDATION-AUDIT.md for the source-by-source inventory, repository preservation state, licensing decisions, architecture and phased backlog.
+
+- Existing packages/pdf-engine remains the single reusable PDF foundation. It provides PDF.js viewing/annotations/search, pdf-lib page/form/image operations, selectable text extraction and optional browser OCR. It does not yet edit arbitrary existing PDF text or all PDF objects.
+- Added the initial MCDF v1 structured model to packages/pdf-engine/src/document-model.ts and exported it from the package. It defines page geometry, text runs, images, paths/shapes, forms, annotations, preserved-object references, semantic structure, source anchors, asset hashes and revision metadata.
+- MCDF now includes a ZIP archive, shared PDF import, typed element/page/form editing operations, revision history, undo/redo, transaction batches, stale-snapshot checks and an initial PDF overlay renderer. Unsupported original content remains in the immutable source PDF.
+- Book Studio routes PDF import through @mycomind/pdf-engine, stores MCDF archives in a separate IndexedDB object store, and exposes a visible MCDF PDF editor for single-run text edits, undo/redo, preview and export. Its separate Tiptap manuscript model is not yet synchronized bidirectionally with MCDF.
+- Current focused verification (2026-12-26): PDF engine 48/48 across eight files; Book Studio MCDF/import tests 8/8 across two files; package typecheck/build and Unified root typecheck passed. Browser E2E and real-document visual comparison remain unverified.
+- Existing document-intelligence, document-security, document-packet and nine native document tools remain as previously inventoried. OCR service integration, real redaction, live malware scanning, signatures, PDF/A/PDF-UA and end-to-end browser journeys remain incomplete or unverified.
+- AccessForge is MIT-licensed and is a candidate for selective accessibility integration after source/dependency review. RedactDesk has no repository-root LICENSE and is blocked from code reuse until its source license is resolved. The MailMyPDF Platform document-model candidate remains internal-only and pending ownership/licensing review; use as reference only.
+- Local repository changes were preserved: Unified has unrelated uncommitted agent/database/Capability Genome work; AccessForge is one commit ahead; the legacy MailMyPDF checkout is 42 ahead / 23 behind. No merge, reset, push, deployment or deletion occurred.
+
+
+## 2026-12-27 — LangGraph orchestration foundation (initial integration)
+
+- Added LangGraph.js and its SQLite checkpointer. The checkpointer stores per-run graph snapshots in MycoMind's existing SQLite database; it is execution state, not a replacement for native long-term memory.
+- Added a reusable StateGraph around the existing conversation-agent execution lifecycle: prepare, execute, check for a final response, and one bounded recovery pass. Existing provider routing/failover, specialist delegation, MCP tools, permissions, approvals, task handoffs and memory remain MycoMind-owned.
+- Connected the chat agent to the graph. Existing streaming and provider/tool events continue to flow through the current conversation activity channel.
+- Initial focused workflow tests: 4/4 passed, including SQLite persistence across connection close/reopen, bounded recovery, failure handling and run-thread isolation. Root TypeScript typecheck passed.
+- Combined workflow/chat-routing/specialist-team regression: 25/25 passed after restoring the legacy `agent.recovery` activity event. The graph preparation node now runs the existing task-specific specialist selection and builds the enriched coordinated prompt. Root TypeScript typecheck and `git diff --check` passed.
+- Not yet implemented: LangGraph interrupt integration with owner approvals, safe interrupted-node replay/idempotency, graph-thread restart recovery, graph-stage UI, retention, parallel specialist subgraphs, or independent task-output verification. See `docs/LANGGRAPH-ORCHESTRATION-PLAN.md`.

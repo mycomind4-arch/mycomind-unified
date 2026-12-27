@@ -31,6 +31,7 @@ describe('local SQLite backup and isolated restore preview', () => {
   });
 
   it('backs up records consistently and restores them without replacing the active database', async () => {
+    const baseline = Object.fromEntries(['projects', 'conversations', 'conversation_messages'].map(table => [table, sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count]));
     const now = new Date().toISOString();
     const projectId = randomUUID();
     const conversationId = randomUUID();
@@ -45,9 +46,9 @@ describe('local SQLite backup and isolated restore preview', () => {
 
     const backup = await createDatabaseBackup();
     expect(backup.integrity).toBe('ok');
-    expect(backup.recordCounts.projects).toBe(1);
-    expect(backup.recordCounts.conversations).toBe(1);
-    expect(backup.recordCounts.conversation_messages).toBe(1);
+    expect(backup.recordCounts.projects).toBe(baseline.projects + 1);
+    expect(backup.recordCounts.conversations).toBe(baseline.conversations + 1);
+    expect(backup.recordCounts.conversation_messages).toBe(baseline.conversation_messages + 1);
     expect((await listDatabaseBackups()).some((entry: any) => entry.id === backup.id)).toBe(true);
 
     const backupPath = join(home, 'backups', backup.fileName);

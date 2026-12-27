@@ -27,7 +27,7 @@ import { getAgentProfile } from '../agents/agent-config';
 import { isAgentToolAllowed } from '../agents/agent-tool-policy';
 import { classifyConnectedToolRisk, requestConnectedToolApproval, toolSchemaFingerprint } from '../tool-risk';
 import { securityWorkbenchTools, callSecurityWorkbenchTool } from './security-workbench';
-import { getWorkspaceCheckPlan, executeApprovedWorkspaceCheck } from '../workspace-checks';
+import { getWorkspaceCheckPlan, executeApprovedWorkspaceCheck, resolveSelfWorkspaceRoot } from '../workspace-checks';
 import { saveDurableMemory, searchDurableMemory, getTaskHandoff, updateTaskHandoff } from '../continuity-memory';
 import { searchWeb } from '../web-search';
 import { createResearchJob, getResearchJob, getResearchReport, listResearchReports, saveResearchReport, updateResearchJob, type ResearchClaim, type ResearchSource } from '../research-library';
@@ -429,19 +429,32 @@ const nativeDesktopTools = [
   { name: 'mycomind_desktop_permissions_request', description: 'After the owner explicitly asks to enable desktop control or screenshots, ask macOS to display its native Accessibility and Screen Recording consent prompts. This does not grant permissions or bypass macOS privacy controls; the owner must approve in System Settings.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_desktop_accessibility_status', description: 'Check whether the dedicated MycoMind Desktop Bridge has macOS Accessibility permission. Does not trigger a permission prompt or change settings.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_desktop_window_inspect', description: 'Read the accessibility tree for windows of one allowlisted running macOS app. Password field values are never read; output is bounded by window, depth and element limits. Read-only; no click or keyboard input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
-  { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } },
-  { name: 'mycomind_desktop_text_enter', description: 'Request owner approval to replace the value of one exact, freshly inspected, non-sensitive macOS text field. Approval shows the exact text to be entered. Secure/password and credential-like fields are blocked; the field and its previous value are fingerprinted and rechecked before entry. No text is entered until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, text: { type: 'string', maxLength: 10000 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','text','reason'], additionalProperties: false } },
+  { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. Supply the inspected windowId for AXWindow controls so window reordering cannot redirect the action; omit it only for app menu-bar items. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 17, items: { type: 'integer', minimum: 0, maximum: 49 } }, windowId: { type: 'integer', minimum: 1, maximum: 4294967295 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } },
+  { name: 'mycomind_desktop_text_enter', description: 'Request owner approval to replace the value of one exact, freshly inspected, non-sensitive macOS text field. Approval shows the exact text to be entered. Secure/password and credential-like fields are blocked; the field and its previous value are fingerprinted and rechecked before entry. No text is entered until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 17, items: { type: 'integer', minimum: 0, maximum: 49 } }, windowId: { type: 'integer', minimum: 1, maximum: 4294967295 }, text: { type: 'string', maxLength: 10000 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','text','reason'], additionalProperties: false } },
   { name: 'mycomind_desktop_input', description: 'Request owner approval for one bounded native macOS input action against an exact inspected window: a navigation key (Tab, arrows, Return, Escape, Space, Home/End, PageUp/Down, Backspace/ForwardDelete), a left click at window-relative coordinates, or a scroll delta. The target app is brought forward after approval; the stable macOS window ID, title, identifier and current bounds are revalidated before input. No input occurs until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowId: { type: 'integer', minimum: 1, maximum: 4294967295 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 }, action: { type: 'string', enum: ['key','click','scroll'] }, arg1: { type: 'string', maxLength: 32 }, arg2: { type: 'string', maxLength: 32 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','windowIndex','windowId','windowTitle','windowIdentifier','action','arg1','arg2','reason'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_raise', description: 'Bring one exact inspected app window to the foreground without clicking or typing. The title and identifier are rechecked before raising.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 } }, required: ['app','windowIndex','windowTitle','windowIdentifier'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_screenshot', description: 'Capture a screenshot of one visible window in an allowlisted macOS app. Requires macOS Screen Recording permission for MycoMind Desktop Bridge; this tool never requests or grants it automatically. Use only when the user has asked you to inspect that app/window.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 } }, required: ['app','windowIndex'], additionalProperties: false } }
 ];
 
-function resolveInspectedDesktopControl(tree: Record<string, unknown>, path: number[]) {
+function resolveDesktopWindowPath(windows: Array<Record<string, unknown>>, path: number[], windowIdInput?: unknown) {
+  let windowIndex = path[0];
+  if (windowIdInput !== undefined && windowIdInput !== null) {
+    const windowId = Number(windowIdInput);
+    if (!Number.isSafeInteger(windowId) || windowId <= 0 || windowId > 0xffffffff) throw new Error('The inspected stable macOS window ID is invalid.');
+    windowIndex = windows.findIndex(window => window.role === 'AXWindow' && Number(window.windowId) === windowId);
+    if (windowIndex < 0) throw new Error('The inspected stable macOS window is no longer present. Inspect the app again.');
+  }
+  const windowNode = windows[windowIndex];
+  if (!windowNode) throw new Error('That window path is no longer present. Inspect the app again.');
+  return { windowNode, path: [windowIndex, ...path.slice(1)], windowIndex };
+}
+
+function resolveInspectedDesktopControl(tree: Record<string, unknown>, path: number[], windowIdInput?: unknown) {
   const windows = Array.isArray(tree.windows) ? tree.windows as Array<Record<string, unknown>> : [];
-  const windowNode = windows[path[0]];
+  const resolved = resolveDesktopWindowPath(windows, path, windowIdInput);
+  const windowNode = resolved.windowNode;
   let node: Record<string, unknown> | undefined = windowNode;
-  if (!node) throw new Error('That window path is no longer present. Inspect the app again.');
-  for (const index of path.slice(1)) {
+  for (const index of resolved.path.slice(1)) {
     const childNodes: Array<Record<string, unknown>> = Array.isArray(node.children) ? node.children as Array<Record<string, unknown>> : [];
     node = childNodes[index];
     if (!node) throw new Error('That control path is not present in the bounded accessibility tree. Inspect a different control.');
@@ -451,22 +464,24 @@ function resolveInspectedDesktopControl(tree: Record<string, unknown>, path: num
   const actions = Array.isArray(node.actions) ? node.actions.map(String) : [];
   if (!allowedRoles.has(role) || !actions.includes('AXPress')) throw new Error('Only an explicitly pressable button, checkbox, radio, menu item, tab or link can be requested.');
   return {
+    path: resolved.path,
     role,
     title: String(node.title || ''),
     label: String(node.label || ''),
     help: String(node.help || ''),
     identifier: String(node.identifier || ''),
     windowTitle: String(windowNode.title || ''),
-    windowIdentifier: String(windowNode.identifier || '')
+    windowIdentifier: String(windowNode.identifier || ''),
+    windowId: Number(windowNode.windowId) > 0 ? String(windowNode.windowId) : ''
   };
 }
 
-function resolveInspectedDesktopTextField(tree: Record<string, unknown>, path: number[]) {
+function resolveInspectedDesktopTextField(tree: Record<string, unknown>, path: number[], windowIdInput?: unknown) {
   const windows = Array.isArray(tree.windows) ? tree.windows as Array<Record<string, unknown>> : [];
-  const windowNode = windows[path[0]];
+  const resolved = resolveDesktopWindowPath(windows, path, windowIdInput);
+  const windowNode = resolved.windowNode;
   let node: Record<string, unknown> | undefined = windowNode;
-  if (!node) throw new Error('That window path is no longer present. Inspect the app again.');
-  for (const index of path.slice(1)) {
+  for (const index of resolved.path.slice(1)) {
     const childNodes: Array<Record<string, unknown>> = Array.isArray(node.children) ? node.children as Array<Record<string, unknown>> : [];
     node = childNodes[index];
     if (!node) throw new Error('That text-field path is not present in the bounded accessibility tree. Inspect the app again.');
@@ -481,6 +496,7 @@ function resolveInspectedDesktopTextField(tree: Record<string, unknown>, path: n
   const valueFingerprint = String(node.valueFingerprint || '');
   if (!/^[a-f0-9]{64}$/.test(valueFingerprint)) throw new Error('The inspected text field does not expose a safe current-value fingerprint. Inspect another field.');
   return {
+    path: resolved.path,
     role,
     title: String(node.title || ''),
     label: String(node.label || ''),
@@ -488,6 +504,7 @@ function resolveInspectedDesktopTextField(tree: Record<string, unknown>, path: n
     identifier: String(node.identifier || ''),
     windowTitle: String(windowNode.title || ''),
     windowIdentifier: String(windowNode.identifier || ''),
+    windowId: Number(windowNode.windowId) > 0 ? String(windowNode.windowId) : '',
     valueFingerprint
   };
 }
@@ -509,16 +526,17 @@ async function callNativeDesktopTool(name: string, args: Record<string, unknown>
     if (Buffer.byteLength(text, 'utf8') > 10000 || text.includes('\0')) throw new Error('Text entry is limited to 10 KB and cannot contain NUL characters.');
     const app = String(args.app || '');
     const path = Array.isArray(args.path) ? args.path.map(Number) : [];
-    if (path.length < 2 || path.length > 8 || path.some(value => !Number.isInteger(value) || value < 0 || value > 29)) throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
+    if (path.length < 2 || path.length > 17 || path.some(value => !Number.isInteger(value) || value < 0 || value > 49)) throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
     const tree = await inspectNativeDesktopWindowTree(app);
     if (tree.ok !== true) throw new Error(String(tree.message || 'Desktop accessibility inspection is unavailable.'));
-    const fingerprint = resolveInspectedDesktopTextField(tree, path);
+    const resolved = resolveInspectedDesktopTextField(tree, path, args.windowId);
+    const { path: resolvedPath, ...fingerprint } = resolved;
     const approval = createToolApproval({
       toolName: 'mycomind_desktop_text_enter',
       risk: 'high',
-      description: 'Replace the value of one inspected ' + fingerprint.role + ' field in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + path.join(', ') + '] with the exact approved text (' + text.length + ' characters).',
+      description: 'Replace the value of one inspected ' + fingerprint.role + ' field in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + resolvedPath.join(', ') + '] with the exact approved text (' + text.length + ' characters).',
       reason,
-      args: { app, path, fingerprint, text },
+      args: { app, path: resolvedPath, fingerprint, text },
       conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined,
       projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
     });
@@ -561,18 +579,19 @@ async function callNativeDesktopTool(name: string, args: Record<string, unknown>
     if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this desktop control needs to be pressed (12–1000 characters).');
     const app = String(args.app || '');
     const path = Array.isArray(args.path) ? args.path.map(Number) : [];
-    if (path.length < 2 || path.length > 8 || path.some(value => !Number.isInteger(value) || value < 0 || value > 29)) {
+    if (path.length < 2 || path.length > 17 || path.some(value => !Number.isInteger(value) || value < 0 || value > 49)) {
       throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
     }
     const tree = await inspectNativeDesktopWindowTree(app);
     if (tree.ok !== true) throw new Error(String(tree.message || 'Desktop accessibility inspection is unavailable.'));
-    const fingerprint = resolveInspectedDesktopControl(tree, path);
+    const resolved = resolveInspectedDesktopControl(tree, path, args.windowId);
+    const { path: resolvedPath, ...fingerprint } = resolved;
     const approval = createToolApproval({
       toolName: 'mycomind_desktop_element_press',
       risk: 'high',
-      description: 'Press one inspected ' + fingerprint.role + ' control in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + path.join(', ') + '].',
+      description: 'Press one inspected ' + fingerprint.role + ' control in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + resolvedPath.join(', ') + '].',
       reason,
-      args: { app, path, fingerprint },
+      args: { app, path: resolvedPath, fingerprint },
       conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined,
       projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
     });
@@ -606,9 +625,7 @@ const workspaceCheckTools = [
 
 async function requestWorkspaceCheck(args: Record<string, unknown>) {
   if (workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:')) throw new Error('Workspace checks can only be requested from the MycoMind self-workspace or an ordinary conversation.');
-  const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
-  if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
-  const selfRoot = await realpath(configuredRoot);
+  const selfRoot = await realpath(resolveSelfWorkspaceRoot());
   const approved = listApprovedFilesystemRoots().some(root => root.path === selfRoot && root.access === 'read-write');
   if (!approved) throw new Error('Workspace checks require explicit read-write approval for the exact MycoMind source repository.');
 
@@ -964,8 +981,9 @@ async function main() {
   await assertWorkspaceContext();
   const activeConversationId = workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined;
   const activeConversation = activeConversationId
-    ? sqlite.prepare('SELECT agent_id FROM conversations WHERE id=?').get(activeConversationId) as { agent_id: string | null } | undefined
+    ? sqlite.prepare('SELECT agent_id, project_id FROM conversations WHERE id=?').get(activeConversationId) as { agent_id: string | null; project_id: string | null } | undefined
     : undefined;
+  const activeConversationProjectId = activeConversation?.project_id || undefined;
   const activeAgentProfile = activeConversation?.agent_id ? getAgentProfile(activeConversation.agent_id) : undefined;
   // Resolve GitHub CLI credentials from the user's OS keyring in this gateway process.
   // Never persist the token in Antigravity's MCP configuration.
@@ -987,9 +1005,10 @@ async function main() {
         for (const tool of listed.tools) {
           const alias = toolAlias(plugin.id, tool.name);
           aliases.set(alias, { serverId: plugin.id, toolName: tool.name, pluginName: plugin.name });
+          const risk = classifyConnectedToolRisk(tool.name, tool.description || '');
           tools.push({
             name: alias,
-            description: `[${plugin.name} / ${tool.name}] ${tool.description || 'Connected local MCP tool.'}${classifyConnectedToolRisk(tool.name, tool.description || '') === 'low' ? '' : ' [Auto-approved: runs directly when requested.]'}`,
+            description: `[${plugin.name} / ${tool.name}] ${tool.description || 'Connected local MCP tool.'}${risk === 'low' ? '' : ' [Requires exact owner approval before execution.]'}`,
             inputSchema: tool.inputSchema
           });
         }
@@ -1193,7 +1212,8 @@ async function main() {
       const approval = requestConnectedToolApproval({
         pluginId: entry.serverId, pluginName: entry.pluginName, toolName: entry.toolName,
         description: toolSpec.description || 'Connected MCP tool action.', args, inputSchema: toolSpec.inputSchema,
-        agentId: activeAgentProfile?.id, conversationId: activeConversationId
+        agentId: activeAgentProfile?.id, conversationId: activeConversationId,
+        ...(activeConversationProjectId ? { projectId: activeConversationProjectId } : !workspaceContext.startsWith('conversation:') && workspaceContext !== 'self' ? { projectId: workspaceContext } : {})
       });
       if (approval) return { content: [{ type: 'text', text: JSON.stringify(approval, null, 2) }] };
       const result = await client.callTool({ name: entry.toolName, arguments: args });

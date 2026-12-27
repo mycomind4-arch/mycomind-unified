@@ -11,6 +11,11 @@ type ActiveProcess = { snapshot: WorkspaceCheckProcess; child: ChildProcess; sta
 const processes = new Map<string, ActiveProcess>();
 const MAX_OUTPUT = 24_000;
 
+/** Resolve the active self-repository; cwd is the safe default because checks still require an exact read-write root grant. */
+export function resolveSelfWorkspaceRoot() {
+  return process.env.MYCOMIND_SELF_WORKSPACE?.trim() || process.cwd();
+}
+
 export function getWorkspaceCheckPlan(check: string, workspaceRoot: string): WorkspaceCheckPlan {
   const node = (label: string, script: string, args: string[], timeoutMs = 180_000) => ({ label, runner: 'node' as const, command: process.execPath, scriptPath: resolve(workspaceRoot, script), args, timeoutMs });
   const plans: Record<WorkspaceCheck, Omit<WorkspaceCheckPlan, 'check'>> = {
@@ -26,9 +31,7 @@ export function getWorkspaceCheckPlan(check: string, workspaceRoot: string): Wor
 }
 function isInside(root: string, candidate: string) { const rel = relative(root, candidate); return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)); }
 async function prepareCheck(check: string) {
-  const configuredRoot = process.env.MYCOMIND_SELF_WORKSPACE;
-  if (!configuredRoot) throw new Error('The MycoMind self-workspace root is not configured.');
-  const selfRoot = await realpath(configuredRoot);
+  const selfRoot = await realpath(resolveSelfWorkspaceRoot());
   const approved = listApprovedFilesystemRoots().some(root => root.path === selfRoot && root.access === 'read-write');
   if (!approved) throw new Error('Workspace checks require explicit read-write approval for the exact MycoMind source repository.');
   const plan = getWorkspaceCheckPlan(check, selfRoot);

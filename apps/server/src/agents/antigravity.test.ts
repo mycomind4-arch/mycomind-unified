@@ -157,6 +157,7 @@ rl.on('line', () => {
     const sessionSettings = JSON.parse(invocation.argv[settingsIndex + 1]);
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_filesystem_list_roots)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_browser_navigate)');
+    expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_desktop_input)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_web_search)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_run)');
     expect(sessionSettings.permissions.allow).toContain('mcp(mycomind-self/mycomind_research_resume)');

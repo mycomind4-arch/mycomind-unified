@@ -51,6 +51,9 @@ export interface SourceDocumentMetadata {
   ocrLanguage?: 'eng' | 'spa' | 'fra' | 'deu';
   /** Number of embedded PDF images preserved in the imported book (excluding the cover). */
   embeddedImageCount?: number;
+  /** SHA-256 key for the immutable .mcdf archive stored in Book Studio IndexedDB. */
+  mcdfArchiveKey?: string;
+  mcdfSchemaVersion?: 1;
   importedAt: string;
 }
 

@@ -272,6 +272,20 @@ async function waitForSupervisorStart(startedPath: string, statusPath: string, s
   throw new Error('Timed out waiting for the native process supervisor to start the command.');
 }
 
+async function verifySupervisorOwnershipOrCompletion(supervisorPid: number, processToken: string, statusPath: string) {
+  // A very short child may finish while startValidated is still checking the
+  // detached supervisor. Recheck its durable completion record before treating
+  // a vanished PID as an ownership failure.
+  const deadline = Date.now() + 1200;
+  do {
+    if (readJsonFile<SupervisorStatus>(statusPath)?.finishedAt) return true;
+    if (isOwnedSupervisor(supervisorPid, processToken)) return true;
+    if (readJsonFile<SupervisorStatus>(statusPath)?.finishedAt) return true;
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 25));
+  } while (Date.now() < deadline);
+  return false;
+}
+
 async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>, options: { approvalId?: string; conversationId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
   const processId = randomUUID();
   const startedMs = Date.now();
@@ -298,7 +312,7 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
     supervisor.unref();
     sqlite.prepare('UPDATE local_process_runs SET supervisor_pid=? WHERE id=?').run(supervisorPid, processId);
     const started = await waitForSupervisorStart(startedPath, statusPath, supervisorPid);
-    if (!readJsonFile<SupervisorStatus>(statusPath)?.finishedAt && !isOwnedSupervisor(supervisorPid, processToken)) throw new Error('The native process supervisor identity could not be verified.');
+    if (!await verifySupervisorOwnershipOrCompletion(supervisorPid, processToken, statusPath)) throw new Error('The native process supervisor identity could not be verified.');
     snapshot.pid = started.childPid;
     sqlite.prepare('UPDATE local_process_runs SET pid=?,supervisor_pid=? WHERE id=?').run(snapshot.pid, supervisorPid, processId);
     const active = activateProcess(snapshot, { supervisorPid, childPid: snapshot.pid, processToken, logPath, statusPath, startedPath }, options.onComplete);

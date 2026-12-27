@@ -198,3 +198,41 @@
 #perch-book-studio .perchreedsy-app-shell aside.w-64 .absolute {
   background: #151622;
 }
+
+
+/* Native MCDF PDF workspace */
+.mcdf-pdf-workspace { position:fixed; inset:0; z-index:120; display:grid; grid-template-columns:360px minmax(0,1fr); background:#080910; color:#eeeaf8; font:13px/1.45 Inter,system-ui,sans-serif; }
+.mcdf-pdf-inspector { min-width:0; display:flex; flex-direction:column; overflow:auto; background:#10111a; border-right:1px solid rgba(190,174,255,.16); }
+.mcdf-pdf-inspector-header { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; padding:15px 16px; background:#10111a; border-bottom:1px solid rgba(190,174,255,.14); }
+.mcdf-pdf-brand { display:flex; align-items:center; gap:10px; color:#c8b6ff; }
+.mcdf-pdf-brand div { display:flex; flex-direction:column; gap:1px; }
+.mcdf-pdf-brand strong { color:#f2effb; font-size:13px; }
+.mcdf-pdf-brand span { color:#858197; font-size:10px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mcdf-pdf-inspector-header button,.mcdf-pdf-history-row button,.mcdf-pdf-actions button { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:7px 9px; color:#c9c4d8; background:#191a26; border:1px solid rgba(190,174,255,.13); border-radius:6px; }
+.mcdf-pdf-section { padding:14px 16px; border-bottom:1px solid rgba(190,174,255,.11); }
+.mcdf-pdf-section-title { margin-bottom:10px; color:#c5b3ff; font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+.mcdf-pdf-label { display:block; margin:10px 0 5px; color:#aaa5bb; font-size:11px; }
+.mcdf-pdf-section select,.mcdf-pdf-section textarea { width:100%; padding:8px 9px; color:#eeeaf8; background:#090a12; border:1px solid rgba(190,174,255,.18); border-radius:6px; outline:none; }
+.mcdf-pdf-section textarea { resize:vertical; min-height:105px; font:12px/1.5 ui-monospace,SFMono-Regular,monospace; }
+.mcdf-pdf-section select:focus,.mcdf-pdf-section textarea:focus { border-color:rgba(167,139,250,.65); box-shadow:0 0 0 2px rgba(139,92,246,.12); }
+.mcdf-pdf-history-row { display:flex; align-items:center; gap:7px; }
+.mcdf-pdf-history-row button { font-size:11px; }
+.mcdf-pdf-history-row button:disabled,.mcdf-pdf-actions button:disabled { opacity:.35; cursor:not-allowed; }
+.mcdf-pdf-history-row span { margin-left:auto; color:#777386; font-size:10px; }
+.mcdf-pdf-primary { width:100%; margin-top:9px; padding:9px 12px; color:#fff; background:linear-gradient(110deg,#6947b5,#3d63b7); border:1px solid rgba(167,139,250,.35); border-radius:6px; font-size:11px; font-weight:650; }
+.mcdf-pdf-primary:disabled { opacity:.4; cursor:not-allowed; }
+.mcdf-pdf-help { margin:8px 0 0; color:#858197; font-size:10px; line-height:1.5; }
+.mcdf-pdf-check { display:flex; align-items:flex-start; gap:8px; color:#c7c2d4; font-size:11px; }
+.mcdf-pdf-check input { margin-top:2px; accent-color:#9b7be8; }
+.mcdf-pdf-warnings { margin:12px 16px; padding:10px; color:#e9d8a6; background:rgba(160,115,35,.09); border:1px solid rgba(220,170,70,.22); border-radius:6px; font-size:10px; }
+.mcdf-pdf-warnings strong { display:block; margin-bottom:5px; color:#f3d58a; }
+.mcdf-pdf-warnings p { margin:4px 0; }
+.mcdf-pdf-error { margin:12px 16px; padding:9px; color:#fecaca; background:rgba(185,55,55,.12); border:1px solid rgba(248,113,113,.25); border-radius:6px; font-size:11px; }
+.mcdf-pdf-actions { position:sticky; bottom:0; display:flex; gap:8px; margin-top:auto; padding:12px 16px; background:#10111a; border-top:1px solid rgba(190,174,255,.14); }
+.mcdf-pdf-actions button { flex:1; font-size:10px; }
+.mcdf-pdf-actions button:last-child { color:#fff; background:linear-gradient(110deg,#6947b5,#3d63b7); }
+.mcdf-pdf-preview { min-width:0; min-height:0; display:flex; flex-direction:column; background:#20212a; }
+.mcdf-pdf-preview-toolbar { display:flex; justify-content:space-between; gap:12px; padding:9px 14px; color:#aaa5bb; background:#11121a; border-bottom:1px solid rgba(190,174,255,.13); font-size:10px; }
+.mcdf-pdf-preview iframe { flex:1; width:100%; min-height:0; border:0; background:#272833; }
+.mcdf-pdf-empty { display:grid; flex:1; place-items:center; color:#8f8a9f; }
+@media(max-width:760px) { .mcdf-pdf-workspace { grid-template-columns:minmax(0,1fr); grid-template-rows:48vh minmax(0,1fr); } .mcdf-pdf-inspector { grid-row:1; border-right:0; border-bottom:1px solid rgba(190,174,255,.16); } .mcdf-pdf-preview { grid-row:2; } }

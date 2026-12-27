@@ -58,6 +58,10 @@ function validateSourceDocument(raw: unknown): Book['sourceDocument'] {
     embeddedImageCount: typeof source.embeddedImageCount === 'number' && Number.isInteger(source.embeddedImageCount) && source.embeddedImageCount >= 0
       ? source.embeddedImageCount
       : undefined,
+    mcdfArchiveKey: typeof source.mcdfArchiveKey === 'string' && /^[a-f0-9]{64}$/i.test(source.mcdfArchiveKey)
+      ? source.mcdfArchiveKey.toLowerCase()
+      : undefined,
+    mcdfSchemaVersion: source.mcdfSchemaVersion === 1 ? 1 : undefined,
     importedAt: source.importedAt,
   };
 }

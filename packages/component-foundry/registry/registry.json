@@ -486,6 +486,75 @@
       "upstream": "https://github.com/TryGhost/Ghost",
       "upstream_commit": "7e7364d62ca74bb382975b179cc3c3454fc6c0c4",
       "note": "MyComind-authored newsletter UI package; only src/email-size.ts is copied from Ghost MIT. Other provider projects are integration references, not copied code."
+    },
+    {
+      "id": "opentelemetry-js-agent-tracing",
+      "source": "github",
+      "category": "observability",
+      "status": "tested",
+      "license": "Apache-2.0",
+      "version": "1.9.1",
+      "package": "@opentelemetry/api",
+      "upstream": "https://github.com/open-telemetry/opentelemetry-js",
+      "note": "Direct dependency and LangGraph workflow instrumentation; no SDK/exporter enabled by default. See sources/github/opentelemetry-js/IMPORT-RECORD.md."
+    },
+    {
+      "id": "graphiti-temporal-memory",
+      "source": "github",
+      "category": "memory",
+      "status": "intake",
+      "license": "Apache-2.0",
+      "version": "1.0.1",
+      "upstream": "https://github.com/getzep/graphiti",
+      "upstream_commit": "946db6bd543ae45aa657bf855afd8d8a64ef1e16",
+      "note": "Pinned source reviewed; Relate/local-model integration pending. PostHog telemetry defaults on and must be disabled before import. See sources/github/graphiti/IMPORT-RECORD.md."
+    },
+    {
+      "id": "deepeval-agent-evaluation",
+      "source": "github",
+      "category": "evaluation",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "version": "4.3.7",
+      "upstream": "https://github.com/confident-ai/deepeval",
+      "note": "Test-only candidate for task completion, trajectory and hallucination metrics; use local judges and avoid hosted sync."
+    },
+    {
+      "id": "browsergym-agent-benchmarks",
+      "source": "github",
+      "category": "browser-evaluation",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "upstream": "https://github.com/ServiceNow/BrowserGym",
+      "note": "Benchmark-only candidate; port selected tasks into MycoMind Playwright acceptance tests."
+    },
+    {
+      "id": "agent-s-computer-use",
+      "source": "github",
+      "category": "computer-use",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "upstream": "https://github.com/simular-ai/Agent-S",
+      "note": "Visual grounding and recovery patterns only; upstream desktop app requires macOS 14+, while this host is macOS 13.7.8."
+    },
+    {
+      "id": "markitdown-document-ingestion",
+      "source": "github",
+      "category": "document-ingestion",
+      "status": "candidate",
+      "license": "MIT",
+      "upstream": "https://github.com/microsoft/markitdown",
+      "note": "Compare targeted converters against Docling/MCDF; conversion runs with process privileges, so isolate and sanitize inputs."
+    },
+    {
+      "id": "browser-use-agent-runtime",
+      "source": "github",
+      "category": "browser-agent",
+      "status": "candidate",
+      "license": "MIT",
+      "version": "1.0.12",
+      "upstream": "https://github.com/browser-use/browser-use",
+      "note": "Benchmark persistent REPL/CDP approach against current Playwright/Stagehand before adding Python runtime dependencies."
     }
   ]
 }

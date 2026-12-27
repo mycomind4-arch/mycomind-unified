@@ -110,7 +110,7 @@ describe('Antigravity chat and project-run routing', () => {
     const result = await runConversationAgent(conversation.id, 'Find a practical first revenue opportunity.');
     expect(result.provider).toBe('antigravity');
     const call = readCalls()[0];
-    expect(call.prompt).toContain('ACTIVE AGENT IDENTITY: Autonomous Entrepreneur');
+    expect(call.prompt).toContain('ACTIVE AGENT IDENTITY: MoneyMind');
     expect(call.prompt).toContain('Work from evidence, not hype.');
     expect(call.prompt).toContain('never represent projected income as earned income.');
     expect(call.prompt).toContain('Do not spend money');
@@ -132,9 +132,14 @@ describe('Antigravity chat and project-run routing', () => {
     expect(prompt).toContain('15 minute time budget');
     expect(prompt).toContain('Redact Desk (redact-desk)');
     expect(prompt).toContain('REGISTERED PROJECT WORKSPACES');
-    expect(prompt).toContain('This ordinary chat turn runs in its own isolated conversation workspace');
+    expect(prompt).toContain('This conversation belongs to the active project');
     expect(prompt).toContain('Implementation and delivery contract');
     expect(prompt).toContain('Run the most relevant tests, type checks, build or preview checks available');
+    const activity = readConversationActivity(conversation.id);
+    const verificationEvent = activity.events.find(event => event.kind === 'agent.verification');
+    expect(verificationEvent).toBeTruthy();
+    expect(JSON.parse(verificationEvent!.payload_json).status).toBe('failed');
+    expect(activity.events.some(event => event.kind === 'agent.recovery')).toBe(true);
   });
 
   it('automatically recovers once when a provider reports success without a final response', async () => {
@@ -157,8 +162,9 @@ rl.on('line', (line) => {
     const conversation = createConversation('Recover empty response');
     const result = await runConversationAgent(conversation.id, 'Build a small landing page and verify it.');
     expect(result.answer).toContain('Recovered: inspected the workspace');
-    expect(readCalls()).toHaveLength(2);
+    expect(readCalls()).toHaveLength(3);
     expect(readCalls()[1].prompt).toContain('RECOVERY INSTRUCTION');
+    expect(readCalls()[2].prompt).toContain('verification failed');
     const activity = readConversationActivity(conversation.id);
     expect(activity.events.some(event => event.kind === 'agent.recovery')).toBe(true);
     expect(activity.finished).toBe(true);

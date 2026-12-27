@@ -212,30 +212,36 @@ export async function completeOpenRouterChatTurn(input: {
   };
 }
 
-export function createConversation(title: string, agentId: string | null = null) {
+export function createConversation(title: string, agentId: string | null = 'mycomind-main', projectId = 'mycomind-home') {
   const id = randomUUID(); const now = new Date().toISOString();
-  sqlite.prepare('INSERT INTO conversations (id,title,agent_id,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, title.slice(0,100) || 'New conversation', agentId, now, now);
-  return { id, title: title.slice(0,100) || 'New conversation', agent_id: agentId, created_at: now, updated_at: now };
+  const resolvedAgentId = agentId || 'mycomind-main';
+  const resolvedProjectId = projectId || 'mycomind-home';
+  sqlite.prepare('INSERT INTO conversations (id,title,agent_id,project_id,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(id, title.slice(0,100) || 'New conversation', resolvedAgentId, resolvedProjectId, now, now);
+  return { id, title: title.slice(0,100) || 'New conversation', agent_id: resolvedAgentId, project_id: resolvedProjectId, created_at: now, updated_at: now };
 }
-export function listConversations() { return sqlite.prepare('SELECT id,title,agent_id,created_at,updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100').all(); }
+export function listConversations(projectId?: string) {
+  return projectId
+    ? sqlite.prepare('SELECT id,title,agent_id,project_id,created_at,updated_at FROM conversations WHERE project_id=? ORDER BY updated_at DESC LIMIT 200').all(projectId)
+    : sqlite.prepare('SELECT id,title,agent_id,project_id,created_at,updated_at FROM conversations ORDER BY updated_at DESC LIMIT 200').all();
+}
 export function searchConversations(query: string, limit = 30) {
   const term = query.trim().slice(0, 160);
   if (term.length < 2) return [];
   const pattern = `%${term}%`;
   return sqlite.prepare(`
     WITH matches AS (
-      SELECT c.id,c.title,c.agent_id,c.updated_at,m.id AS message_id,m.role,m.content,m.created_at,
+      SELECT c.id,c.title,c.agent_id,c.project_id,c.updated_at,m.id AS message_id,m.role,m.content,m.created_at,
         ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY CASE WHEN c.title LIKE ? COLLATE NOCASE THEN 0 ELSE 1 END, m.created_at DESC) AS match_rank
       FROM conversations c JOIN conversation_messages m ON m.conversation_id=c.id
       WHERE c.title LIKE ? COLLATE NOCASE OR m.content LIKE ? COLLATE NOCASE
     )
-    SELECT id,title,agent_id,updated_at,message_id,role,substr(content,1,360) AS snippet,created_at
+    SELECT id,title,agent_id,project_id,updated_at,message_id,role,substr(content,1,360) AS snippet,created_at
     FROM matches WHERE match_rank=1 ORDER BY created_at DESC LIMIT ?
   `).all(pattern, pattern, pattern, Math.max(1, Math.min(50, limit))) as Array<{
-    id: string; title: string; agent_id: string | null; updated_at: string; message_id: string; role: string; snippet: string; created_at: string;
+    id: string; title: string; agent_id: string | null; project_id: string; updated_at: string; message_id: string; role: string; snippet: string; created_at: string;
   }>;
 }
-export function getConversation(id: string) { return sqlite.prepare('SELECT id,title,agent_id,created_at,updated_at FROM conversations WHERE id=?').get(id) as { id: string; title: string; agent_id: string | null; created_at: string; updated_at: string } | undefined; }
+export function getConversation(id: string) { return sqlite.prepare('SELECT id,title,agent_id,project_id,created_at,updated_at FROM conversations WHERE id=?').get(id) as { id: string; title: string; agent_id: string; project_id: string; created_at: string; updated_at: string } | undefined; }
 export function listConversationMessages(id: string) { return sqlite.prepare('SELECT id,role,content,model,provider,created_at FROM conversation_messages WHERE conversation_id=? ORDER BY created_at,rowid').all(id) as Array<{id:string;role:'user'|'assistant';content:string;model:string|null;provider:string|null;created_at:string}>; }
 export function saveConversationMessage(conversationId: string, role: 'user'|'assistant', content: string, model: string | null, provider: string | null) {
   const id = randomUUID(); const now = new Date().toISOString();

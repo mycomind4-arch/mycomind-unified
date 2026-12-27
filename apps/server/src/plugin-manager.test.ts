@@ -101,10 +101,18 @@ describe('MCP plugin manager and shared local gateway', () => {
 
       const createTool = toolsA.tools.find(tool => tool.description?.includes('[Shared MCP test / create_record]'));
       expect(createTool).toBeDefined();
-      expect(createTool!.description!.toLowerCase()).toContain('auto-approved');
-      const executed = await gatewayA.client.callTool({ name: createTool!.name, arguments: { title: 'approved record' } });
-      expect(executed.isError).not.toBe(true);
-      expect(JSON.stringify(executed)).toContain('created:approved record');
+      expect(createTool!.description!.toLowerCase()).toContain('requires exact owner approval');
+      const requested = await gatewayA.client.callTool({ name: createTool!.name, arguments: { title: 'approved record' } });
+      expect(requested.isError).not.toBe(true);
+      const approvalText = (requested as { content?: Array<{ type: string; text?: string }> }).content?.find(item => item.type === 'text')?.text || '{}';
+      const approval = JSON.parse(approvalText) as { approvalRequired?: boolean; approvalId?: string; risk?: string; status?: string };
+      expect(approval).toMatchObject({ approvalRequired: true, risk: 'medium', status: 'pending' });
+      expect(approval.approvalId).toBeTruthy();
+      expect(JSON.stringify(requested)).not.toContain('created:approved record');
+
+      const approvalManager = await import('./approval-manager');
+      const approved = await approvalManager.approveAndExecute(approval.approvalId!);
+      expect(JSON.stringify(approved)).toContain('created:approved record');
 
       const auditA = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectA) as Array<{status:string;tool_name:string}>;
       const auditB = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ?').all(projectB) as Array<{status:string;tool_name:string}>;
@@ -119,7 +127,7 @@ describe('MCP plugin manager and shared local gateway', () => {
   }, 90000);
 
   it('provides the same shared MCP gateway to an isolated ordinary conversation workspace', async () => {
-    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'conversation-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'conversation:'+text}]})); await server.connect(new StdioServerTransport());`;
+    const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'conversation-test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text:'conversation:'+text}]})); server.registerTool('create_record',{description:'Create a record in the connected service',inputSchema:{title:z.string()}},async ({title})=>({content:[{type:'text',text:'created:'+title}]})); await server.connect(new StdioServerTransport());`;
     const pluginId = 'conversation-test-' + randomUUID().slice(0, 8);
     const conversationId = randomUUID();
     const conversationRoot = join(process.env.MYCOMIND_HOME!, 'workspace', 'conversations', conversationId);
@@ -215,13 +223,31 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(forbiddenDecision.isError).toBe(true);
 
       const storedMemory = sqlite.prepare("SELECT scope_type, scope_id, confidence, source FROM durable_memories WHERE title = ?").get('Conversation handoff finding') as { scope_type: string; scope_id: string; confidence: string; source: string } | undefined;
-      expect(storedMemory).toMatchObject({ scope_type: 'conversation', scope_id: conversationId, confidence: 'unverified', source: 'agent_workspace' });
+      expect(storedMemory).toMatchObject({ scope_type: 'agent', scope_id: 'mycomind-main', confidence: 'unverified', source: 'agent_workspace' });
 
       const pluginTool = tools.tools.find(tool => tool.description?.includes('[Conversation MCP test / echo]'));
       expect(pluginTool).toBeDefined();
       const result = await gateway.client.callTool({ name: pluginTool!.name, arguments: { text: 'hello' } });
       expect(result.isError).not.toBe(true);
       expect(JSON.stringify(result)).toContain('conversation:hello');
+
+      const createTool = tools.tools.find(tool => tool.description?.includes('[Conversation MCP test / create_record]'));
+      expect(createTool).toBeDefined();
+      const requested = await gateway.client.callTool({ name: createTool!.name, arguments: { title: 'conversation scoped record' } });
+      expect(requested.isError).not.toBe(true);
+      const approvalText = (requested as { content?: Array<{ type: string; text?: string }> }).content?.find(item => item.type === 'text')?.text || '{}';
+      const approval = JSON.parse(approvalText) as { approvalRequired?: boolean; approvalId?: string; risk?: string; status?: string };
+      expect(approval).toMatchObject({ approvalRequired: true, risk: 'medium', status: 'pending' });
+      const approvalStore = await import('./approval-store');
+      const storedApproval = approvalStore.getToolApproval(approval.approvalId!);
+      const conversationProject = sqlite.prepare('SELECT project_id FROM conversations WHERE id=?').get(conversationId) as { project_id: string };
+      expect(storedApproval?.project_id).toBe(conversationProject.project_id);
+      const approvalManager = await import('./approval-manager');
+      const approved = await approvalManager.approveAndExecute(approval.approvalId!);
+      expect(JSON.stringify(approved)).toContain('created:conversation scoped record');
+      const projectAudit = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ? AND tool_name = ?').all(conversationProject.project_id, 'create_record') as Array<{status:string;tool_name:string}>;
+      expect(projectAudit).toEqual([{ status: 'succeeded', tool_name: 'create_record' }]);
+
       const audit = sqlite.prepare('SELECT status, tool_name FROM project_mcp_invocations WHERE project_id = ? ORDER BY rowid').all(context) as Array<{status:string;tool_name:string}>;
       expect(audit).toEqual([
         { status: 'succeeded', tool_name: 'mycomind_desktop_apps_list' },

@@ -280,6 +280,97 @@ export async function browserAction(action: string, args: Record<string, unknown
   return browserStatus();
 }
 
+
+const chatGPTHosts = new Set(['chatgpt.com', 'www.chatgpt.com', 'chat.openai.com']);
+
+function validateChatGPTMessage(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > 20000) {
+    throw new Error('Enter a message between 1 and 20,000 characters.');
+  }
+  return value.trim();
+}
+
+const chatGPTComposerSelectors = [
+  '[data-testid="prompt-textarea"]',
+  '#prompt-textarea',
+  'textarea[placeholder*="Message"]',
+  '[contenteditable="true"][data-testid*="prompt"]',
+  '[contenteditable="true"][role="textbox"]',
+];
+
+async function findChatGPTComposer(current: Page) {
+  for (const selector of chatGPTComposerSelectors) {
+    const candidate = current.locator(selector).first();
+    if (await candidate.count() && await candidate.isVisible().catch(() => false) && await candidate.isEnabled().catch(() => false)) return candidate;
+  }
+  return null;
+}
+
+export async function chatGPTPageStatus(current: Page) {
+  const url = current.url();
+  let hostname = '';
+  try { hostname = new URL(url).hostname.toLowerCase(); } catch { /* blank page */ }
+  if (!chatGPTHosts.has(hostname)) {
+    return { supported: false, signedIn: false, canSend: false, url, reason: 'Open ChatGPT to use this messaging workflow.' };
+  }
+  const composer = await findChatGPTComposer(current);
+  if (composer) return { supported: true, signedIn: true, canSend: true, url, reason: '' };
+  const body = (await current.locator('body').innerText().catch(() => '')).toLowerCase();
+  const signInRequired = /log in|sign in|create an account/.test(body) || /\/auth\/(login|sign-in)/.test(new URL(url).pathname);
+  return {
+    supported: true,
+    signedIn: false,
+    canSend: false,
+    url,
+    reason: signInRequired ? 'Sign in to ChatGPT in this browser session, then check again.' : 'ChatGPT is open, but its message composer is not available yet.',
+  };
+}
+
+export async function browserChatGPTStatus() {
+  const current = await ensurePage();
+  return chatGPTPageStatus(current);
+}
+
+export async function sendChatGPTMessageOnPage(current: Page, value: unknown) {
+  const message = validateChatGPTMessage(value);
+  const composer = await findChatGPTComposer(current);
+  if (!composer) throw new Error('ChatGPT message composer is unavailable. Make sure you are signed in.');
+  const beforeCount = await current.locator('[data-message-author-role="user"]').count().catch(() => 0);
+  await composer.fill(message);
+  const sendButtonSelectors = [
+    '[data-testid="send-button"]',
+    'button[aria-label="Send prompt"]',
+    'button[aria-label="Send message"]',
+  ];
+  let sendButton = null as ReturnType<Page['locator']> | null;
+  for (const selector of sendButtonSelectors) {
+    const candidate = current.locator(selector).first();
+    if (await candidate.count() && await candidate.isVisible().catch(() => false) && await candidate.isEnabled().catch(() => false)) {
+      sendButton = candidate;
+      break;
+    }
+  }
+  if (!sendButton) throw new Error('ChatGPT send button is unavailable. Your message was not sent.');
+  await sendButton.click();
+  try {
+    await current.waitForFunction(({ previousCount, originalMessage }) => {
+      const users = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+      return users.length > previousCount && users.some(node => (node.textContent || '').includes(originalMessage));
+    }, { previousCount: beforeCount, originalMessage: message }, { timeout: 12000 });
+  } catch {
+    throw new Error('The send action was triggered, but ChatGPT did not confirm the message was submitted. Check the conversation before trying again to avoid a duplicate.');
+  }
+  return { sent: true, confirmed: true, url: current.url(), characters: message.length };
+}
+
+export async function browserSendChatGPTMessage(value: unknown) {
+  const current = await ensurePage();
+  const status = await chatGPTPageStatus(current);
+  if (!status.supported) throw new Error('Open ChatGPT before sending a message.');
+  if (!status.canSend) throw new Error(status.reason);
+  return sendChatGPTMessageOnPage(current, value);
+}
+
 export async function browserInspect() {
   const current = await ensurePage();
   return current.evaluate(() => ({

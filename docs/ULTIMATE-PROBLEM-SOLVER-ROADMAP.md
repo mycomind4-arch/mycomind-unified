@@ -58,11 +58,11 @@ The following is a repository-level inventory, not a claim that every component 
 | MCP/tool ecosystem | Local MCP gateway, plugin manager, 149 imported tool definitions, per-agent tool policies, connected-plugin approvals and native document tools | Catalog exists; actual availability and execution must be reconciled and tested |
 | Browser/search | Playwright adapter, GhostDesk wrapper, live search, Deep Research and SearXNG integration | Partial; SearXNG requires Docker and browser journeys need certification |
 | Media | Image/video search, yt-dlp, FFmpeg, thumbnails, conversion and trimming | Implemented in parts; end-to-end media workflow needs verification |
-| Book Studio | Native editor, import/export, PDF tooling and manuscript workflows | Implemented; continue quality and publishing validation |
+| Book Studio | Native editor, import/export, PDF tooling and manuscript workflows | Shared MCDF import/IndexedDB persistence; visible PDF editor with text-object editing, undo/redo, preview and export; focused tests pass. Browser E2E and bidirectional manuscript sync remain open |
 | Other studios | Marketing, Soundscape, Video, Image and adaptive workspaces | Existing; verify each complete workflow |
 | App building | Project builder, templates, previews and verification | Implemented; broaden end-to-end certification |
 | Git/deployment | Checkpoints, guarded rollback and GitHub integration | Implemented; validate full release path |
-| Document intelligence | Existing PDF engine plus extracted document-intelligence, security and packet engines; eight native MCP tools and four task-specific skills | Core local PDF/text and packet workflows integrated and focused-tested; OCR, redaction, live providers and deployment remain incomplete |
+| Document intelligence | Existing PDF engine plus extracted document-intelligence, security and packet engines; nine native document tools | MCDF ZIP archive and shared PDF import integrated; Book Studio uses shared importer; arbitrary object editing/rendering, redaction, live providers and browser E2E remain incomplete |
 | Component/engine library | 34 first-party package manifests; component-foundry catalog 50 entries | Existing; reconcile catalog metadata and actual integration status |
 | Geospatial/evidence | Geospatial packages, evidence graph, CivicSignal contracts and legal component library | Existing specialist foundations; verify current use cases |
 
@@ -849,3 +849,49 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added `mycomind_desktop_permissions_request`, which asks macOS to display its own Accessibility and Screen Recording consent UI. It does not grant permissions, alter privacy settings, or bypass TCC. The tool description and agent instructions prohibit calling it unless the owner explicitly asks MycoMind to request the prompts.
 - The bridge continues to expose a separate read-only permission-status check. Screenshot and accessibility operations remain blocked until macOS reports the relevant permission as granted. A restart may be needed after changing permissions.
 - Verification: root TypeScript typecheck passed; native desktop bridge suite 10/10; shared MCP gateway suite 6/6. The permission-request prompt itself was not invoked during tests, so no OS prompt was triggered and no permission state was changed.
+
+
+
+### 2026-12-26 — PDF Platform consolidation and MCDF v1 foundation
+
+- Completed a source-level audit of MycoMind Unified, Mail-a-PDF, MailMyPDF Platform, RedactDesk and AccessForge. Detailed evidence, reuse decisions, licensing boundaries and next phases are recorded in docs/PDF-PLATFORM-CONSOLIDATION-AUDIT.md.
+- Confirmed that Unified already has one reusable PDF engine, separate document intelligence/security/packet packages, nine native document tools and Book Studio PDF import/export. Do not create a competing PDF engine.
+- Identified a material integration gap: Book Studio has a separate Tiptap Book/Section model and direct PDF.js/Tesseract import path rather than using the shared PDF engine. Plan to make Book Studio a domain-specific MCDF editor.
+- Added the initial MCDF v1 TypeScript model, validation and JSON serialization in packages/pdf-engine/src/document-model.ts. The model includes original-source hash/provenance, asset references, page geometry, editable text runs, images, paths/shapes, forms, annotations, preserved-object references, semantic structure, source anchors and revision metadata.
+- Verification: PDF engine tests **21/21 passed** across four files; package typecheck passed; package build passed.
+- Scope boundary: MCDF is currently a structured JSON model only. No .mcdf archive container, full PDF object extraction, arbitrary existing-text editing, PDF renderer, Book Studio integration or end-to-end document workflow has been certified.
+- Licensing: AccessForge has an MIT license and is a candidate for selective reuse after source/dependency review. RedactDesk has no repository-root LICENSE, so its own source is blocked from reuse until licensing is resolved. MailMyPDF Platform's document model remains internal-only/pending ownership and licensing review.
+- Preservation: left Unified's uncommitted agent/database/Capability Genome changes untouched; preserved AccessForge's one-ahead commit and the divergent legacy MailMyPDF checkout. No commits, pushes, merges, deployments, deletions or third-party installations were performed.
+- Next: finish MCDF validation and archive contract; consolidate Book Studio import behind the shared engine; build representative fixtures and visual/output comparison; then implement editing operations and rendering as separately verified phases.
+
+
+
+- Follow-up verification/preservation note: the full Unified root TypeScript typecheck and git diff --check passed after the MCDF changes. Additional concurrent MycoCommander native desktop/approval/gateway modifications appeared in the working tree during this audit and were left untouched. The broad root test suite and browser-driven PDF workflow were not rerun.
+
+
+### 2026-12-26 — MCDF container and Book Studio consolidation continuation
+
+- Completed the first hardened MCDF v1 contract slice: editable object validation, semantic references, source anchors, revision ancestry, content-addressed assets and bounded archive import/export.
+- Added a ZIP-based .mcdf package containing manifest.json, document.json, the immutable original PDF and hashed assets. Archive import validates paths, file counts, declared decompressed sizes, hashes and byte lengths.
+- Added the shared PDF-to-MCDF import pipeline in packages/pdf-engine. PDF.js handles selectable text and page geometry; browser canvas enables embedded-image extraction and optional local OCR. The original source PDF is preserved byte-for-byte in the archive.
+- Book Studio now depends on @mycomind/pdf-engine and delegates PDF parsing/OCR/image extraction to it. Book Studio retains only manuscript-specific chapter/Tiptap conversion. The MCDF archive is saved separately in IndexedDB and referenced by the source PDF SHA-256.
+- Book Studio's redundant direct Tesseract.js dependency was removed; the PDF engine owns it. Lockfile updates were offline and lock-only.
+- Verification: PDF engine 34/34 tests across six files; Book Studio targeted import tests 8/8; PDF package typecheck/build and Unified root typecheck passed. The full root suite completed with 398/403 tests passing across 78 files. Five failures are outside the PDF work: backup-manager record count, plugin-manager conversation scope, agent-config built-in enabled state, Antigravity MCP permission allowlist and local-process-manager supervisor identity. These overlap unrelated ongoing local changes and were left untouched.
+- Remaining: browser-driven IndexedDB/OCR/image verification; exact embedded-image transform recovery; representative scan/table/form/annotation fixtures; typed MCDF editing operations; non-destructive PDF renderer. No commit/push/deploy.
+
+### 2026-12-26 — MCDF editing, rendering and visible Book Studio workflow
+
+- Reconnected to MacBook-Pro-3 and resumed in `~/Projects/MyCoMind-Unified`. Rechecked `AGENTS.md`, architecture decisions, capability inventory, build roadmap, master engineering directive, this roadmap, and the owner handoff `~/Desktop/plan.pdf` before continuing. The device connection briefly reported online while command execution was unavailable; a later `REMOTE_OK` process confirmed local command access.
+- Re-inspected the dirty working tree before edits. Preserved all concurrent application, provider, native desktop/MycoCommander, database, capability-genome, UI and documentation changes. No reset, merge, delete, commit, push or deploy.
+- Implemented typed MCDF edit operations for text runs, element bounds, insertion/removal/replacement, text layout, stacking order, form values, page geometry and document metadata. Generic typed insert/replace covers image, path, shape and annotation element variants. Operations carry inverse records, content hashes and revision ancestry; undo/redo verifies expected before/after content; transactions return no partially committed document on failure; stale snapshots are rejected.
+- Added a PDF renderer that loads a copy of the immutable source PDF, validates every declared asset's identity/length/SHA-256, overlays supported text/image/vector/shape/form/annotation content, applies metadata and returns output/source hashes plus explicit warnings. The original source bytes are not modified.
+- Renderer boundary: this is an overlay renderer, not full PDF object reconstruction. Existing source text is not truly replaced; default mode leaves it underneath edited text. Optional white-mask mode can damage non-white backgrounds and requires review. Embedded font reconstruction, exact original image placement, exact character spacing/metrics, full annotation objects and page insertion/deletion rendering remain incomplete. Unsupported original content remains in the source PDF.
+- Hardened archive import against unsafe original ZIP entry names, and added duplicate-content asset coverage. Book Studio IndexedDB writes are insert-only for first imports and use atomic compare-and-swap against the exact archive snapshot for edits, rejecting concurrent/stale writes.
+- Added a visible Book Studio MCDF PDF workspace: source PDF preview, page/text-object selection, single-run text editing, form controls for text/checkbox/dropdown/radio, undo/redo, render warnings, explicit optional white-mask mode, preview refresh and PDF export. Mixed-format text objects are deliberately not collapsed into one run. Manuscript Tiptap edits are not yet synchronized bidirectionally with MCDF; MycoMind agent-tool integration is not yet connected.
+- Verification on 2026-12-26: PDF engine **48/48 tests across 8 files**; Book Studio MCDF/import tests **8/8 across 2 files**; PDF package typecheck/build passed; Unified root typecheck passed; `git diff --check` passed. The PDF import fixture emits a non-fatal PDF.js standard-font-data warning in Node; tests still pass. Browser E2E and representative real-document visual comparison were not run. The prior full root suite result remains 398/403 from the earlier checkpoint; it was not rerun in this continuation.
+- Documentation updated: PDF engine README/status, PDF platform audit, capability inventory, build roadmap and this canonical roadmap. Remaining priorities: browser E2E and real-document visual comparison; improve source object/text/font/image reconstruction; bidirectional Book Studio/MCDF sync; agent-tool integration; then broad root regression and acceptance suites.
+
+
+### 2026-12-27 — Native desktop live acceptance
+
+Added scripts/acceptance-native-desktop.mjs and npm run test:acceptance:desktop. On MacBook-Pro-3, 14/14 live checks passed through the native wrapper using a disposable TextEdit fixture. Initial fixture click hit the close button; corrected the fixture coordinate and reran successfully. Accessibility and Screen Recording both reported granted. See docs/MYCOCOMMANDER-ACCEPTANCE-2026-12-27.md for scope. This does not certify all applications or the full agent-to-tool path.

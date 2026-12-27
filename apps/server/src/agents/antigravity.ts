@@ -119,7 +119,7 @@ export async function* runAntigravityAdapter(
       'mycomind_browser_close_tab',
       'mycomind_browser_close',
       'mycomind_browser_screenshot', 'mycomind_browser_download',
-      'mycomind_desktop_apps_list', 'mycomind_desktop_app_inspect', 'mycomind_desktop_app_open', 'mycomind_desktop_app_activate', 'mycomind_desktop_accessibility_status', 'mycomind_desktop_permissions_request', 'mycomind_desktop_window_inspect', 'mycomind_desktop_element_press', 'mycomind_desktop_text_enter', 'mycomind_desktop_window_screenshot', 'mycomind_desktop_window_raise'
+      'mycomind_desktop_apps_list', 'mycomind_desktop_app_inspect', 'mycomind_desktop_app_open', 'mycomind_desktop_app_activate', 'mycomind_desktop_accessibility_status', 'mycomind_desktop_permissions_request', 'mycomind_desktop_window_inspect', 'mycomind_desktop_element_press', 'mycomind_desktop_text_enter', 'mycomind_desktop_input', 'mycomind_desktop_window_screenshot', 'mycomind_desktop_window_raise'
     ].map(name => 'mcp(mycomind-self/' + name + ')');
     if (workspaceContext === 'self') args.push('--add-dir', selfWorkspace);
     // Conversation sessions may use the approved self-workspace MCP gateway, but do not receive native source-folder access.

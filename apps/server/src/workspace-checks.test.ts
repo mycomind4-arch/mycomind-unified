@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
-import { cancelWorkspaceCheckProcess, executeApprovedWorkspaceCheck, getWorkspaceCheckPlan, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
+import { cancelWorkspaceCheckProcess, executeApprovedWorkspaceCheck, getWorkspaceCheckPlan, getWorkspaceCheckProcess, resolveSelfWorkspaceRoot, startApprovedWorkspaceCheck } from './workspace-checks';
 
 let rootPath = '';
 let rootId = '';
@@ -24,6 +24,12 @@ async function approvedWorkspace(prefix: string) {
 }
 
 describe('approval-gated MycoMind workspace checks', () => {
+  it('defaults the self-workspace to the server working directory while honoring an explicit override', () => {
+    delete process.env.MYCOMIND_SELF_WORKSPACE;
+    expect(resolveSelfWorkspaceRoot()).toBe(process.cwd());
+    process.env.MYCOMIND_SELF_WORKSPACE = '/tmp/mycomind-explicit-self-root';
+    expect(resolveSelfWorkspaceRoot()).toBe('/tmp/mycomind-explicit-self-root');
+  });
   it('exposes only fixed, repository-contained verification commands', () => {
     const plan = getWorkspaceCheckPlan('typecheck', '/tmp/mycomind');
     expect(plan.command).toBe(process.execPath);

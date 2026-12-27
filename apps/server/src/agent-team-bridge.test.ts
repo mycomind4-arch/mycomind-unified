@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { materializeAgentProfiles, prepareAgentTeam, selectRelevantAgentProfiles } from './agent-team-bridge';
-import { createAgentProfile } from './agents/agent-config';
+import { createAgentProfile, getAgentProfile } from './agents/agent-config';
 import { sqlite } from './db';
 
 let directory = '';
@@ -126,6 +126,27 @@ describe('task-aware custom specialist selection', () => {
     }
   });
 
+  it('materializes MoneyMind as a persistent business teammate for project-level delegation', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mycomind-moneymind-delegation-'));
+    const moneyMind = getAgentProfile('autonomous-entrepreneur');
+    expect(moneyMind?.name).toBe('MoneyMind');
+    const plan = {
+      mode: 'small-parallel', max_concurrent_agents: 2,
+      suggested_workstreams: ['research', 'data'],
+      suggested_specialists: [{ agent: 'mycomind_researcher', name: 'Researcher', workstream: 'research', objective: 'Validate demand.' }],
+      bulk_work_detected: false, parallelism_reason: 'Business validation.',
+      execution_performed: false as const, runtime: 'codex-native-subagents'
+    };
+    const selected = await materializeAgentProfiles(directory, {
+      task: 'Find a business revenue opportunity and validate customer demand', plan, maxSpecialists: 2
+    });
+    expect(selected.map(agent => agent.id)).toContain('autonomous-entrepreneur');
+    const file = await readFile(join(directory, '.codex', 'agents', 'mycomind-profile-autonomous-entrepreneur.toml'), 'utf8');
+    expect(file).toContain('MoneyMind');
+    expect(file).toContain('You are MoneyMind');
+    expect(file).toContain('unit economics');
+  });
+
   it('materializes only the owner profile selected for the current task and planner workstream', async () => {
     directory = await mkdtemp(join(tmpdir(), 'mycomind-agent-profile-selection-'));
     const researcher = createAgentProfile({
@@ -163,6 +184,22 @@ describe('task-aware custom specialist selection', () => {
     }
   });
 
+  it('makes the persistent MoneyMind agent eligible for business delegation while excluding the primary coordinator', () => {
+    const moneyMind = { id: 'autonomous-entrepreneur', name: 'MoneyMind', description: 'Discovers and validates business revenue opportunities.', systemPrompt: 'You are MoneyMind. Validate demand and business economics.', role: 'business' as const, version: 1, preferredProvider: 'auto' as const, defaultModel: null, reasoningEffort: 'medium' as const, maxConcurrentAgents: 2, maxSpecialists: 2, timeoutMs: 900000, enabled: true, builtin: true, skills: [], engines: [], toolPolicy: { mode: 'inherit' as const, allowedTools: [], deniedTools: [] }, createdAt: '', updatedAt: '' };
+    const mycoMind = { ...moneyMind, id: 'mycomind-main', name: 'MyCoMind', role: 'general' as const };
+    const plan = {
+      mode: 'small-parallel', max_concurrent_agents: 2,
+      suggested_workstreams: ['research', 'data'],
+      suggested_specialists: [{ agent: 'mycomind_researcher', name: 'Researcher', workstream: 'research', objective: 'Validate demand.' }],
+      bulk_work_detected: false, parallelism_reason: 'Business validation work.',
+      execution_performed: false as const, runtime: 'codex-native-subagents'
+    };
+    const selected = selectRelevantAgentProfiles([mycoMind, moneyMind], 'Find a business revenue opportunity and validate customer demand', plan, { maxSpecialists: 2 });
+    expect(selected.map(profile => profile.id)).toContain('autonomous-entrepreneur');
+    expect(selected.map(profile => profile.id)).not.toContain('mycomind-main');
+    expect(selectRelevantAgentProfiles([moneyMind], 'Research legal authorities and jurisdiction', plan)).toEqual([]);
+  });
+
   it('selects a business profile for a matching research/data workstream without loading unrelated creative profiles', () => {
     const business = createAgentProfile({
       name: 'Acquisition Analyst', description: 'Finds acquisition targets and evaluates business market opportunities.',
@@ -193,6 +230,19 @@ describe('task-aware custom specialist selection', () => {
 
 
 describe('provider-neutral specialist planning', () => {
+  it('routes a substantial project business workstream to MoneyMind through the real planner', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mycomind-real-business-team-plan-'));
+    const result = await prepareAgentTeam(directory,
+      'Conduct market research across several industries, identify and compare five legitimate business opportunities, validate customer demand with primary sources, estimate startup costs and unit economics, and prepare a prioritized launch strategy with low-cost experiments.',
+      { activeAgentId: 'mycomind-main', maxSpecialists: 4, materialize: true });
+    expect(result.plan.mode).not.toBe('single-agent');
+    expect(result.selectedProfiles.map(profile => profile.id)).toContain('autonomous-entrepreneur');
+    expect(result.customAgents.map(agent => agent.id)).toContain('autonomous-entrepreneur');
+    expect(result.instructions).toContain('MoneyMind');
+    expect(await readFile(join(directory, '.codex', 'agents', 'mycomind-profile-autonomous-entrepreneur.toml'), 'utf8'))
+      .toContain('You are MoneyMind');
+  });
+
   it('creates a task plan without configuring Codex or materializing Codex files', async () => {
     directory = await mkdtemp(join(tmpdir(), 'mycomind-agent-plan-only-'));
     const result = await prepareAgentTeam(directory, 'Research and compare independent source workstreams', { materialize: false });

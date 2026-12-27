@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Globe, MousePointer2, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Globe, MousePointer2, RefreshCw, Search, X, Send, MessageCircle } from 'lucide-react';
 
 type BrowserStatus = { open: boolean; url: string; title: string; loading?: boolean };
 type BrowserTab = { index: number; url: string; title: string; active: boolean };
+type ChatGPTStatus = { supported: boolean; signedIn: boolean; canSend: boolean; reason?: string };
 type BrowserInspection = { url: string; title: string; text: string; links: { text: string; href: string; downloadable: boolean }[]; inputs: { tag: string; type: string; name: string; placeholder: string; text: string; selector: string }[] };
 
 export function BrowserWorkspace() {
@@ -17,6 +18,8 @@ export function BrowserWorkspace() {
   const [downloadRoots, setDownloadRoots] = useState<{ id: string; path: string }[]>([]);
   const [downloadRootId, setDownloadRootId] = useState('');
   const [notice, setNotice] = useState('');
+  const [chatMessage, setChatMessage] = useState('');
+  const [chatGPTStatus, setChatGPTStatus] = useState<ChatGPTStatus>({ supported: false, signedIn: false, canSend: false });
   const viewportRef = useRef<HTMLDivElement>(null);
 
   const refreshStatus = useCallback(async () => {
@@ -72,6 +75,38 @@ export function BrowserWorkspace() {
       setDownloadRootId(current => current || roots[0]?.id || '');
     }).catch(() => undefined);
   }, [refreshStatus, refreshTabs]);
+  const isChatGPT = /^https?:\/\/(chatgpt\.com|www\.chatgpt\.com|chat\.openai\.com)(\/|$)/i.test(status.url);
+  useEffect(() => {
+    if (!isChatGPT) {
+      setChatGPTStatus({ supported: false, signedIn: false, canSend: false });
+      return;
+    }
+    let active = true;
+    const check = () => fetch('/api/browser/chatgpt/status').then(response => response.json()).then(data => {
+      if (active) setChatGPTStatus(data);
+    }).catch(() => undefined);
+    void check();
+    const timer = window.setInterval(() => { void check(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [isChatGPT, tick]);
+
+  async function openChatGPT() {
+    setAddress('https://chatgpt.com');
+    await act('open', { url: 'https://chatgpt.com' });
+  }
+
+  async function sendToChatGPT(event: React.FormEvent) {
+    event.preventDefault();
+    if (!chatMessage.trim() || !chatGPTStatus.canSend || busy) return;
+    const message = chatMessage;
+    const result = await act('chatgpt/send', { message });
+    if (result?.sent && result?.confirmed) {
+      setChatMessage('');
+      setNotice('Message submitted to ChatGPT.');
+      void refreshStatus();
+    }
+  }
+
   useEffect(() => {
     if (!status.open) return;
     const timer = window.setInterval(() => setTick(value => value + 1), 1400);
@@ -121,9 +156,14 @@ export function BrowserWorkspace() {
       <button title="Forward" disabled={!status.open || busy} onClick={() => void act('action', { action: 'forward' })}><ArrowRight size={16}/></button>
       <button title="Reload" disabled={!status.open || busy} onClick={() => void act('action', { action: 'reload' })}><RefreshCw size={15}/></button>
       <form onSubmit={navigate}><Globe size={15}/><input aria-label="Browser address" value={address} onChange={event => setAddress(event.target.value)} placeholder="Search or enter a website address"/><button type="submit" disabled={busy || !address.trim()}><ArrowUpRight size={15}/></button></form>
+      <button title="Open ChatGPT" onClick={() => void openChatGPT()} disabled={busy}><MessageCircle size={15}/> ChatGPT</button>
       <button title="Inspect page for MycoMind" disabled={!status.open || busy} onClick={() => void act('inspect')}><Search size={15}/></button>
       <button title="Close browser session" disabled={!status.open || busy} onClick={() => void act('close')}><X size={15}/></button>
     </div>
+    {isChatGPT ? <form className="embedded-browser-chatgpt-compose" onSubmit={sendToChatGPT}>
+      <textarea aria-label="Message ChatGPT" value={chatMessage} onChange={event => setChatMessage(event.target.value)} placeholder={chatGPTStatus.canSend ? "Write a message to ChatGPT…" : (chatGPTStatus.reason || "Sign in to ChatGPT in this browser session…")} maxLength={20000} rows={2} disabled={!chatGPTStatus.canSend || busy}/>
+      <div className="embedded-browser-chatgpt-actions"><span>{chatGPTStatus.canSend ? "Signed in · messages are sent through ChatGPT" : (chatGPTStatus.reason || "Checking ChatGPT session…")}</span><button type="submit" disabled={!chatGPTStatus.canSend || !chatMessage.trim() || busy}><Send size={14}/> Send</button></div>
+    </form> : null}
     <div className="embedded-browser-tabs">{tabs.length ? tabs.map(tab => <div className={'embedded-browser-tab ' + (tab.active ? 'active' : '')} key={tab.index}><button className="embedded-browser-tab-select" onClick={() => void act('switch-tab', { index: tab.index })}><span className="embedded-browser-tab-dot"/><span>{tab.title || 'New tab'}</span></button><button className="embedded-browser-tab-close" title="Close tab" onClick={() => void act('close-tab', { index: tab.index })}>×</button></div>) : <span className="embedded-browser-no-tabs">No tabs open</span>}<button className="embedded-browser-new-tab" title="New tab" onClick={() => void act('new-tab')}><span>+</span></button></div>
     {error ? <div className="embedded-browser-error">{error}</div> : null}
     {notice ? <div className="embedded-browser-notice" role="status">{notice}</div> : null}

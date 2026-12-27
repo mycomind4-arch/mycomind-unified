@@ -36,12 +36,16 @@
     "test:legal": "node scripts/test-legal-library.mjs",
     "test:acceptance:browser": "node --import tsx scripts/acceptance-embedded-browser.mjs",
     "test:acceptance:approvals": "node --import tsx scripts/acceptance-approval-ui.mjs",
-    "build:desktop-bridge": "bash scripts/build-native-desktop-bridge.sh"
+    "build:desktop-bridge": "bash scripts/build-native-desktop-bridge.sh",
+    "test:acceptance:desktop": "node --import tsx scripts/acceptance-native-desktop.mjs"
   },
   "dependencies": {
     "@browserbasehq/stagehand": "4.5.0",
     "@hono/node-server": "^2.1.11",
+    "@langchain/langgraph": "^1.8.2",
+    "@langchain/langgraph-checkpoint-sqlite": "^1.1.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@opentelemetry/api": "^1.9.1",
     "@mycomind/newsletter-components": "file:packages/newsletter-components",
     "@mycomind/ui-components": "file:packages/mycomind-ui-components",
     "@openai/codex-sdk": "^0.177.3",

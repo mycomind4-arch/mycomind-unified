@@ -8,6 +8,7 @@ import {
   Sparkles,
   FileSearch,
   BookOpenCheck,
+  FileText,
 } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import EditorPane from './components/Editor';
@@ -22,9 +23,10 @@ import WritingAssistant from './components/WritingAssistant';
 import ManuscriptReviewModal from './components/ManuscriptReviewModal';
 import BookRebuildPanel from './components/BookRebuildPanel';
 import ChapterPolishModal from './components/ChapterPolishModal';
+import McdfPdfPanel from './components/McdfPdfPanel';
 import './styles/editor.css';
 
-function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild, onOpenPolish }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void; onOpenRebuild: () => void; onOpenPolish: () => void }) {
+function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild, onOpenPolish, onOpenPdfEditor }: { onToggleAI: () => void; aiOpen: boolean; onOpenReview: () => void; onOpenRebuild: () => void; onOpenPolish: () => void; onOpenPdfEditor: () => void }) {
   const {
     book,
     activeSectionId,
@@ -97,6 +99,11 @@ function TopBar({ onToggleAI, aiOpen, onOpenReview, onOpenRebuild, onOpenPolish 
           Library
         </button>
         <BookImportButton />
+        {book.sourceDocument?.mcdfArchiveKey && (
+          <button onClick={onOpenPdfEditor} className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-violet-700 hover:bg-violet-50 rounded-lg transition-colors" title="Open the source-preserving MCDF PDF editor">
+            <FileText size={14} /> PDF Editor
+          </button>
+        )}
 
         <button
           onClick={onOpenRebuild}
@@ -161,6 +168,7 @@ export default function App() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [rebuildOpen, setRebuildOpen] = useState(false);
   const [polishOpen, setPolishOpen] = useState(false);
+  const [pdfEditorOpen, setPdfEditorOpen] = useState(false);
   const {
     book,
     activeSectionId,
@@ -181,7 +189,7 @@ export default function App() {
 
   return (
     <div className="perchreedsy-app-shell h-screen flex flex-col bg-white overflow-hidden">
-      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} onOpenRebuild={() => setRebuildOpen(true)} onOpenPolish={() => setPolishOpen(true)} />
+      <TopBar aiOpen={aiOpen} onToggleAI={() => setAiOpen((open) => !open)} onOpenReview={() => setReviewOpen(true)} onOpenRebuild={() => setRebuildOpen(true)} onOpenPolish={() => setPolishOpen(true)} onOpenPdfEditor={() => setPdfEditorOpen(true)} />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
         <EditorPane />
@@ -192,6 +200,7 @@ export default function App() {
       {showExportModal && <ExportModal />}
       {showTemplateModal && <TemplateModal />}
       {showLibrary && <LibraryModal />}
+      {pdfEditorOpen && book.sourceDocument?.mcdfArchiveKey && <McdfPdfPanel source={book.sourceDocument} onClose={() => setPdfEditorOpen(false)} />}
       {reviewOpen && <ManuscriptReviewModal onClose={() => setReviewOpen(false)} />}
       {rebuildOpen && <BookRebuildPanel onClose={() => setRebuildOpen(false)} />}
       {polishOpen && book.sections.find(section => section.id === activeSectionId && section.type === 'chapter') && (

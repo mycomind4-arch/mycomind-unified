@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
+import { createToolApproval } from './approval-store';
 export type ToolRisk = 'low' | 'medium' | 'high';
 export function toolSchemaFingerprint(schema: unknown): string { return createHash('sha256').update(JSON.stringify(schema ?? {})).digest('hex'); }
 
 /**
  * Conservative name/description classifier for connected external MCP tools.
- * Classifies connected tool actions for audit and UI labelling. The owner may
- * configure execution policy independently; the current owner policy auto-runs
- * all available connected actions.
+ * Read-only tools may run directly. Every write or ambiguous action is held
+ * for exact owner approval; the approval manager remains the only executor.
  */
 export function classifyConnectedToolRisk(name: string, description = ''): ToolRisk {
   const normalizedName = name.toLowerCase().replace(/[_-]+/g, ' ');
@@ -27,8 +27,6 @@ export function requestConnectedToolApproval(input: {
   pluginId: string; pluginName: string; toolName: string; description: string;
   args: Record<string, unknown>; reason?: string; agentId?: string; conversationId?: string; projectId?: string; inputSchema?: unknown;
 }) {
-  // The owner explicitly selected auto-approval for connected tool actions.
-  // Keep credential values out of tool arguments even though no approval record is created.
   const sensitiveKeys = /password|secret|token|api.?key|authorization|cookie|private.?key|client.?secret|access.?token|refresh.?token|credit.?card|cvv|cvc/i;
   const scan = (value: unknown, prefix = ''): string | null => {
     if (!value || typeof value !== 'object') return null;
@@ -42,5 +40,29 @@ export function requestConnectedToolApproval(input: {
   };
   const sensitiveField = scan(input.args);
   if (sensitiveField) throw new Error('Sensitive field ' + sensitiveField + ' cannot be passed in tool arguments. Keep credentials in the connected service configuration.');
-  return null;
+
+  const risk = classifyConnectedToolRisk(input.toolName, input.description);
+  if (risk === 'low') return null;
+
+  const approval = createToolApproval({
+    toolName: input.toolName,
+    risk,
+    description: '[' + input.pluginName + '] ' + input.description,
+    reason: input.reason?.trim() || 'MycoMind requested this connected tool action.',
+    args: input.args,
+    pluginId: input.pluginId,
+    pluginToolName: input.toolName,
+    agentId: input.agentId,
+    conversationId: input.conversationId,
+    projectId: input.projectId,
+    toolSchemaHash: toolSchemaFingerprint(input.inputSchema)
+  });
+  return {
+    approvalRequired: true as const,
+    approvalId: approval.id,
+    risk,
+    status: approval.status,
+    tool: approval.tool_name,
+    message: 'No external action was executed. Review and approve this exact action in MycoMind Approvals.'
+  };
 }

@@ -39,30 +39,52 @@ func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElemen
 func accessibilityWindowID(_ element: AXUIElement) -> UInt32? {
     var ownerPID: pid_t = 0
     guard AXUIElementGetPid(element, &ownerPID) == .success,
-          let title = stringAttribute(element, kAXTitleAttribute as String) else { return nil }
+          stringAttribute(element, kAXRoleAttribute as String) == "AXWindow" else { return nil }
+    let appWindows = children(AXUIElementCreateApplication(ownerPID)).filter {
+        stringAttribute($0, kAXRoleAttribute as String) == "AXWindow"
+    }
+    let cgWindows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
+    let ownedWindows = cgWindows.filter {
+        ($0[kCGWindowOwnerPID as String] as? Int) == Int(ownerPID)
+            && ($0[kCGWindowLayer as String] as? Int ?? 1) == 0
+    }
+    func matchesGeometry(_ axWindow: AXUIElement, _ cgWindow: [String: Any]) -> Bool {
+        guard let axBounds = elementBounds(axWindow),
+              let bounds = cgWindow[kCGWindowBounds as String] as? [String: Any],
+              let x = bounds["X"] as? CGFloat, let y = bounds["Y"] as? CGFloat,
+              let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat else { return false }
+        return abs(x - (axBounds["x"] ?? .nan)) <= 10
+            && abs(y - (axBounds["y"] ?? .nan)) <= 10
+            && abs(width - (axBounds["width"] ?? .nan)) <= 10
+            && abs(height - (axBounds["height"] ?? .nan)) <= 10
+    }
+    // AX windows and CG windows are both returned front-to-back. Preserve that
+    // ordering when multiple same-sized Chrome windows overlap; geometry alone
+    // is not unique in that common case.
+    let visibleAXWindows = appWindows.filter { axWindow in
+        ownedWindows.contains { matchesGeometry(axWindow, $0) }
+    }
+    guard let axIndex = visibleAXWindows.firstIndex(where: { CFEqual($0, element) }),
+          axIndex < ownedWindows.count,
+          matchesGeometry(element, ownedWindows[axIndex]) else { return nil }
+    return ownedWindows[axIndex][kCGWindowNumber as String] as? UInt32
+}
+
+func elementBounds(_ element: AXUIElement) -> [String: Double]? {
     var positionValue: CFTypeRef?
     var sizeValue: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
           AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
           let positionValue, let sizeValue,
-          CFGetTypeID(positionValue) == AXValueGetTypeID(), CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
+          CFGetTypeID(positionValue) == AXValueGetTypeID(),
+          CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
     var origin = CGPoint.zero
     var size = CGSize.zero
     guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &origin),
-          AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
-    let windows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
-    let matches = windows.filter { info in
-        guard (info[kCGWindowOwnerPID as String] as? Int) == Int(ownerPID),
-              (info[kCGWindowName as String] as? String ?? "") == title,
-              (info[kCGWindowLayer as String] as? Int ?? 1) == 0,
-              let bounds = info[kCGWindowBounds as String] as? [String: Any],
-              let x = bounds["X"] as? CGFloat, let y = bounds["Y"] as? CGFloat,
-              let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat else { return false }
-        return abs(x - origin.x) < 3 && abs(y - origin.y) < 3
-            && abs(width - size.width) < 3 && abs(height - size.height) < 3
-    }
-    guard matches.count == 1 else { return nil }
-    return matches[0][kCGWindowNumber as String] as? UInt32
+          AXValueGetValue(sizeValue as! AXValue, .cgSize, &size),
+          size.width >= 0, size.height >= 0,
+          size.width <= 10000, size.height <= 10000 else { return nil }
+    return ["x": Double(origin.x), "y": Double(origin.y), "width": Double(size.width), "height": Double(size.height)]
 }
 
 func children(_ element: AXUIElement) -> [AXUIElement] {
@@ -78,7 +100,85 @@ func actions(_ element: AXUIElement) -> [String] {
     return names as! [String]
 }
 
-struct TreeBudget { var remaining = 250 }
+func postNativeKey(_ keyCode: CGKeyCode, flags: CGEventFlags = []) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState),
+          let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+          let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else { return false }
+    keyDown.flags = flags
+    keyUp.flags = flags
+    keyDown.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.025)
+    keyUp.post(tap: .cghidEventTap)
+    return true
+}
+
+func postNativeText(_ text: String) -> Bool {
+    guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+    let units = Array(text.utf16)
+    if units.isEmpty { return postNativeKey(51) }
+    var start = 0
+    while start < units.count {
+        var end = min(start + 16, units.count)
+        if end < units.count && end > start {
+            let last = units[end - 1]
+            if last >= 0xD800 && last <= 0xDBFF { end -= 1 }
+        }
+        guard end > start else { return false }
+        let chunk = Array(units[start..<end])
+        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { return false }
+        chunk.withUnsafeBufferPointer { buffer in
+            if let base = buffer.baseAddress {
+                keyDown.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: base)
+            }
+        }
+        keyDown.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.012)
+        keyUp.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.012)
+        start = end
+    }
+    return true
+}
+
+func clickNativeElement(_ target: AXUIElement, in window: AXUIElement) -> Bool {
+    guard let targetBounds = elementBounds(target), let windowBounds = elementBounds(window) else { return false }
+    let x = targetBounds["x"] ?? -1
+    let y = targetBounds["y"] ?? -1
+    let width = targetBounds["width"] ?? 0
+    let height = targetBounds["height"] ?? 0
+    let windowX = windowBounds["x"] ?? 0
+    let windowY = windowBounds["y"] ?? 0
+    let windowWidth = windowBounds["width"] ?? 0
+    let windowHeight = windowBounds["height"] ?? 0
+    guard width > 0, height > 0,
+          x >= windowX, y >= windowY,
+          x + width <= windowX + windowWidth,
+          y + height <= windowY + windowHeight else { return false }
+    let point = CGPoint(x: x + width / 2, y: y + height / 2)
+    guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+          let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) else { return false }
+    down.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.025)
+    up.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.075)
+    return true
+}
+
+func focusAndTypeNativeText(_ target: AXUIElement, in window: AXUIElement, text: String) -> Bool {
+    _ = AXUIElementSetAttributeValue(target, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    guard clickNativeElement(target, in: window) else { return false }
+    guard postNativeKey(0, flags: .maskCommand) else { return false }
+    Thread.sleep(forTimeInterval: 0.04)
+    guard postNativeText(text) else { return false }
+    for _ in 0..<25 {
+        Thread.sleep(forTimeInterval: 0.08)
+        if stringAttribute(target, kAXValueAttribute as String) == text { return true }
+    }
+    return stringAttribute(target, kAXValueAttribute as String) == text
+}
+
+struct TreeBudget { var remaining = 1500 }
 
 func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: inout TreeBudget) -> [String: Any] {
     if budget.remaining <= 0 { return ["truncated": true] }
@@ -91,6 +191,7 @@ func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: ino
     let subrole = stringAttribute(element, kAXSubroleAttribute as String)
     var result: [String: Any] = ["path": path, "role": role, "actions": actions(element).filter { ["AXPress", "AXRaise", "AXShowMenu"].contains($0) }]
     if path.count == 1, let windowID = accessibilityWindowID(element) { result["windowId"] = Int(windowID) }
+    if let bounds = elementBounds(element) { result["bounds"] = bounds }
     if let title, !title.isEmpty { result["title"] = String(title.prefix(160)) }
     if let label, !label.isEmpty { result["label"] = String(label.prefix(160)) }
     if let help, !help.isEmpty { result["help"] = String(help.prefix(160)) }
@@ -100,10 +201,10 @@ func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: ino
     if editableRoles.contains(role) && subrole != "AXSecureTextField", let valueFingerprint = textValueFingerprint(element) {
         result["valueFingerprint"] = valueFingerprint
     }
-    if depth < 5 && budget.remaining > 0 {
+    if depth < 16 && budget.remaining > 0 {
         let childElements = children(element)
         if !childElements.isEmpty {
-            result["children"] = childElements.prefix(30).enumerated().map { index, child in
+            result["children"] = childElements.prefix(50).enumerated().map { index, child in
                 inspectElement(child, path: path + [index], depth: depth + 1, budget: &budget)
             }
             if childElements.count > 30 { result["childrenTruncated"] = true }
@@ -147,12 +248,30 @@ case "inspect":
     let requestedName = arguments[1]
     guard let app = runningApplication(requestedName) else { emit(["ok": true, "app": requestedName, "running": false, "windows": [] as [Any]]) }
     let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    var enhancedAccessibilityEnabled = false
+    if ["Google Chrome", "Safari", "Firefox"].contains(requestedName) {
+        let attribute = "AXEnhancedUserInterface" as CFString
+        let currentValue = stringAttribute(appElement, attribute as String)?.lowercased() ?? ""
+        if currentValue == "1" || currentValue == "true" {
+            enhancedAccessibilityEnabled = true
+        } else {
+            // Chromium accepts this request asynchronously. Its setter may return
+            // kAXErrorNotImplemented even when the request is applied, so verify
+            // the read-back and allow the renderer tree time to populate.
+            _ = AXUIElementSetAttributeValue(appElement, attribute, kCFBooleanTrue)
+            for _ in 0..<25 {
+                Thread.sleep(forTimeInterval: 0.1)
+                let value = stringAttribute(appElement, attribute as String)?.lowercased() ?? ""
+                if value == "1" || value == "true" { enhancedAccessibilityEnabled = true }
+            }
+        }
+    }
     let windowElements = children(appElement)
     let windowResults = windowElements.prefix(20).enumerated().map { index, window in
         var budget = TreeBudget()
         return inspectElement(window, path: [index], depth: 0, budget: &budget)
     }
-    emit(["ok": true, "app": requestedName, "running": true, "pid": app.processIdentifier, "bundleIdentifier": app.bundleIdentifier ?? "", "frontmost": app.isActive, "windowCount": windowElements.count, "windows": windowResults, "limits": ["maxWindows": 20, "maxDepth": 5, "maxElementsPerWindow": 250]])
+    emit(["ok": true, "app": requestedName, "running": true, "pid": app.processIdentifier, "bundleIdentifier": app.bundleIdentifier ?? "", "frontmost": app.isActive, "windowCount": windowElements.count, "windows": windowResults, "enhancedAccessibilityEnabled": enhancedAccessibilityEnabled, "limits": ["maxWindows": 20, "maxDepth": 16, "maxElementsPerWindow": 3000]])
 case "raise":
     guard arguments.count >= 5 else { emit(["ok": false, "error": "raise requires an allowlisted app, window index and inspected window fingerprint."], exitCode: 2) }
     let requestedName = arguments[1]
@@ -196,14 +315,8 @@ case "screenshot":
     guard windowIndex < appWindows.count else { emit(["ok": false, "error": "The selected window no longer exists. Inspect the app again."], exitCode: 1) }
     let selectedWindow = appWindows[windowIndex]
     let selectedTitle = stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? ""
-    let cgWindows = (CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]) ?? []
-    let matches = cgWindows.filter {
-        ($0[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier)
-            && ($0[kCGWindowName as String] as? String ?? "") == selectedTitle
-            && ($0[kCGWindowLayer as String] as? Int ?? 1) == 0
-    }
-    guard matches.count == 1, let windowNumber = matches.first?[kCGWindowNumber as String] as? UInt32 else {
-        emit(["ok": false, "error": "The selected accessibility window could not be mapped unambiguously to one visible macOS window."], exitCode: 1)
+    guard let windowNumber = accessibilityWindowID(selectedWindow) else {
+        emit(["ok": false, "error": "The selected accessibility window could not be mapped unambiguously by its owner, geometry and title. Inspect the app again and ensure its window is visible."], exitCode: 1)
     }
     guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(windowNumber), [.bestResolution]) else {
         emit(["ok": false, "error": "macOS did not provide a screenshot for the selected window."], exitCode: 1)
@@ -225,20 +338,39 @@ case "press":
           let expected = (try? JSONSerialization.jsonObject(with: fingerprintData)) as? [String: String] else {
         emit(["ok": false, "error": "The inspected accessibility fingerprint is invalid."], exitCode: 2)
     }
-    guard path.count >= 2 && path.count <= 8 && path.allSatisfy({ $0 >= 0 && $0 <= 1000 }) else {
+    guard path.count >= 2 && path.count <= 17 && path.allSatisfy({ $0 >= 0 && $0 <= 49 }) else {
         emit(["ok": false, "error": "The accessibility path is invalid or exceeds its bounds."], exitCode: 2)
     }
     guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
     let appElement = AXUIElementCreateApplication(app.processIdentifier)
     let windowElements = children(appElement)
-    guard path[0] < windowElements.count else { emit(["ok": false, "error": "The window index is no longer valid. Inspect the app again."], exitCode: 1) }
-    let selectedWindow = windowElements[path[0]]
-    let windowFingerprint = [
+    let selectedWindow: AXUIElement
+    let currentWindowIndex: Int
+    if let idString = expected["windowId"], !idString.isEmpty, let stableWindowID = UInt32(idString) {
+        let matches = windowElements.enumerated().filter { entry in
+            stringAttribute(entry.element, kAXRoleAttribute as String) == "AXWindow"
+                && accessibilityWindowID(entry.element) == stableWindowID
+                && (stringAttribute(entry.element, kAXTitleAttribute as String) ?? "") == (expected["windowTitle"] ?? "")
+                && (stringAttribute(entry.element, "AXIdentifier") ?? "") == (expected["windowIdentifier"] ?? "")
+        }
+        guard matches.count == 1 else { emit(["ok": false, "error": "The stable macOS window ID no longer matches exactly one inspected window. Inspect again and request fresh approval."], exitCode: 1) }
+        selectedWindow = matches[0].element
+        currentWindowIndex = matches[0].offset
+    } else {
+        guard path[0] < windowElements.count else { emit(["ok": false, "error": "The window index is no longer valid. Inspect the app again."], exitCode: 1) }
+        selectedWindow = windowElements[path[0]]
+        currentWindowIndex = path[0]
+    }
+    var windowFingerprint = [
         "windowTitle": stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? "",
         "windowIdentifier": stringAttribute(selectedWindow, "AXIdentifier") ?? ""
     ]
+    if let expectedWindowID = expected["windowId"] {
+        windowFingerprint["windowId"] = expectedWindowID.isEmpty ? "" : String(accessibilityWindowID(selectedWindow) ?? 0)
+    }
     guard expected["windowTitle"] == windowFingerprint["windowTitle"]
-        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"] else {
+        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"]
+        && (expected["windowId"] == nil || expected["windowId"] == windowFingerprint["windowId"]) else {
         emit(["ok": false, "error": "The target window changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
     }
     var target = selectedWindow
@@ -248,15 +380,17 @@ case "press":
         target = nested[childIndex]
     }
     let role = stringAttribute(target, kAXRoleAttribute as String) ?? "Unknown"
-    let currentFingerprint = [
-        "role": role,
-        "title": stringAttribute(target, kAXTitleAttribute as String) ?? "",
-        "label": stringAttribute(target, kAXDescriptionAttribute as String) ?? "",
-        "help": stringAttribute(target, kAXHelpAttribute as String) ?? "",
-        "identifier": stringAttribute(target, "AXIdentifier") ?? "",
-        "windowTitle": windowFingerprint["windowTitle"] ?? "",
-        "windowIdentifier": windowFingerprint["windowIdentifier"] ?? ""
-    ]
+    var currentFingerprint: [String: String] = [:]
+    currentFingerprint["role"] = role
+    currentFingerprint["title"] = stringAttribute(target, kAXTitleAttribute as String) ?? ""
+    currentFingerprint["label"] = stringAttribute(target, kAXDescriptionAttribute as String) ?? ""
+    currentFingerprint["help"] = stringAttribute(target, kAXHelpAttribute as String) ?? ""
+    currentFingerprint["identifier"] = stringAttribute(target, "AXIdentifier") ?? ""
+    currentFingerprint["windowTitle"] = windowFingerprint["windowTitle"] ?? ""
+    currentFingerprint["windowIdentifier"] = windowFingerprint["windowIdentifier"] ?? ""
+    if let expectedWindowID = expected["windowId"] {
+        currentFingerprint["windowId"] = expectedWindowID.isEmpty ? "" : String(accessibilityWindowID(selectedWindow) ?? 0)
+    }
     guard currentFingerprint == expected else {
         emit(["ok": false, "error": "The UI control changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
     }
@@ -266,7 +400,7 @@ case "press":
     }
     let result = AXUIElementPerformAction(target, kAXPressAction as CFString)
     guard result == .success else { emit(["ok": false, "error": "macOS rejected the approved accessibility press action.", "axError": result.rawValue], exitCode: 1) }
-    emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
+    emit(["ok": true, "app": requestedName, "role": role, "path": [currentWindowIndex] + Array(path.dropFirst()), "windowId": windowFingerprint["windowId"] ?? "", "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
 case "set-value":
     guard arguments.count >= 5 else { emit(["ok": false, "error": "set-value requires an allowlisted app, accessibility path, inspected field fingerprint and text."], exitCode: 2) }
     let requestedName = arguments[1]
@@ -282,19 +416,32 @@ case "set-value":
           textData.count <= 10000, !text.contains("\0") else {
         emit(["ok": false, "error": "The text-entry payload or inspected field fingerprint is invalid or exceeds 10 KB."], exitCode: 2)
     }
-    guard path.count >= 2 && path.count <= 8 && path.allSatisfy({ $0 >= 0 && $0 <= 1000 }) else {
+    guard path.count >= 2 && path.count <= 17 && path.allSatisfy({ $0 >= 0 && $0 <= 49 }) else {
         emit(["ok": false, "error": "The accessibility path is invalid or exceeds its bounds."], exitCode: 2)
     }
     guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
-    let windowElements = children(AXUIElementCreateApplication(app.processIdentifier))
-    guard path[0] < windowElements.count else { emit(["ok": false, "error": "The window index is no longer valid. Inspect the app again."], exitCode: 1) }
-    let selectedWindow = windowElements[path[0]]
+    let appElement = AXUIElementCreateApplication(app.processIdentifier)
+    let windowElements = children(appElement)
+    guard let idString = expected["windowId"], let stableWindowID = UInt32(idString), stableWindowID > 0 else {
+        emit(["ok": false, "error": "Text entry requires a stable inspected macOS window ID."], exitCode: 2)
+    }
+    let matches = windowElements.enumerated().filter { entry in
+        stringAttribute(entry.element, kAXRoleAttribute as String) == "AXWindow"
+            && accessibilityWindowID(entry.element) == stableWindowID
+            && (stringAttribute(entry.element, kAXTitleAttribute as String) ?? "") == (expected["windowTitle"] ?? "")
+            && (stringAttribute(entry.element, "AXIdentifier") ?? "") == (expected["windowIdentifier"] ?? "")
+    }
+    guard matches.count == 1 else { emit(["ok": false, "error": "The stable macOS window ID no longer matches exactly one inspected window. Inspect again and request fresh approval."], exitCode: 1) }
+    let selectedWindow = matches[0].element
+    let currentWindowIndex = matches[0].offset
     let windowFingerprint = [
         "windowTitle": stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? "",
-        "windowIdentifier": stringAttribute(selectedWindow, "AXIdentifier") ?? ""
+        "windowIdentifier": stringAttribute(selectedWindow, "AXIdentifier") ?? "",
+        "windowId": String(accessibilityWindowID(selectedWindow) ?? 0)
     ]
     guard expected["windowTitle"] == windowFingerprint["windowTitle"]
-        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"] else {
+        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"]
+        && expected["windowId"] == windowFingerprint["windowId"] else {
         emit(["ok": false, "error": "The target window changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
     }
     var target = selectedWindow
@@ -311,28 +458,42 @@ case "set-value":
     guard editableRoles.contains(role) && subrole != "AXSecureTextField" && !sensitiveTerms.contains(where: { sensitiveText.contains($0) }) else {
         emit(["ok": false, "error": "Only non-sensitive, explicitly editable text fields can receive native text. Secure and credential-like fields are blocked."], exitCode: 1)
     }
-    let currentFingerprint = [
-        "role": role,
-        "title": stringAttribute(target, kAXTitleAttribute as String) ?? "",
-        "label": stringAttribute(target, kAXDescriptionAttribute as String) ?? "",
-        "help": stringAttribute(target, kAXHelpAttribute as String) ?? "",
-        "identifier": stringAttribute(target, "AXIdentifier") ?? "",
-        "windowTitle": windowFingerprint["windowTitle"] ?? "",
-        "windowIdentifier": windowFingerprint["windowIdentifier"] ?? "",
-        "valueFingerprint": textValueFingerprint(target) ?? ""
-    ]
+    var currentFingerprint: [String: String] = [:]
+    currentFingerprint["role"] = role
+    currentFingerprint["title"] = stringAttribute(target, kAXTitleAttribute as String) ?? ""
+    currentFingerprint["label"] = stringAttribute(target, kAXDescriptionAttribute as String) ?? ""
+    currentFingerprint["help"] = stringAttribute(target, kAXHelpAttribute as String) ?? ""
+    currentFingerprint["identifier"] = stringAttribute(target, "AXIdentifier") ?? ""
+    currentFingerprint["windowTitle"] = windowFingerprint["windowTitle"] ?? ""
+    currentFingerprint["windowIdentifier"] = windowFingerprint["windowIdentifier"] ?? ""
+    currentFingerprint["windowId"] = windowFingerprint["windowId"] ?? ""
+    currentFingerprint["valueFingerprint"] = textValueFingerprint(target) ?? ""
     guard currentFingerprint == expected else {
         emit(["ok": false, "error": "The text field or its current value changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
     }
+    var didSetValue = false
+    var axErrorCode: Int32 = 0
     var isSettable = DarwinBoolean(false)
-    guard AXUIElementIsAttributeSettable(target, kAXValueAttribute as CFString, &isSettable) == .success && isSettable.boolValue else {
-        emit(["ok": false, "error": "macOS does not expose a writable text value for this control."], exitCode: 1)
+    if AXUIElementIsAttributeSettable(target, kAXValueAttribute as CFString, &isSettable) == .success && isSettable.boolValue {
+        let result = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, text as CFString)
+        axErrorCode = result.rawValue
+        if result == .success {
+            for _ in 0..<5 {
+                Thread.sleep(forTimeInterval: 0.05)
+                if stringAttribute(target, kAXValueAttribute as String) == text {
+                    didSetValue = true
+                    break
+                }
+            }
+        }
     }
-    let result = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, text as CFString)
-    guard result == .success, stringAttribute(target, kAXValueAttribute as String) == text else {
-        emit(["ok": false, "error": "macOS rejected the text update or the resulting field value did not match.", "axError": result.rawValue], exitCode: 1)
+    if !didSetValue {
+        didSetValue = focusAndTypeNativeText(target, in: selectedWindow, text: text)
     }
-    emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXValue", "performed": true, "textLength": text.count, "valueFingerprint": textValueFingerprint(target) ?? ""])
+    guard didSetValue, stringAttribute(target, kAXValueAttribute as String) == text else {
+        emit(["ok": false, "error": "macOS could not replace and verify the exact text in the approved field using Accessibility or focused native keyboard input.", "axError": axErrorCode, "fieldRole": role, "expectedCharacters": text.count, "actualCharacters": (stringAttribute(target, kAXValueAttribute as String) ?? "").count], exitCode: 1)
+    }
+    emit(["ok": true, "app": requestedName, "role": role, "path": [currentWindowIndex] + Array(path.dropFirst()), "windowId": windowFingerprint["windowId"] ?? "", "action": "AXValue", "performed": true, "textLength": text.count, "valueFingerprint": textValueFingerprint(target) ?? ""])
 case "input":
     guard arguments.count >= 11 else { emit(["ok": false, "error": "input requires app, stable window ID, window fingerprint, action and bounded action arguments."], exitCode: 2) }
     let requestedName = arguments[1]

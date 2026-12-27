@@ -80,7 +80,9 @@ describe('native local process manager', () => {
   it('runs a script inside an approved root and persists output and exit status', async () => {
     await writeFile(join(root, 'hello.mjs'), "process.stdout.write('MYCOMIND_NATIVE_PROCESS_OK');\n");
     const started = await manager.startLocalProcess({ rootId, cwd: '.', executable: 'node', args: ['hello.mjs'], reason: 'Run a local workspace verification script.' });
-    expect(started.status).toBe('running');
+    // A short script may finish before startLocalProcess returns; both states
+    // are valid as long as the durable final status and output are correct.
+    expect(['running', 'succeeded']).toContain(started.status);
     const finished = await waitForExit(started.processId);
     expect(finished.status).toBe('succeeded');
     expect(finished.output).toContain('MYCOMIND_NATIVE_PROCESS_OK');

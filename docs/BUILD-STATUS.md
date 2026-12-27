@@ -199,3 +199,14 @@ The capability inventory and roadmap were corrected to distinguish implemented c
 - Focused verification after the final source-event retrieval and continuation-lineage changes: TypeScript typecheck passed; 3 Vitest suites / 22 tests passed; git diff --check passed.
 - A separate-process restart smoke test passed using an isolated temporary SQLite database: process one created an active handoff; process two imported the real app startup path; startup recovery changed the handoff to paused and preserved the correct next action. The temporary database and script were removed afterward.
 - Not yet certified: interruption of an actual live model run, browser-driven resume journey, real specialist handoffs or actual model-backed continuation.
+
+
+### Autonomous execution and verification integration — 2026-12-27
+
+- Conversation execution now distinguishes response delivery from independent objective verification. Implementation-class chat tasks use the existing project verifier and bounded repair loop; repeated identical failures stop early.
+- Verification evidence is retained in workflow state, published as typed activity, and reflected in task-handoff status and durable-memory confidence.
+- Validation: 4 focused suites / 27 tests passed; root TypeScript typecheck passed; `git diff --check` passed.
+- Capability scorecard and explicit acceptance gaps: `docs/AUTONOMOUS-CAPABILITY-VALIDATION-2026-12-27.md`.
+- Not certified: full live model-backed autonomous task, live specialist orchestration, browser end-to-end research, or complete MyCoCommander agent-to-tool workflow.
+
+- Additional MyCoCommander gateway validation: plugin-manager and approval-manager suites passed (2 files / 16 tests); the shared conversation MCP gateway discovered and dispatched native desktop inventory, and approval tests covered gated UI actions. Read-only bridge status reports Accessibility and Screen Recording permissions granted. No live GUI input was performed.

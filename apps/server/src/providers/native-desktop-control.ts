@@ -54,7 +54,17 @@ export async function inspectNativeDesktopApp(appInput: string) {
   const pid = Number(stdout.match(/pid = (\d+)/)?.[1] || 0) || null;
   const state = stdout.match(/type="([^"]+)"/)?.[1] || null;
   const frontmost = (await listNativeDesktopApps()).frontmostApp === app;
-  return { app, running: Boolean(pid), pid, bundleId, state, frontmost, windows: null, windowInspection: 'not_available_without_macos_accessibility_permission', note: 'LaunchServices metadata only. Grant Accessibility permission to MycoMind’s server runtime to enable window-level inspection and controlled GUI interaction.' };
+  const accessibility = await getNativeDesktopAccessibilityStatus().catch(() => null);
+  const accessibilityTrusted = accessibility?.accessibilityTrusted === true;
+  return {
+    app, running: Boolean(pid), pid, bundleId, state, frontmost,
+    accessibilityTrusted,
+    windows: null,
+    windowInspection: accessibilityTrusted ? 'available_with_accessibility_permission' : 'not_available_without_macos_accessibility_permission',
+    note: accessibilityTrusted
+      ? 'LaunchServices metadata only; use desktop window inspection for the bounded accessibility tree.'
+      : 'LaunchServices metadata only. Grant Accessibility permission to MycoMind Desktop Bridge to enable window-level inspection and controlled GUI interaction.'
+  };
 }
 
 export async function openNativeDesktopApp(appInput: string) {
@@ -132,8 +142,8 @@ export async function captureNativeDesktopWindow(appInput: string, windowIndexIn
 
 export async function pressNativeDesktopElement(appInput: string, pathInput: unknown, fingerprintInput: unknown) {
   const app = assertAllowedApp(appInput);
-  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 8
-    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 29)) {
+  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 17
+    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 49)) {
     throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
   }
   if (!fingerprintInput || typeof fingerprintInput !== 'object' || Array.isArray(fingerprintInput)) {
@@ -144,15 +154,17 @@ export async function pressNativeDesktopElement(appInput: string, pathInput: unk
   if (expected.some(key => typeof (fingerprint[key] ?? '') !== 'string' || String(fingerprint[key] ?? '').length > 160)) {
     throw new Error('The inspected UI-control fingerprint is invalid.');
   }
+  const windowId = String(fingerprint.windowId ?? '');
+  if (windowId && !/^[1-9]\d{0,9}$/.test(windowId)) throw new Error('The inspected UI-control window ID is invalid.');
   const path = pathInput.map(Number);
-  const encodedFingerprint = Buffer.from(JSON.stringify(Object.fromEntries(expected.map(key => [key, String(fingerprint[key] ?? '')])))).toString('base64');
+  const encodedFingerprint = Buffer.from(JSON.stringify({ ...Object.fromEntries(expected.map(key => [key, String(fingerprint[key] ?? '')])), windowId })).toString('base64');
   return runNativeDesktopBridge(['press', app, path.join(','), encodedFingerprint]);
 }
 
 export async function setNativeDesktopElementValue(appInput: string, pathInput: unknown, fingerprintInput: unknown, textInput: unknown) {
   const app = assertAllowedApp(appInput);
-  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 8
-    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 29)) {
+  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 17
+    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 49)) {
     throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
   }
   if (!fingerprintInput || typeof fingerprintInput !== 'object' || Array.isArray(fingerprintInput)) {
@@ -161,14 +173,15 @@ export async function setNativeDesktopElementValue(appInput: string, pathInput: 
   const fingerprint = fingerprintInput as Record<string, unknown>;
   const expected = ['role', 'title', 'label', 'help', 'identifier', 'windowTitle', 'windowIdentifier', 'valueFingerprint'];
   if (expected.some(key => typeof fingerprint[key] !== 'string' || String(fingerprint[key]).length > 160)
-    || !/^[a-f0-9]{64}$/.test(String(fingerprint.valueFingerprint || ''))) {
-    throw new Error('The inspected text-field fingerprint is invalid.');
+    || !/^[a-f0-9]{64}$/.test(String(fingerprint.valueFingerprint || ''))
+    || !/^[1-9]\d{0,9}$/.test(String(fingerprint.windowId || ''))) {
+    throw new Error('The inspected text-field fingerprint is invalid or has no stable window ID.');
   }
   if (typeof textInput !== 'string' || Buffer.byteLength(textInput, 'utf8') > 10000 || textInput.includes('\0')) {
     throw new Error('Text entry must be a UTF-8 string no larger than 10 KB and contain no NUL characters.');
   }
   const path = pathInput.map(Number);
-  const encodedFingerprint = Buffer.from(JSON.stringify(Object.fromEntries(expected.map(key => [key, String(fingerprint[key])])))).toString('base64');
+  const encodedFingerprint = Buffer.from(JSON.stringify({ ...Object.fromEntries(expected.map(key => [key, String(fingerprint[key])])), windowId: String(fingerprint.windowId) })).toString('base64');
   const encodedText = Buffer.from(textInput, 'utf8').toString('base64');
   return runNativeDesktopBridge(['set-value', app, path.join(','), encodedFingerprint, encodedText]);
 }

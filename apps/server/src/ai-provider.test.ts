@@ -32,7 +32,13 @@ describe('provider-independent main chat', () => {
       body: JSON.stringify({ title: 'New conversation' })
     });
     expect(created.status).toBe(201);
-    const { conversation } = await created.json() as { conversation: { id: string } };
+    const { conversation } = await created.json() as { conversation: { id: string; agent_id: string; project_id: string } };
+    expect(conversation.agent_id).toBe('mycomind-main');
+    expect(conversation.project_id).toBe('mycomind-home');
+
+    const scoped = await app.request('/api/conversations?projectId=mycomind-home');
+    const scopedData = await scoped.json() as { conversations: Array<{ id: string; project_id: string }> };
+    expect(scopedData.conversations.some(item => item.id === conversation.id && item.project_id === 'mycomind-home')).toBe(true);
 
     const first = await app.request(`/api/conversations/${conversation.id}/messages`, {
       method: 'POST', headers: { 'content-type': 'application/json' },

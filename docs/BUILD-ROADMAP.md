@@ -265,6 +265,17 @@ Details: `docs/PROMPT-PACK-CAPABILITY-LIBRARY.md`.
 - [ ] Add a native encrypted/quarantine vault and retention model only if justified by future workflows.
 - [ ] Test remote Docling/Anthropic calls with explicit owner consent and sanitized fixtures.
 - [ ] Complete browser-driven end-to-end document workflows and update the capability inventory with evidence.
+- [x] Define and validate MCDF v1 schema, ZIP archive, immutable original PDF and content-addressed assets.
+- [x] Consolidate Book Studio PDF import behind the shared PDF engine and persist MCDF archive bytes separately in IndexedDB.
+- [x] Add typed MCDF element/page/form operations, undo/redo, revision ancestry/content hashes, transaction batches and stale-snapshot checks.
+- [x] Add an initial non-destructive overlay renderer that validates source/assets and preserves unsupported original content in the source PDF.
+- [x] Add a visible Book Studio MCDF PDF editor with single-run text edits, undo/redo, rendered preview, warnings and PDF export.
+- [x] Import AcroForm text/checkbox/dropdown/radio widgets with source page/geometry, values/options/flags and render edited field values into the PDF copy.
+- [x] Add Book Studio form controls for text, checkbox, dropdown and radio values.
+- [ ] Add true source-object reconstruction/replacement, embedded-font preservation, exact image placement and full page insertion/deletion rendering.
+- [ ] Synchronize Book Studio manuscript edits bidirectionally with the canonical MCDF document.
+- [ ] Connect MycoMind agent tools to the same MCDF edit/render/review workflow.
+- [ ] Run browser E2E and visual regression against real text-heavy, scanned, book, form, table, multi-column, image-heavy and mixed-page-size PDFs.
 
 Acceptance: the agent can inspect, extract, transform, privacy-review and assemble documents through local, owner-approved tools; remote processing is explicit, no original is overwritten, and unsupported/unverified capabilities are reported honestly.
 
@@ -519,3 +530,11 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - If the supervisor is missing, only a child process group with the matching token is terminated; unverifiable legacy PIDs are left untouched and marked interrupted. Completed-run files are cleaned after SQLite captures the result.
 - Focused native process suite: 15/15 passed, including reattachment, output recovery, post-restart cancellation, offline timeout and approval completion. Full regression passed 69 files / 346 tests; root typecheck, all five acceptance suites and production `npm run build` passed. Vite emitted only the large PDF/BookStudio chunk advisory.
 - Boundaries: this handles API-server restart, not host reboot or escaped process groups. It is not an OS-level sandbox.
+
+
+### 2026-12-27 — LangGraph.js workflow runtime (initial slice)
+
+- Adopted LangGraph.js as a workflow runtime, not a replacement for MycoMind's provider/MCP/memory/approval architecture. Added the LangGraph StateGraph and SQLite checkpointer packages.
+- Wrapped the existing conversation-agent execution pass in a persisted graph with prepare, execute, response-check and bounded recovery nodes. Checkpoints use the existing SQLite database and agent-run ID.
+- Focused graph tests passed 4/4; combined workflow/chat-routing/specialist-team regression passed 25/25; root TypeScript typecheck and `git diff --check` passed. Specialist selection and coordinated-prompt assembly now execute inside the graph preparation node.
+- Remaining: idempotent side-effect ledger, approval interrupts, original graph-thread restart recovery, streaming graph stages, safe parallel specialist branches, run replay/debugging and checkpoint retention. Detailed design: `docs/LANGGRAPH-ORCHESTRATION-PLAN.md`.
