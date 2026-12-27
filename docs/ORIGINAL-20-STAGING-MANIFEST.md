@@ -34,13 +34,7 @@
 | openSkydive | `third_party/research-checkouts/openSkydive` | `aebbb8b` |
 | Skydive Network | `third_party/research-checkouts/skydive-network` | `a4452f2` |
 
-These three projects are related prior research, not members of the numbered original 20.
-
-## Additional source reference outside the numbered 20
-
-| Repository | Location | Commit | Size | Disposition |
-|---|---|---:|---:|---|
-| OpenTelemetry Collector | `third_party/original-20/opentelemetry-collector` | `b9b1982` | 17 MB | Extra infrastructure reference from the source's separate recommendations; not counted as one of the original 20 and not approved for integration. |
+These three projects are related prior research, not members of the numbered original 20. No additional repositories outside the numbered 20 were retained in this staging batch.
 
 ## Exclusions enforced in the sparse checkouts
 

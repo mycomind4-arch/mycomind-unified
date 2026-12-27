@@ -50,7 +50,7 @@ The best additions are the components that fill verified gaps:
 | 19 | ComfyUI | High | **Stage selected source** | Optional node-graph image/video generation service for Media Studio. Keep it isolated; GPL-3.0 requires a deliberate distribution/derivative-work review. |
 | 20 | FFmpeg | Very high | Already installed | Media Studio already invokes FFmpeg for conversion, trimming, thumbnails and audio/video processing. Add health/version checks rather than copying FFmpeg source. |
 
-The source also named OpenTelemetry Collector, Grafana, Netdata, Trivy, Wazuh, Zeek and osquery as additional infrastructure options. Those are **not part of the numbered original 20** and are not included in this acquisition batch. An OpenTelemetry Collector metadata checkout was started during discovery; it is retained as a clearly out-of-scope reference only, not an approved integration.
+The source also named OpenTelemetry Collector, Grafana, Netdata, Trivy, Wazuh, Zeek and osquery as additional infrastructure options. Those are **not part of the numbered original 20** and are not included in this acquisition batch.
 
 ## 3. Source staging layout
 
@@ -198,4 +198,4 @@ The selected source subsets are now staged. Exact commit hashes, upstream URLs, 
 
 Nine repositories from the numbered original 20 are staged as source references: OpenHands, Stagehand, Docling, Onyx, Langfuse, LiteLLM, GROBID, Whisper and ComfyUI. n8n was already staged in the earlier location. FFmpeg and Ollama were already installed and wired into relevant native capabilities. The other original candidates remain reference-only or deferred for the duplication/benchmark reasons in this plan.
 
-The OpenTelemetry Collector checkout is explicitly outside the numbered 20; it is retained only as a small optional reference from the source's separate infrastructure recommendations.
+No repositories outside the numbered original 20 were retained in this staging batch.
