@@ -149,4 +149,28 @@ export async function pressNativeDesktopElement(appInput: string, pathInput: unk
   return runNativeDesktopBridge(['press', app, path.join(','), encodedFingerprint]);
 }
 
+export async function setNativeDesktopElementValue(appInput: string, pathInput: unknown, fingerprintInput: unknown, textInput: unknown) {
+  const app = assertAllowedApp(appInput);
+  if (!Array.isArray(pathInput) || pathInput.length < 2 || pathInput.length > 8
+    || pathInput.some(value => !Number.isInteger(value) || Number(value) < 0 || Number(value) > 29)) {
+    throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
+  }
+  if (!fingerprintInput || typeof fingerprintInput !== 'object' || Array.isArray(fingerprintInput)) {
+    throw new Error('A fresh inspected text-field fingerprint is required.');
+  }
+  const fingerprint = fingerprintInput as Record<string, unknown>;
+  const expected = ['role', 'title', 'label', 'help', 'identifier', 'windowTitle', 'windowIdentifier', 'valueFingerprint'];
+  if (expected.some(key => typeof fingerprint[key] !== 'string' || String(fingerprint[key]).length > 160)
+    || !/^[a-f0-9]{64}$/.test(String(fingerprint.valueFingerprint || ''))) {
+    throw new Error('The inspected text-field fingerprint is invalid.');
+  }
+  if (typeof textInput !== 'string' || Buffer.byteLength(textInput, 'utf8') > 10000 || textInput.includes('\0')) {
+    throw new Error('Text entry must be a UTF-8 string no larger than 10 KB and contain no NUL characters.');
+  }
+  const path = pathInput.map(Number);
+  const encodedFingerprint = Buffer.from(JSON.stringify(Object.fromEntries(expected.map(key => [key, String(fingerprint[key])])))).toString('base64');
+  const encodedText = Buffer.from(textInput, 'utf8').toString('base64');
+  return runNativeDesktopBridge(['set-value', app, path.join(','), encodedFingerprint, encodedText]);
+}
+
 export const nativeDesktopAllowedApps = [...allowedApps].sort();

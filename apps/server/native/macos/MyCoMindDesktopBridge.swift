@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import CryptoKit
 import Foundation
 
 func emit(_ object: [String: Any], exitCode: Int32 = 0) -> Never {
@@ -18,6 +19,13 @@ func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
     if let string = value as? String { return string }
     if let number = value as? NSNumber { return number.stringValue }
     return nil
+}
+
+func textValueFingerprint(_ element: AXUIElement) -> String? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success,
+          let text = value as? String else { return nil }
+    return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
 }
 
 func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
@@ -58,6 +66,10 @@ func inspectElement(_ element: AXUIElement, path: [Int], depth: Int, budget: ino
     if let help, !help.isEmpty { result["help"] = String(help.prefix(160)) }
     if let identifier, !identifier.isEmpty { result["identifier"] = String(identifier.prefix(160)) }
     if subrole == "AXSecureTextField" { result["valueRedacted"] = true }
+    let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+    if editableRoles.contains(role) && subrole != "AXSecureTextField", let valueFingerprint = textValueFingerprint(element) {
+        result["valueFingerprint"] = valueFingerprint
+    }
     if depth < 5 && budget.remaining > 0 {
         let childElements = children(element)
         if !childElements.isEmpty {
@@ -225,6 +237,72 @@ case "press":
     let result = AXUIElementPerformAction(target, kAXPressAction as CFString)
     guard result == .success else { emit(["ok": false, "error": "macOS rejected the approved accessibility press action.", "axError": result.rawValue], exitCode: 1) }
     emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXPress", "performed": true, "fingerprint": currentFingerprint])
+case "set-value":
+    guard arguments.count >= 5 else { emit(["ok": false, "error": "set-value requires an allowlisted app, accessibility path, inspected field fingerprint and text."], exitCode: 2) }
+    let requestedName = arguments[1]
+    guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MyCoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    let path = arguments[2].split(separator: ",").compactMap { Int($0) }
+    guard let fingerprintData = Data(base64Encoded: arguments[3]),
+          let expected = (try? JSONSerialization.jsonObject(with: fingerprintData)) as? [String: String],
+          let textData = Data(base64Encoded: arguments[4]),
+          let text = String(data: textData, encoding: .utf8),
+          textData.count <= 10000, !text.contains("\0") else {
+        emit(["ok": false, "error": "The text-entry payload or inspected field fingerprint is invalid or exceeds 10 KB."], exitCode: 2)
+    }
+    guard path.count >= 2 && path.count <= 8 && path.allSatisfy({ $0 >= 0 && $0 <= 1000 }) else {
+        emit(["ok": false, "error": "The accessibility path is invalid or exceeds its bounds."], exitCode: 2)
+    }
+    guard let app = runningApplication(requestedName) else { emit(["ok": false, "error": "The requested application is not running."], exitCode: 1) }
+    let windowElements = children(AXUIElementCreateApplication(app.processIdentifier))
+    guard path[0] < windowElements.count else { emit(["ok": false, "error": "The window index is no longer valid. Inspect the app again."], exitCode: 1) }
+    let selectedWindow = windowElements[path[0]]
+    let windowFingerprint = [
+        "windowTitle": stringAttribute(selectedWindow, kAXTitleAttribute as String) ?? "",
+        "windowIdentifier": stringAttribute(selectedWindow, "AXIdentifier") ?? ""
+    ]
+    guard expected["windowTitle"] == windowFingerprint["windowTitle"]
+        && expected["windowIdentifier"] == windowFingerprint["windowIdentifier"] else {
+        emit(["ok": false, "error": "The target window changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
+    }
+    var target = selectedWindow
+    for childIndex in path.dropFirst() {
+        let nested = children(target)
+        guard childIndex < nested.count else { emit(["ok": false, "error": "The accessibility path changed. Inspect the app again before requesting another approval."], exitCode: 1) }
+        target = nested[childIndex]
+    }
+    let role = stringAttribute(target, kAXRoleAttribute as String) ?? "Unknown"
+    let subrole = stringAttribute(target, kAXSubroleAttribute as String) ?? ""
+    let editableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
+    let sensitiveText = [stringAttribute(target, kAXTitleAttribute as String), stringAttribute(target, kAXDescriptionAttribute as String), stringAttribute(target, kAXHelpAttribute as String), stringAttribute(target, "AXIdentifier")].compactMap { $0 }.joined(separator: " ").lowercased()
+    let sensitiveTerms = ["password", "passcode", "secret", "token", "api key", "credit card", "card number", "cvv", "cvc", "security code", "bank account", "recovery code"]
+    guard editableRoles.contains(role) && subrole != "AXSecureTextField" && !sensitiveTerms.contains(where: { sensitiveText.contains($0) }) else {
+        emit(["ok": false, "error": "Only non-sensitive, explicitly editable text fields can receive native text. Secure and credential-like fields are blocked."], exitCode: 1)
+    }
+    let currentFingerprint = [
+        "role": role,
+        "title": stringAttribute(target, kAXTitleAttribute as String) ?? "",
+        "label": stringAttribute(target, kAXDescriptionAttribute as String) ?? "",
+        "help": stringAttribute(target, kAXHelpAttribute as String) ?? "",
+        "identifier": stringAttribute(target, "AXIdentifier") ?? "",
+        "windowTitle": windowFingerprint["windowTitle"] ?? "",
+        "windowIdentifier": windowFingerprint["windowIdentifier"] ?? "",
+        "valueFingerprint": textValueFingerprint(target) ?? ""
+    ]
+    guard currentFingerprint == expected else {
+        emit(["ok": false, "error": "The text field or its current value changed after approval was requested. Inspect again and request fresh approval."], exitCode: 1)
+    }
+    var isSettable = DarwinBoolean(false)
+    guard AXUIElementIsAttributeSettable(target, kAXValueAttribute as CFString, &isSettable) == .success && isSettable.boolValue else {
+        emit(["ok": false, "error": "macOS does not expose a writable text value for this control."], exitCode: 1)
+    }
+    let result = AXUIElementSetAttributeValue(target, kAXValueAttribute as CFString, text as CFString)
+    guard result == .success, stringAttribute(target, kAXValueAttribute as String) == text else {
+        emit(["ok": false, "error": "macOS rejected the text update or the resulting field value did not match.", "axError": result.rawValue], exitCode: 1)
+    }
+    emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXValue", "performed": true, "textLength": text.count, "valueFingerprint": textValueFingerprint(target) ?? ""])
 default:
-    emit(["ok": false, "error": "Unsupported command. Use status, inspect, raise, screenshot or press."], exitCode: 2)
+    emit(["ok": false, "error": "Unsupported command. Use status, inspect, raise, screenshot, press or set-value."], exitCode: 2)
 }

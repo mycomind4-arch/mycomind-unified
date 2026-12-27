@@ -3,14 +3,14 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { rm } from 'node:fs/promises';
 
-const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn(), pressDesktopElement: vi.fn(), browserAgentAct: vi.fn() }));
+const mocks = vi.hoisted(() => ({ startWorkspaceCheck: vi.fn(), getWorkspaceCheckProcess: vi.fn(), cancelWorkspaceCheckProcess: vi.fn(), callPluginTool: vi.fn(), pressDesktopElement: vi.fn(), setDesktopElementValue: vi.fn(), browserAgentAct: vi.fn() }));
 vi.mock('./workspace-checks', () => ({
   startApprovedWorkspaceCheck: mocks.startWorkspaceCheck,
   getWorkspaceCheckProcess: mocks.getWorkspaceCheckProcess,
   cancelWorkspaceCheckProcess: mocks.cancelWorkspaceCheckProcess
 }));
 vi.mock('./plugin-manager', () => ({ callPluginTool: mocks.callPluginTool }));
-vi.mock('./providers/native-desktop-control', () => ({ pressNativeDesktopElement: mocks.pressDesktopElement }));
+vi.mock('./providers/native-desktop-control', () => ({ pressNativeDesktopElement: mocks.pressDesktopElement, setNativeDesktopElementValue: mocks.setDesktopElementValue }));
 vi.mock('./providers/embedded-browser', () => ({ browserAgentAct: mocks.browserAgentAct }));
 
 const approvalDbPath = join(tmpdir(), 'mycomind-approval-manager-test-' + process.pid + '-' + Date.now() + '.sqlite');
@@ -24,6 +24,7 @@ beforeEach(() => {
   mocks.cancelWorkspaceCheckProcess.mockReset();
   mocks.callPluginTool.mockReset();
   mocks.pressDesktopElement.mockReset();
+  mocks.setDesktopElementValue.mockReset();
   mocks.browserAgentAct.mockReset();
 });
 
@@ -76,6 +77,24 @@ describe('approval manager for native workspace checks', () => {
     expect(result.approval?.result_json).toContain('AXPress');
     await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
     expect(mocks.pressDesktopElement).toHaveBeenCalledTimes(1);
+  });
+
+  it('executes exact native text entry only after one-time owner approval', async () => {
+    mocks.setDesktopElementValue.mockResolvedValue({ app: 'TextEdit', path: [0, 1], action: 'AXValue', performed: true, textLength: 12 });
+    const fingerprint = { role: 'AXTextField', title: '', label: 'Search', help: '', identifier: 'search-field', windowTitle: 'TextEdit', windowIdentifier: '', valueFingerprint: 'a'.repeat(64) };
+    const row = store.createToolApproval({
+      toolName: 'mycomind_desktop_text_enter',
+      risk: 'high',
+      description: 'Replace one exact inspected text field with the approved text.',
+      reason: 'The owner approved this exact text and target field.',
+      args: { app: 'TextEdit', path: [0, 1], fingerprint, text: 'Hello world!' }
+    });
+    const result = await manager.approveAndExecute(row.id);
+    expect(mocks.setDesktopElementValue).toHaveBeenCalledTimes(1);
+    expect(mocks.setDesktopElementValue).toHaveBeenCalledWith('TextEdit', [0, 1], fingerprint, 'Hello world!');
+    expect(result.approval?.status).toBe('executed');
+    await expect(manager.approveAndExecute(row.id)).rejects.toThrow('no longer pending');
+    expect(mocks.setDesktopElementValue).toHaveBeenCalledTimes(1);
   });
 
   it('never executes a rejected desktop accessibility press', async () => {

@@ -1,5 +1,5 @@
 import { inspectApprovedDeletion } from './local-filesystem';
-import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, requestNativeDesktopPermissions, inspectNativeDesktopWindowTree, pressNativeDesktopElement, captureNativeDesktopWindow, raiseNativeDesktopWindow } from './native-desktop-control';
+import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, requestNativeDesktopPermissions, inspectNativeDesktopWindowTree, pressNativeDesktopElement, setNativeDesktopElementValue, captureNativeDesktopWindow, raiseNativeDesktopWindow } from './native-desktop-control';
 import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
 import '../config/paths';
@@ -430,6 +430,7 @@ const nativeDesktopTools = [
   { name: 'mycomind_desktop_accessibility_status', description: 'Check whether the dedicated MycoMind Desktop Bridge has macOS Accessibility permission. Does not trigger a permission prompt or change settings.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'mycomind_desktop_window_inspect', description: 'Read the accessibility tree for windows of one allowlisted running macOS app. Password field values are never read; output is bounded by window, depth and element limits. Read-only; no click or keyboard input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
   { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } },
+  { name: 'mycomind_desktop_text_enter', description: 'Request owner approval to replace the value of one exact, freshly inspected, non-sensitive macOS text field. Approval shows the exact text to be entered. Secure/password and credential-like fields are blocked; the field and its previous value are fingerprinted and rechecked before entry. No text is entered until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, text: { type: 'string', maxLength: 10000 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','text','reason'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_raise', description: 'Bring one exact inspected app window to the foreground without clicking or typing. The title and identifier are rechecked before raising.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 } }, required: ['app','windowIndex','windowTitle','windowIdentifier'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_screenshot', description: 'Capture a screenshot of one visible window in an allowlisted macOS app. Requires macOS Screen Recording permission for MycoMind Desktop Bridge; this tool never requests or grants it automatically. Use only when the user has asked you to inspect that app/window.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 } }, required: ['app','windowIndex'], additionalProperties: false } }
 ];
@@ -459,6 +460,37 @@ function resolveInspectedDesktopControl(tree: Record<string, unknown>, path: num
   };
 }
 
+function resolveInspectedDesktopTextField(tree: Record<string, unknown>, path: number[]) {
+  const windows = Array.isArray(tree.windows) ? tree.windows as Array<Record<string, unknown>> : [];
+  const windowNode = windows[path[0]];
+  let node: Record<string, unknown> | undefined = windowNode;
+  if (!node) throw new Error('That window path is no longer present. Inspect the app again.');
+  for (const index of path.slice(1)) {
+    const childNodes: Array<Record<string, unknown>> = Array.isArray(node.children) ? node.children as Array<Record<string, unknown>> : [];
+    node = childNodes[index];
+    if (!node) throw new Error('That text-field path is not present in the bounded accessibility tree. Inspect the app again.');
+  }
+  const role = String(node.role || '');
+  const editableRoles = new Set(['AXTextField','AXTextArea','AXComboBox','AXSearchField']);
+  const sensitive = [node.title,node.label,node.help,node.identifier].map(value => String(value || '')).join(' ').toLowerCase();
+  const sensitiveTerms = ['password','passcode','secret','token','api key','credit card','card number','cvv','cvc','security code','bank account','recovery code'];
+  if (!editableRoles.has(role) || node.valueRedacted === true || sensitiveTerms.some(term => sensitive.includes(term))) {
+    throw new Error('Only non-sensitive editable text fields can receive native text. Secure and credential-like fields are blocked.');
+  }
+  const valueFingerprint = String(node.valueFingerprint || '');
+  if (!/^[a-f0-9]{64}$/.test(valueFingerprint)) throw new Error('The inspected text field does not expose a safe current-value fingerprint. Inspect another field.');
+  return {
+    role,
+    title: String(node.title || ''),
+    label: String(node.label || ''),
+    help: String(node.help || ''),
+    identifier: String(node.identifier || ''),
+    windowTitle: String(windowNode.title || ''),
+    windowIdentifier: String(windowNode.identifier || ''),
+    valueFingerprint
+  };
+}
+
 async function callNativeDesktopTool(name: string, args: Record<string, unknown>) {
   if (name === 'mycomind_desktop_apps_list') return listNativeDesktopApps();
   if (name === 'mycomind_desktop_app_inspect') return inspectNativeDesktopApp(String(args.app || ''));
@@ -469,6 +501,28 @@ async function callNativeDesktopTool(name: string, args: Record<string, unknown>
   if (name === 'mycomind_desktop_window_inspect') return inspectNativeDesktopWindowTree(String(args.app || ''));
   if (name === 'mycomind_desktop_window_screenshot') return captureNativeDesktopWindow(String(args.app || ''), args.windowIndex);
   if (name === 'mycomind_desktop_window_raise') return raiseNativeDesktopWindow(String(args.app || ''), args.windowIndex, args.windowTitle, args.windowIdentifier);
+  if (name === 'mycomind_desktop_text_enter') {
+    const reason = String(args.reason || '').trim();
+    const text = String(args.text ?? '');
+    if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this exact text needs to be entered (12–1000 characters).');
+    if (Buffer.byteLength(text, 'utf8') > 10000 || text.includes('\0')) throw new Error('Text entry is limited to 10 KB and cannot contain NUL characters.');
+    const app = String(args.app || '');
+    const path = Array.isArray(args.path) ? args.path.map(Number) : [];
+    if (path.length < 2 || path.length > 8 || path.some(value => !Number.isInteger(value) || value < 0 || value > 29)) throw new Error('Choose an exact accessibility path returned by desktop window inspection.');
+    const tree = await inspectNativeDesktopWindowTree(app);
+    if (tree.ok !== true) throw new Error(String(tree.message || 'Desktop accessibility inspection is unavailable.'));
+    const fingerprint = resolveInspectedDesktopTextField(tree, path);
+    const approval = createToolApproval({
+      toolName: 'mycomind_desktop_text_enter',
+      risk: 'high',
+      description: 'Replace the value of one inspected ' + fingerprint.role + ' field in ' + app + ' window ' + (fingerprint.windowTitle || 'untitled') + ' at accessibility path [' + path.join(', ') + '] with the exact approved text (' + text.length + ' characters).',
+      reason,
+      args: { app, path, fingerprint, text },
+      conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined,
+      projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
+    });
+    return { status: 'approval_required', approvalId: approval.id, message: 'No text was entered. Review the exact text and target field in Approvals.' };
+  }
   if (name === 'mycomind_desktop_element_press') {
     const reason = String(args.reason || '').trim();
     if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this desktop control needs to be pressed (12–1000 characters).');

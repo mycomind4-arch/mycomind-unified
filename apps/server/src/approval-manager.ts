@@ -5,7 +5,7 @@ import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getTo
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
 import { getLocalProcessByApprovalId, startApprovedLocalProcess, stopLocalProcess } from './providers/local-process-manager';
-import { pressNativeDesktopElement } from './providers/native-desktop-control';
+import { pressNativeDesktopElement, setNativeDesktopElementValue } from './providers/native-desktop-control';
 import { browserAgentAct } from './providers/embedded-browser';
 
 export function getApprovals(status = 'pending') {
@@ -80,6 +80,19 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), result };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved Stagehand browser action failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_desktop_text_enter') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This desktop text-entry approval could not be consumed.');
+    try {
+      const args = JSON.parse(row.args_json) as { app: string; path: number[]; fingerprint: Record<string, string>; text: string };
+      const result = await setNativeDesktopElementValue(args.app, args.path, args.fingerprint, args.text);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved desktop text entry failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

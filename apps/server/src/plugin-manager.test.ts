@@ -154,6 +154,7 @@ describe('MCP plugin manager and shared local gateway', () => {
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_permissions_request');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_window_inspect');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_element_press');
+      expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_text_enter');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_window_screenshot');
       expect(tools.tools.map(tool => tool.name)).toContain('mycomind_desktop_window_raise');
 

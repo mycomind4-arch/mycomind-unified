@@ -13,6 +13,7 @@ import {
   nativeDesktopAllowedApps,
   openNativeDesktopApp,
   pressNativeDesktopElement,
+  setNativeDesktopElementValue,
   raiseNativeDesktopWindow
 } from './native-desktop-control';
 
@@ -110,6 +111,13 @@ describe('native macOS desktop application control', () => {
     const fingerprint = { role: 'AXButton', title: 'Open', label: '', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '' };
     await expect(pressNativeDesktopElement('System Settings', [0, 1], fingerprint)).rejects.toThrow('allowlist');
     await expect(pressNativeDesktopElement('Finder', [19, 19], fingerprint)).rejects.toThrow('window index is no longer valid');
+  });
+
+  it('rejects native text entry for unapproved apps, invalid paths and oversized payloads', async () => {
+    const fingerprint = { role: 'AXTextField', title: '', label: 'Search', help: '', identifier: '', windowTitle: 'Finder', windowIdentifier: '', valueFingerprint: 'a'.repeat(64) };
+    await expect(setNativeDesktopElementValue('System Settings', [0, 1], fingerprint, 'hello')).rejects.toThrow('allowlist');
+    await expect(setNativeDesktopElementValue('Finder', [19, 1], fingerprint, 'hello')).rejects.toThrow('window index is no longer valid');
+    await expect(setNativeDesktopElementValue('Finder', [0, 1], fingerprint, 'x'.repeat(10001))).rejects.toThrow('10 KB');
   });
 
   it('opens and activates Finder without injecting input', async () => {
