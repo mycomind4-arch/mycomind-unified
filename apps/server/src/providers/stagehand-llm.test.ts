@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stagehandMessagesToOpenRouter } from './stagehand-llm';
+import { stagehandMessagesToCloudflare, stagehandMessagesToOpenRouter } from './stagehand-llm';
 
 describe('Stagehand model bridge', () => {
   it('converts Stagehand tool-use and tool-result blocks to OpenRouter chat messages', () => {
@@ -22,6 +22,15 @@ describe('Stagehand model bridge', () => {
       role: 'user',
       content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,aGVsbG8=' } }],
     });
+  });
+
+  it('converts Stagehand prompts for the connected text-only Cloudflare model without forwarding screenshots', () => {
+    const messages = stagehandMessagesToCloudflare([
+      { role: 'user', content: [{ type: 'text', text: 'Find the continue control.' }, { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }] },
+    ] as any);
+    expect(messages[0].content).toContain('Find the continue control.');
+    expect(messages[0].content).toContain('Screenshot omitted');
+    expect(messages[0].content).not.toContain('aGVsbG8=');
   });
 
   it('rejects malformed image payloads instead of forwarding them', () => {

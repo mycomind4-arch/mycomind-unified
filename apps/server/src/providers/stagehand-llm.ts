@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientLLM } from '@browserbasehq/stagehand';
-import { completeOpenRouterChatTurn } from '../ai-provider';
+import { completeCloudflareWorkersAIChatTurn, completeOpenRouterChatTurn, providerStatus, type CloudflareToolDefinition } from '../ai-provider';
 
 type GenerateParams = Parameters<ClientLLM['generate']>[0];
 type GenerateResult = Awaited<ReturnType<ClientLLM['generate']>>;
@@ -60,7 +60,24 @@ export function stagehandMessagesToOpenRouter(messages: GenerateParams['messages
   return converted;
 }
 
-export function createStagehandLlmCallback(model = process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || 'openai/gpt-4o-mini'): ClientLLM['generate'] {
+export function stagehandMessagesToCloudflare(messages: GenerateParams['messages']) {
+  return stagehandMessagesToOpenRouter(messages).map(message => {
+    const parts = Array.isArray(message.content) ? message.content as Array<Record<string, unknown>> : [];
+    const content = parts.map(part => {
+      if (part.type === 'text' && typeof part.text === 'string') return part.text;
+      if (part.type === 'image_url') return '[Screenshot omitted: configured Cloudflare Workers AI model accepts text only; use the accessible DOM context.]';
+      return '';
+    }).filter(Boolean).join(String.fromCharCode(10));
+    return {
+      role: String(message.role || 'user'),
+      content,
+      ...(typeof message.tool_call_id === 'string' ? { tool_call_id: message.tool_call_id } : {}),
+      ...(Array.isArray(message.tool_calls) ? { tool_calls: message.tool_calls } : {}),
+    };
+  });
+}
+
+export function createStagehandLlmCallback(): ClientLLM['generate'] {
   return async (params): Promise<GenerateResult> => {
     const request = params as GenerateParams & {
       tools?: Array<{ name: string; title?: string; description?: string; inputSchema: Record<string, unknown> }>;
@@ -69,9 +86,12 @@ export function createStagehandLlmCallback(model = process.env.MYCOMIND_STAGEHAN
       temperature?: number;
       stopSequences?: string[];
     };
-    const messages = stagehandMessagesToOpenRouter(request.messages);
+    const status = providerStatus();
+    const preference = (process.env.MYCOMIND_STAGEHAND_PROVIDER || '').trim().toLowerCase();
+    const useCloudflare = preference === 'cloudflare' || (!preference && status.cloudflareWorkersAI.connected);
+    const useOpenRouter = preference === 'openrouter' || (!preference && !useCloudflare && status.openrouter.connected);
     const tools = request.tools?.map(tool => ({
-      type: 'function',
+      type: 'function' as const,
       function: {
         name: tool.name,
         description: tool.description || tool.title || tool.name,
@@ -89,22 +109,52 @@ export function createStagehandLlmCallback(model = process.env.MYCOMIND_STAGEHAN
           },
         }
       : undefined;
-    const result = await completeOpenRouterChatTurn({
-      model,
-      messages,
-      tools,
-      toolChoice: request.toolChoice?.mode,
-      responseFormat,
-      temperature: request.temperature,
-      stop: request.stopSequences,
-    });
-    const text = typeof result.message.content === 'string'
-      ? result.message.content
-      : Array.isArray(result.message.content)
-        ? result.message.content.filter((part: any) => part?.type === 'text' && typeof part.text === 'string').map((part: any) => part.text).join('\n')
+
+    let message: { content?: string | null | Array<{ type?: string; text?: string }>; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> };
+    let finishReason: string | undefined;
+    let usage: { inputTokens: number; outputTokens: number; totalTokens: number } | undefined;
+
+    if (useCloudflare) {
+      if (!status.cloudflareWorkersAI.connected) throw new Error('Connect Cloudflare Workers AI or select another connected Stagehand model provider.');
+      const messages = stagehandMessagesToCloudflare(request.messages);
+      if (request.responseFormat?.type === 'json_schema') {
+        messages.unshift({
+          role: 'system',
+          content: `Return only valid JSON matching this schema. Do not include markdown fences or extra commentary. Schema name: ${request.responseFormat.name}. Description: ${request.responseFormat.description || ''}. JSON Schema: ${JSON.stringify(request.responseFormat.schema)}`,
+        });
+      }
+      const cloudflareTools = request.toolChoice?.mode === 'none' ? [] : (tools || []) as CloudflareToolDefinition[];
+      const result = await completeCloudflareWorkersAIChatTurn(
+        messages,
+        cloudflareTools,
+        cloudflareTools.length && request.toolChoice?.mode === 'required' ? 'required' : 'auto',
+      );
+      message = result;
+    } else if (useOpenRouter) {
+      if (!status.openrouter.connected) throw new Error('Connect OpenRouter or Cloudflare Workers AI before using Stagehand semantic browser actions.');
+      const result = await completeOpenRouterChatTurn({
+        model: process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || 'openai/gpt-4o-mini',
+        messages: stagehandMessagesToOpenRouter(request.messages),
+        tools,
+        toolChoice: request.toolChoice?.mode,
+        responseFormat,
+        temperature: request.temperature,
+        stop: request.stopSequences,
+      });
+      message = result.message;
+      finishReason = result.finishReason;
+      usage = result.usage;
+    } else {
+      throw new Error('Connect Cloudflare Workers AI or OpenRouter before using Stagehand semantic browser actions.');
+    }
+
+    const text = typeof message.content === 'string'
+      ? message.content
+      : Array.isArray(message.content)
+        ? message.content.filter(part => part.type === 'text' && typeof part.text === 'string').map(part => part.text || '').join(String.fromCharCode(10))
         : '';
     const content: Array<Record<string, unknown>> = text ? [{ type: 'text', text }] : [];
-    for (const call of result.message.tool_calls || []) {
+    for (const call of message.tool_calls || []) {
       const name = call.function?.name;
       if (!name) continue;
       let input: Record<string, unknown>;
@@ -121,8 +171,8 @@ export function createStagehandLlmCallback(model = process.env.MYCOMIND_STAGEHAN
     const base = {
       role: 'assistant' as const,
       content,
-      ...(result.finishReason ? { stopReason: result.finishReason } : {}),
-      ...(result.usage ? { usage: result.usage } : {}),
+      ...(finishReason ? { stopReason: finishReason } : {}),
+      ...(usage ? { usage } : {}),
     };
     if (request.responseFormat?.type === 'json_schema') {
       let structuredContent: unknown;

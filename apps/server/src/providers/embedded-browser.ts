@@ -305,13 +305,19 @@ export async function browserInspect() {
 }
 
 export function browserAgentStatus() {
+  const providers = providerStatus();
+  const preference = (process.env.MYCOMIND_STAGEHAND_PROVIDER || '').trim().toLowerCase();
+  const useCloudflare = preference === 'cloudflare' || (!preference && providers.cloudflareWorkersAI.connected);
+  const modelProvider = useCloudflare ? 'Cloudflare Workers AI' : 'OpenRouter';
+  const modelConnected = useCloudflare ? providers.cloudflareWorkersAI.connected : providers.openrouter.connected;
   return {
     initialized: Boolean(stagehand?.initialized),
     cdpTransport: stagehandBrowser ? 'loopback-only' : 'not-started',
-    modelProvider: 'OpenRouter',
-    model: process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || 'openai/gpt-4o-mini',
-    modelConnected: providerStatus().openrouter.connected,
-    pageContentSentTo: 'Configured OpenRouter model for semantic observe, extract and act requests',
+    modelProvider,
+    model: useCloudflare ? providers.cloudflareWorkersAI.model : (process.env.MYCOMIND_STAGEHAND_MODEL?.trim() || 'openai/gpt-4o-mini'),
+    modelConnected,
+    screenshotContext: useCloudflare ? 'omitted; text and accessible DOM context only' : 'sent as supported image context',
+    pageContentSentTo: modelProvider + ' for semantic observe, extract and act requests',
   };
 }
 
