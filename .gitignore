@@ -34,3 +34,6 @@ third_party/research-checkouts/
 # Third-party candidate source checkouts are local staging only; keep integration guidance tracked.
 third_party/integration-candidates/*/
 !third_party/integration-candidates/INTEGRATION-GUIDE.md
+
+# Original 20 acquisition source checkouts are local staging only; track the audit and integration plan, not upstream trees.
+third_party/original-20/*/
