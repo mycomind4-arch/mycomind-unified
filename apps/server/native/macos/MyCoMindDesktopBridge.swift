@@ -81,9 +81,17 @@ let allowedAppNames: Set<String> = [
 ]
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-guard let command = arguments.first else { emit(["ok": false, "error": "Missing command. Use status or inspect."], exitCode: 2) }
+guard let command = arguments.first else { emit(["ok": false, "error": "Missing command. Use status, request-permissions or inspect."], exitCode: 2) }
 
 switch command {
+case "request-permissions":
+    // This operation is exposed only as an explicit user-invoked tool. macOS
+    // owns the consent UI; MycoMind cannot grant or silently bypass TCC.
+    let accessibilityOptions = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    let accessibilityGranted = AXIsProcessTrustedWithOptions(accessibilityOptions)
+    let screenCaptureGranted = CGRequestScreenCaptureAccess()
+    emit(["ok": true, "accessibilityTrusted": accessibilityGranted, "screenCaptureTrusted": screenCaptureGranted,
+          "message": "macOS permission prompts were requested. If either permission remains unavailable, enable MyCoMind Desktop Bridge manually in System Settings > Privacy & Security, then restart MyCoMind Desktop Bridge and check status again."])
 case "status":
     let trusted = accessibilityTrusted()
     let screenCaptureTrusted = CGPreflightScreenCaptureAccess()

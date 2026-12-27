@@ -843,3 +843,9 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - Added a low-risk AXRaise operation for one exact inspected window. The helper rechecks the window title and accessibility identifier before bringing it forward; it does not click controls or send keystrokes.
 - Native desktop suite passed 10/10, including stale-window rejection; shared gateway suite passed 6/6 on retry. Screenshot capture remains permission-gated: Screen Recording is not granted on this Mac, so the code path correctly refuses capture without prompting.
 - Final regression for the screenshot/window-focus additions: root typecheck passed. The full default-timeout run covered 72 files / 376 tests: 374 passed; two slow tests hit the suite's default 20s test / 10s hook limits while the machine was heavily loaded. Rerunning both affected files with 60s limits passed: local process manager 16/16 and embedded browser 2/2. Thus all 376 tests passed across the full run plus isolated timeout reruns; the default-timeout run itself remains 374/376.
+
+
+### 2026-12-26 — MycoCommander explicit macOS permission-request flow
+- Added `mycomind_desktop_permissions_request`, which asks macOS to display its own Accessibility and Screen Recording consent UI. It does not grant permissions, alter privacy settings, or bypass TCC. The tool description and agent instructions prohibit calling it unless the owner explicitly asks MycoMind to request the prompts.
+- The bridge continues to expose a separate read-only permission-status check. Screenshot and accessibility operations remain blocked until macOS reports the relevant permission as granted. A restart may be needed after changing permissions.
+- Verification: root TypeScript typecheck passed; native desktop bridge suite 10/10; shared MCP gateway suite 6/6. The permission-request prompt itself was not invoked during tests, so no OS prompt was triggered and no permission state was changed.

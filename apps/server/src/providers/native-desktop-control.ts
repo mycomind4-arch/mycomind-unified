@@ -103,6 +103,11 @@ export async function getNativeDesktopAccessibilityStatus() {
   return runNativeDesktopBridge(['status']);
 }
 
+/** Request macOS-owned TCC consent UI. Call only after an explicit user request. */
+export async function requestNativeDesktopPermissions() {
+  return runNativeDesktopBridge(['request-permissions']);
+}
+
 export async function inspectNativeDesktopWindowTree(appInput: string) {
   const app = assertAllowedApp(appInput);
   return runNativeDesktopBridge(['inspect', app]);
