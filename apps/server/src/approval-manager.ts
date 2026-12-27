@@ -5,7 +5,7 @@ import { expireToolApproval, failApprovedToolApproval, finishToolApproval, getTo
 import { cancelWorkspaceCheckProcess, getWorkspaceCheckProcess, startApprovedWorkspaceCheck } from './workspace-checks';
 import { executeApprovedDocumentRemoteApproval } from './providers/document-tools';
 import { getLocalProcessByApprovalId, startApprovedLocalProcess, stopLocalProcess } from './providers/local-process-manager';
-import { pressNativeDesktopElement, setNativeDesktopElementValue } from './providers/native-desktop-control';
+import { pressNativeDesktopElement, sendNativeDesktopInput, setNativeDesktopElementValue } from './providers/native-desktop-control';
 import { browserAgentAct } from './providers/embedded-browser';
 
 export function getApprovals(status = 'pending') {
@@ -80,6 +80,19 @@ export async function approveAndExecute(id: string) {
       return { approval: getToolApproval(id), result };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Approved Stagehand browser action failed.';
+      finishToolApproval(id, 'failed', null, message);
+      throw new Error(message);
+    }
+  }
+  if (row.tool_name === 'mycomind_desktop_input') {
+    if (!transitionToolApproval(id, 'approved', 'executing')) throw new Error('This desktop-input approval could not be consumed.');
+    try {
+      const args = JSON.parse(row.args_json) as { app: string; windowIndex: number; windowTitle: string; windowIdentifier: string; action: string; arg1: string; arg2: string };
+      const result = await sendNativeDesktopInput(args.app, args.windowIndex, args.windowTitle, args.windowIdentifier, args.action, args.arg1, args.arg2);
+      finishToolApproval(id, 'executed', result);
+      return { approval: getToolApproval(id), result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved native desktop input failed.';
       finishToolApproval(id, 'failed', null, message);
       throw new Error(message);
     }

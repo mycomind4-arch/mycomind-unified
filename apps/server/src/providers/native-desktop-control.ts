@@ -173,4 +173,24 @@ export async function setNativeDesktopElementValue(appInput: string, pathInput: 
   return runNativeDesktopBridge(['set-value', app, path.join(','), encodedFingerprint, encodedText]);
 }
 
+
+export async function sendNativeDesktopInput(appInput: string, windowIndexInput: unknown, windowTitleInput: unknown, windowIdentifierInput: unknown, actionInput: unknown, arg1Input: unknown, arg2Input: unknown) {
+  const app = assertAllowedApp(appInput);
+  const windowIndex = Number(windowIndexInput);
+  if (!Number.isInteger(windowIndex) || windowIndex < 0 || windowIndex > 19) throw new Error('Window index must be between 0 and 19.');
+  if (typeof windowTitleInput !== 'string' || windowTitleInput.length > 160 || typeof windowIdentifierInput !== 'string' || windowIdentifierInput.length > 160) throw new Error('A fresh inspected window title and identifier are required.');
+  const action = String(actionInput || '');
+  const arg1 = String(arg1Input ?? '');
+  const arg2 = String(arg2Input ?? '');
+  if (action === 'key' && !['tab','return','escape','space','left','right','up','down','home','end','pageup','pagedown','backspace','forwarddelete'].includes(arg1.toLowerCase())) throw new Error('That key is not in the safe navigation-key allowlist.');
+  if (action === 'click') {
+    const x = Number(arg1), y = Number(arg2);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 10000 || y > 10000) throw new Error('Mouse coordinates must be non-negative and bounded.');
+  } else if (action === 'scroll') {
+    const dx = Number(arg1), dy = Number(arg2);
+    if (!Number.isInteger(dx) || !Number.isInteger(dy) || Math.abs(dx) > 1200 || Math.abs(dy) > 1200 || (dx === 0 && dy === 0)) throw new Error('Scroll deltas must be non-zero integers within +/-1200.');
+  } else if (action !== 'key') throw new Error('Input action must be key, click or scroll.');
+  return runNativeDesktopBridge(['input', app, String(windowIndex), windowTitleInput, windowIdentifierInput, action, arg1, arg2, '', '']);
+}
+
 export const nativeDesktopAllowedApps = [...allowedApps].sort();

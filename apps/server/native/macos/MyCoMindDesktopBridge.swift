@@ -303,6 +303,97 @@ case "set-value":
         emit(["ok": false, "error": "macOS rejected the text update or the resulting field value did not match.", "axError": result.rawValue], exitCode: 1)
     }
     emit(["ok": true, "app": requestedName, "role": role, "path": path, "action": "AXValue", "performed": true, "textLength": text.count, "valueFingerprint": textValueFingerprint(target) ?? ""])
+case "input":
+    guard arguments.count >= 10 else { emit(["ok": false, "error": "input requires app, window fingerprint, action and bounded action arguments."], exitCode: 2) }
+    let requestedName = arguments[1]
+    guard allowedAppNames.contains(requestedName) else { emit(["ok": false, "error": "App is not in the native bridge allowlist."], exitCode: 2) }
+    guard accessibilityTrusted() else {
+        emit(["ok": false, "status": "permission_required", "permission": "accessibility", "message": "Enable MyCoMind Desktop Bridge in macOS System Settings > Privacy & Security > Accessibility, then retry."])
+    }
+    guard let windowIndex = Int(arguments[2]), windowIndex >= 0 && windowIndex < 20 else {
+        emit(["ok": false, "error": "Window index must be between 0 and 19."], exitCode: 2)
+    }
+    guard let app = runningApplication(requestedName),
+          app.isActive,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+        emit(["ok": false, "error": "The target app must be frontmost before approved keyboard or mouse input."], exitCode: 1)
+    }
+    let windows = children(AXUIElementCreateApplication(app.processIdentifier))
+    guard windowIndex < windows.count else { emit(["ok": false, "error": "The inspected window no longer exists."], exitCode: 1) }
+    let window = windows[windowIndex]
+    let title = stringAttribute(window, kAXTitleAttribute as String) ?? ""
+    let identifier = stringAttribute(window, "AXIdentifier") ?? ""
+    guard title == arguments[3] && identifier == arguments[4] else {
+        emit(["ok": false, "error": "The target window changed after approval. Inspect again and request fresh approval."], exitCode: 1)
+    }
+    let action = arguments[5]
+    if action == "key" {
+        let keyCodes: [String: CGKeyCode] = [
+            "tab": 48, "return": 36, "escape": 53, "space": 49,
+            "left": 123, "right": 124, "down": 125, "up": 126,
+            "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
+            "backspace": 51, "forwarddelete": 117
+        ]
+        guard let keyCode = keyCodes[arguments[6].lowercased()] else {
+            emit(["ok": false, "error": "Only navigation keys are allowed: Tab, Return, Escape, Space, arrows, Home, End, PageUp, PageDown, Backspace and ForwardDelete."], exitCode: 2)
+        }
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else {
+            emit(["ok": false, "error": "macOS could not create the approved keyboard event."], exitCode: 1)
+        }
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        emit(["ok": true, "app": requestedName, "windowTitle": title, "action": "key", "key": arguments[6].lowercased(), "performed": true])
+    } else if action == "click" || action == "scroll" {
+        var positionValue: CFTypeRef?
+        var sizeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionValue) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeValue) == .success,
+              let positionValue, let sizeValue,
+              CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID() else {
+            emit(["ok": false, "error": "macOS did not expose reliable bounds for the inspected window."], exitCode: 1)
+        }
+        let positionAX = positionValue as! AXValue
+        let sizeAX = sizeValue as! AXValue
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(positionAX, .cgPoint, &origin), AXValueGetValue(sizeAX, .cgSize, &size),
+              size.width > 0, size.height > 0, size.width <= 10000, size.height <= 10000 else {
+            emit(["ok": false, "error": "The inspected window bounds are invalid."], exitCode: 1)
+        }
+        let point: CGPoint
+        if action == "click" {
+            guard let x = Double(arguments[6]), let y = Double(arguments[7]),
+                  x >= 0, y >= 0, x < Double(size.width), y < Double(size.height) else {
+                emit(["ok": false, "error": "Mouse click coordinates must be inside the inspected window."], exitCode: 2)
+            }
+            point = CGPoint(x: origin.x + x, y: origin.y + y)
+        } else {
+            guard let dx = Int32(arguments[6]), let dy = Int32(arguments[7]),
+                  abs(Int64(dx)) <= 1200, abs(Int64(dy)) <= 1200, dx != 0 || dy != 0 else {
+                emit(["ok": false, "error": "Scroll deltas must be non-zero and within +/-1200 pixels."], exitCode: 2)
+            }
+            point = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+            if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) {
+                move.post(tap: .cghidEventTap)
+            }
+            guard let scroll = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) else {
+                emit(["ok": false, "error": "macOS could not create the approved scroll event."], exitCode: 1)
+            }
+            scroll.post(tap: .cghidEventTap)
+            emit(["ok": true, "app": requestedName, "windowTitle": title, "action": "scroll", "deltaX": dx, "deltaY": dy, "performed": true])
+        }
+        guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left) else {
+            emit(["ok": false, "error": "macOS could not create the approved mouse click."], exitCode: 1)
+        }
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        emit(["ok": true, "app": requestedName, "windowTitle": title, "action": "click", "x": point.x, "y": point.y, "performed": true])
+    } else {
+        emit(["ok": false, "error": "Unsupported input action. Use key, click or scroll."], exitCode: 2)
+    }
 default:
-    emit(["ok": false, "error": "Unsupported command. Use status, inspect, raise, screenshot, press or set-value."], exitCode: 2)
+    emit(["ok": false, "error": "Unsupported command. Use status, inspect, raise, screenshot, press, set-value or input."], exitCode: 2)
 }

@@ -431,6 +431,7 @@ const nativeDesktopTools = [
   { name: 'mycomind_desktop_window_inspect', description: 'Read the accessibility tree for windows of one allowlisted running macOS app. Password field values are never read; output is bounded by window, depth and element limits. Read-only; no click or keyboard input.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 } }, required: ['app'], additionalProperties: false } },
   { name: 'mycomind_desktop_element_press', description: 'Request owner approval to activate one exact AXPress-capable button, checkbox, radio, menu item, tab or link from a recently inspected accessibility path. The action is not executed until the owner approves it. Reinspect if the UI has changed.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','reason'], additionalProperties: false } },
   { name: 'mycomind_desktop_text_enter', description: 'Request owner approval to replace the value of one exact, freshly inspected, non-sensitive macOS text field. Approval shows the exact text to be entered. Secure/password and credential-like fields are blocked; the field and its previous value are fingerprinted and rechecked before entry. No text is entered until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, path: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'integer', minimum: 0, maximum: 1000 } }, text: { type: 'string', maxLength: 10000 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','path','text','reason'], additionalProperties: false } },
+  { name: 'mycomind_desktop_input', description: 'Request owner approval for one bounded native macOS input action against an exact inspected window: a navigation key (Tab, arrows, Return, Escape, Space, Home/End, PageUp/Down, Backspace/ForwardDelete), a left click at window-relative coordinates, or a scroll delta. The app must be frontmost; window identity and bounds are revalidated at execution. No input occurs until approval.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 }, action: { type: 'string', enum: ['key','click','scroll'] }, arg1: { type: 'string', maxLength: 32 }, arg2: { type: 'string', maxLength: 32 }, reason: { type: 'string', minLength: 12, maxLength: 1000 } }, required: ['app','windowIndex','windowTitle','windowIdentifier','action','arg1','arg2','reason'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_raise', description: 'Bring one exact inspected app window to the foreground without clicking or typing. The title and identifier are rechecked before raising.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 }, windowTitle: { type: 'string', maxLength: 160 }, windowIdentifier: { type: 'string', maxLength: 160 } }, required: ['app','windowIndex','windowTitle','windowIdentifier'], additionalProperties: false } },
   { name: 'mycomind_desktop_window_screenshot', description: 'Capture a screenshot of one visible window in an allowlisted macOS app. Requires macOS Screen Recording permission for MycoMind Desktop Bridge; this tool never requests or grants it automatically. Use only when the user has asked you to inspect that app/window.', inputSchema: { type: 'object', properties: { app: { type: 'string', minLength: 1, maxLength: 100 }, windowIndex: { type: 'integer', minimum: 0, maximum: 19 } }, required: ['app','windowIndex'], additionalProperties: false } }
 ];
@@ -522,6 +523,35 @@ async function callNativeDesktopTool(name: string, args: Record<string, unknown>
       projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
     });
     return { status: 'approval_required', approvalId: approval.id, message: 'No text was entered. Review the exact text and target field in Approvals.' };
+  }
+  if (name === 'mycomind_desktop_input') {
+    const reason = String(args.reason || '').trim();
+    if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this exact desktop input is needed (12–1000 characters).');
+    const app = String(args.app || '');
+    const windowIndex = Number(args.windowIndex);
+    const windowTitle = String(args.windowTitle || '');
+    const windowIdentifier = String(args.windowIdentifier || '');
+    const action = String(args.action || '');
+    const arg1 = String(args.arg1 ?? '');
+    const arg2 = String(args.arg2 ?? '');
+    if (!Number.isInteger(windowIndex) || windowIndex < 0 || windowIndex > 19 || windowTitle.length > 160 || windowIdentifier.length > 160) throw new Error('Use an exact inspected window index, title and identifier.');
+    const tree = await inspectNativeDesktopWindowTree(app);
+    if (tree.ok !== true) throw new Error(String(tree.message || 'Desktop accessibility inspection is unavailable.'));
+    const windows = Array.isArray(tree.windows) ? tree.windows as Array<Record<string, unknown>> : [];
+    const inspected = windows[windowIndex];
+    if (!inspected || String(inspected.title || '') !== windowTitle || String(inspected.identifier || '') !== windowIdentifier) throw new Error('The window no longer matches the inspection. Inspect again before requesting approval.');
+    const summary = action === 'key' ? 'press ' + arg1 : action === 'click' ? 'left-click at window-relative (' + arg1 + ', ' + arg2 + ')' : action === 'scroll' ? 'scroll by (' + arg1 + ', ' + arg2 + ')' : '';
+    if (!summary) throw new Error('Input action must be key, click or scroll.');
+    const approval = createToolApproval({
+      toolName: 'mycomind_desktop_input',
+      risk: 'high',
+      description: 'In ' + app + ' window "' + windowTitle + '", ' + summary + '.',
+      reason,
+      args: { app, windowIndex, windowTitle, windowIdentifier, action, arg1, arg2 },
+      conversationId: workspaceContext.startsWith('conversation:') ? workspaceContext.slice('conversation:'.length) : undefined,
+      projectId: workspaceContext !== 'self' && !workspaceContext.startsWith('conversation:') ? workspaceContext : undefined
+    });
+    return { status: 'approval_required', approvalId: approval.id, message: 'No keyboard or mouse input was sent. Review and approve the exact action.' };
   }
   if (name === 'mycomind_desktop_element_press') {
     const reason = String(args.reason || '').trim();
