@@ -3,7 +3,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { searchMedia } from '../web-search';
-import { cancelMediaJob, crawlMediaInput, getMediaCapabilityStatus, getMediaJobs, getMediaJob, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit } from '../media-studio';
+import { cancelMediaJob, crawlMediaInput, getMediaCapabilityStatus, getMediaJobs, getMediaJob, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, transcribeMediaAsset } from '../media-studio';
+import type { WhisperModel, WhisperTask } from './whisper-transcription';
 import { listApprovedFilesystemRoots } from './local-filesystem';
 import { realpath } from 'node:fs/promises';
 import { relative, resolve, sep, isAbsolute } from 'node:path';
@@ -12,7 +13,8 @@ const server = new Server({ name:'mycomind-media-studio', version:'1.0.0' }, { c
 const tools = [
   { name:'mycomind_media_search', description:'Search videos or images using MycoMind media search. Returns source URLs, titles, thumbnail URLs, provider information and metadata. Search is read-only.', inputSchema:{ type:'object', properties:{ query:{type:'string'}, kind:{type:'string',enum:['videos','images']}, page:{type:'integer',minimum:1,maximum:50}, sites:{type:'array',items:{type:'string'},maxItems:12}, timeRange:{type:'string',enum:['','day','week','month','year']}, duration:{type:'string',enum:['','short','medium','long']}, sort:{type:'string',enum:['relevance','date']} }, required:['query','kind'], additionalProperties:false } },
   { name:'mycomind_media_inspect', description:'Crawl one or more pasted HTTP/HTTPS media page URLs, deduplicate them, identify the source adapter, and inspect supported media items without downloading. Returns per-link success/failure, titles, thumbnails, duration and available formats.', inputSchema:{type:'object',properties:{input:{type:'string',minLength:1,maxLength:50000}},required:['input'],additionalProperties:false} },
-  { name:'mycomind_media_capabilities', description:'Check the local MycoMind media engines and Media Library location. Reports whether yt-dlp, FFmpeg and ffprobe are installed.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
+  { name:'mycomind_media_capabilities', description:'Check the local MycoMind media engines and Media Library location. Reports whether yt-dlp, FFmpeg, ffprobe, the Whisper Python package and its default model checkpoint are available.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
+  { name:'mycomind_media_transcribe', description:'Transcribe an audio or video asset from the local Media Library using CPU-based OpenAI Whisper. Saves the transcript as a new text asset linked to the original. Requires the openai-whisper Python package and a verified local model checkpoint; MycoMind never downloads model weights automatically. Defaults to the memory-conscious base model.', inputSchema:{type:'object',properties:{assetId:{type:'string',minLength:1},model:{type:'string',enum:['tiny','base','small']},language:{type:'string',maxLength:32},task:{type:'string',enum:['transcribe','translate']}},required:['assetId'],additionalProperties:false} },
   { name:'mycomind_media_list', description:'List downloaded and edited assets in the local MycoMind Media Library. Returns stable asset IDs, file URLs, metadata and thumbnails.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
   { name:'mycomind_media_import_file', description:'Import a local video, audio or image file from a folder the owner has explicitly approved in MycoMind. Supply the approved root ID and a relative file path. The original file is copied, never moved.', inputSchema:{type:'object',properties:{rootId:{type:'string'},path:{type:'string'}},required:['rootId','path'],additionalProperties:false} },
   { name:'mycomind_media_download', description:'Download a publicly accessible video or audio URL that the user is authorized to save into MycoMind. Does not bypass DRM, paywalls, login restrictions or access controls. Returns a job ID; poll job status for completion.', inputSchema:{type:'object',properties:{url:{type:'string'},quality:{type:'string',enum:['best','1080','720','480','360','audio']}},required:['url'],additionalProperties:false} },
@@ -38,6 +40,11 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
       return result(await crawlMediaInput(input));
     }
     case 'mycomind_media_capabilities': return result(getMediaCapabilityStatus());
+    case 'mycomind_media_transcribe': {
+      const model=String(args.model||'base') as WhisperModel;
+      const task=String(args.task||'transcribe') as WhisperTask;
+      return result(await transcribeMediaAsset(String(args.assetId||''),{model,language:args.language===undefined?undefined:String(args.language),task}));
+    }
     case 'mycomind_media_list': return result({assets:listMediaAssets()});
     case 'mycomind_media_import_file': {
       const root=listApprovedFilesystemRoots().find(item=>item.id===String(args.rootId||''));

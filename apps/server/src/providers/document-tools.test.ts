@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,12 +28,57 @@ describe("native MycoMind document tools", () => {
   it("publishes document tools through the gateway catalog", () => {
     const names = documentTools.map((tool) => tool.name);
     expect(names).toContain("mycomind_document_extract");
+    expect(names).toContain("mycomind_document_scholarly_extract");
     expect(names).toContain("mycomind_document_pdf_transform");
     expect(names).toContain("mycomind_document_privacy_scan");
     expect(names).toContain("mycomind_document_assemble_packet");
     expect(names).toContain("mycomind_document_visual_analyze");
     expect(names).toContain("mycomind_document_validate_mail_pdf");
   });
+
+  it("runs scholarly extraction only through the local GROBID service and records the exact-file approval", async () => {
+    rootPath = await mkdtemp(join(tmpdir(), "mycomind-grobid-local-"));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, "read")).id;
+    await writeFile(join(rootPath, "paper.pdf"), await makePdf("Scholarly source"));
+    const previousEndpoint = process.env.MYCOMIND_GROBID_URL;
+    process.env.MYCOMIND_GROBID_URL = "http://127.0.0.1:8070";
+    const tei = "<TEI><teiHeader><title>Verified Research</title></teiHeader><text><body><pb n=\"1\"/><p>Structured body text.</p></body></text></TEI>";
+    const fetchMock = vi.fn().mockResolvedValue(new Response(tei, { headers: { "content-type": "application/xml" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const result = await callDocumentTool("mycomind_document_scholarly_extract", { rootId, path: "paper.pdf" }) as {
+        status: string; provider: string; approvalId: string; result: { metadata: { title: string } };
+      };
+      expect(result.status).toBe("executed");
+      expect(result.provider).toBe("grobid");
+      expect(result.result.metadata.title).toBe("Verified Research");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(getToolApproval(result.approvalId)?.status).toBe("executed");
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousEndpoint === undefined) delete process.env.MYCOMIND_GROBID_URL;
+      else process.env.MYCOMIND_GROBID_URL = previousEndpoint;
+    }
+  }, 15000);
+
+  it("refuses remote GROBID endpoints before sending document bytes", async () => {
+    rootPath = await mkdtemp(join(tmpdir(), "mycomind-grobid-remote-block-"));
+    rootId = (await grantApprovedFilesystemRoot(rootPath, "read")).id;
+    await writeFile(join(rootPath, "paper.pdf"), await makePdf("Do not send remotely"));
+    const previousEndpoint = process.env.MYCOMIND_GROBID_URL;
+    process.env.MYCOMIND_GROBID_URL = "https://grobid.example";
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(callDocumentTool("mycomind_document_scholarly_extract", { rootId, path: "paper.pdf" }))
+        .rejects.toThrow(/local loopback HTTP service/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      if (previousEndpoint === undefined) delete process.env.MYCOMIND_GROBID_URL;
+      else process.env.MYCOMIND_GROBID_URL = previousEndpoint;
+    }
+  }, 15000);
 
   it("extracts locally, scans candidate PII and transforms PDFs inside an approved root", async () => {
     rootPath = await mkdtemp(join(tmpdir(), "mycomind-document-tools-"));

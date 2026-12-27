@@ -3,7 +3,7 @@ import {
   deletePages, extractPages, fillFormFields, imagesToPdf, inspectFormFields,
   mergePdfs, pageCount, reorderPages, rotatePages, splitPages,
 } from "../../../../packages/pdf-engine/src/index.js";
-import { extractPdfTextLocal, DoclingHttpProvider, analyzeVisualDocument, createAnthropicVisionProvider, buildExtractionInstruction, createDocumentExtractionSchema, validateStructuredExtraction, type DocumentExtractionSchema, type VisionMimeType } from "../../../../packages/document-intelligence-engine/src/index.js";
+import { extractPdfTextLocal, DoclingHttpProvider, GrobidHttpProvider, analyzeVisualDocument, createAnthropicVisionProvider, buildExtractionInstruction, createDocumentExtractionSchema, validateStructuredExtraction, type DocumentExtractionSchema, type VisionMimeType } from "../../../../packages/document-intelligence-engine/src/index.js";
 import { computeDocumentSha256, RegexPiiDetector } from "../../../../packages/document-security-engine/src/index.js";
 import { assemblePacket, validatePdfForMailing, type PacketDocumentRow } from "../../../../packages/document-packet-engine/src/index.js";
 import { createApprovedBinaryFile, readApprovedBinaryFile } from "./local-filesystem.js";
@@ -104,7 +104,7 @@ type RemoteDocumentApprovalArgs = {
   sha256: string;
   fileName: string;
   mimeType: string;
-  provider: "docling" | "anthropic";
+  provider: "docling" | "grobid" | "anthropic";
   providerFingerprint: string;
   providerHost: string;
   providerModel?: string;
@@ -119,12 +119,12 @@ function fingerprint(value: string): string {
 }
 
 async function requestRemoteDocumentApproval(input: {
-  toolName: "mycomind_document_remote_extract" | "mycomind_document_remote_visual_analyze";
+  toolName: "mycomind_document_remote_extract" | "mycomind_document_scholarly_extract" | "mycomind_document_remote_visual_analyze";
   rootId: string;
   path: string;
   file: { bytes: Uint8Array; fileName: string };
   mimeType: string;
-  provider: "docling" | "anthropic";
+  provider: "docling" | "grobid" | "anthropic";
   endpoint?: string;
   model?: string;
   apiKey?: string;
@@ -133,8 +133,14 @@ async function requestRemoteDocumentApproval(input: {
   schema?: DocumentExtractionSchema;
   description: string;
 }) {
-  const providerAddress = input.provider === "docling" ? new URL(input.endpoint!) : new URL("https://api.anthropic.com");
-  if (providerAddress.protocol !== "https:") throw new Error("Remote document providers must use HTTPS.");
+  const providerAddress = input.provider === "anthropic" ? new URL("https://api.anthropic.com") : new URL(input.endpoint!);
+  if (input.provider === "docling" && providerAddress.protocol !== "https:") throw new Error("Docling endpoints must use HTTPS.");
+  if (input.provider === "grobid") {
+    const loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(providerAddress.hostname.toLowerCase());
+    if (providerAddress.protocol !== "http:" || !loopback) {
+      throw new Error("The GROBID tool currently requires a local loopback HTTP service; remote endpoints need a separate explicit-approval flow.");
+    }
+  }
   const args: RemoteDocumentApprovalArgs = {
     rootId: input.rootId,
     path: input.path,
@@ -142,7 +148,7 @@ async function requestRemoteDocumentApproval(input: {
     fileName: input.file.fileName,
     mimeType: input.mimeType,
     provider: input.provider,
-    providerFingerprint: fingerprint(input.provider === "docling" ? input.endpoint! : "anthropic:" + input.model),
+    providerFingerprint: fingerprint(input.provider === "anthropic" ? "anthropic:" + input.model : input.endpoint!),
     providerHost: providerAddress.host,
     ...(input.model ? { providerModel: input.model } : {}),
     ...(input.provider === "docling" ? { credentialFingerprint: fingerprint(input.apiKey || "") } : input.apiKey ? { credentialFingerprint: fingerprint(input.apiKey) } : {}),
@@ -176,11 +182,20 @@ export async function executeApprovedDocumentRemoteApproval(approvalId: string):
   const approval = getToolApproval(approvalId);
   if (!approval || approval.status !== "executing") throw new Error("The remote document approval is missing or not in its one-time execution state.");
   if (approval.expires_at <= new Date().toISOString()) throw new Error("The remote document approval expired.");
-  if (!["mycomind_document_remote_extract", "mycomind_document_remote_visual_analyze"].includes(approval.tool_name)) throw new Error("This approval is not a supported remote document operation.");
+  if (!["mycomind_document_remote_extract", "mycomind_document_scholarly_extract", "mycomind_document_remote_visual_analyze"].includes(approval.tool_name)) throw new Error("This approval is not a supported remote document operation.");
   const args = JSON.parse(approval.args_json) as RemoteDocumentApprovalArgs;
   const file = await readApprovedBinaryFile(args.rootId, args.path, args.provider === "anthropic" ? 24 * 1024 * 1024 : 50 * 1024 * 1024);
   if (computeDocumentSha256(file.bytes) !== args.sha256) throw new Error("The document changed after approval. Request a new approval for the current file.");
   if (file.fileName !== args.fileName || mimeFromPath(args.path) !== args.mimeType) throw new Error("The document identity changed after approval. Request a new approval.");
+  if (args.provider === "grobid" && approval.tool_name === "mycomind_document_scholarly_extract") {
+    const endpoint = process.env.MYCOMIND_GROBID_URL;
+    if (!endpoint || fingerprint(endpoint) !== args.providerFingerprint) throw new Error("The GROBID endpoint changed or is unavailable. Request a new approval.");
+    const address = new URL(endpoint);
+    if (address.protocol !== "http:" || !["localhost", "127.0.0.1", "::1", "[::1]"].includes(address.hostname.toLowerCase())) throw new Error("GROBID processing is restricted to a local loopback service.");
+    const provider = new GrobidHttpProvider({ endpoint, timeoutMs: 90000, maxResponseBytes: 8 * 1024 * 1024 });
+    const result = await provider.extract({ documentId: randomUUID(), filename: file.fileName, contentType: args.mimeType, content: file.bytes });
+    return { file: args.path, documentId: result.documentId, documentName: result.documentName, kind: result.kind, sha256: args.sha256, text: result.text.slice(0, 30000), pages: result.pages.slice(0, 100).map((page) => ({ pageNumber: page.pageNumber, text: page.text.slice(0, 2000), truncated: page.text.length > 2000 })), sourceRefs: result.sourceRefs.slice(0, 100), warnings: result.warnings, metadata: result.metadata, truncated: result.text.length > 30000 || result.pages.length > 100 || result.sourceRefs.length > 100 };
+  }
   if (args.provider === "docling" && approval.tool_name === "mycomind_document_remote_extract") {
     const endpoint = process.env.MYCOMIND_DOCLING_URL;
     if (!endpoint || fingerprint(endpoint) !== args.providerFingerprint) throw new Error("The Docling endpoint changed or is unavailable. Request a new approval.");
@@ -214,7 +229,7 @@ export async function executeApprovedDocumentRemoteApproval(approvalId: string):
 
 export async function getRemoteDocumentApprovalStatus(approvalId: string) {
   const approval = getToolApproval(approvalId);
-  if (!approval || !["mycomind_document_remote_extract", "mycomind_document_remote_visual_analyze"].includes(approval.tool_name)) {
+  if (!approval || !["mycomind_document_remote_extract", "mycomind_document_scholarly_extract", "mycomind_document_remote_visual_analyze"].includes(approval.tool_name)) {
     throw new Error("Remote document approval was not found.");
   }
   const result = approval.result_json ? JSON.parse(approval.result_json) : null;
@@ -223,6 +238,7 @@ export async function getRemoteDocumentApprovalStatus(approvalId: string) {
 
 export const documentTools = [
   { name: "mycomind_document_extract", description: "Extract PDF/text locally. For Office/TIFF/layout-aware extraction, this creates a one-time high-risk request in MycoMind Approvals for the exact file and configured Docling provider. No bytes are sent until the owner approves.", inputSchema: { type: "object", properties: { rootId: { type: "string" }, path: { type: "string" } }, required: ["rootId", "path"], additionalProperties: false } },
+  { name: "mycomind_document_scholarly_extract", description: "Extract scholarly PDF structure, authors, publication metadata, page markers and bibliography references with a local GROBID service. The exact file is fingerprinted and audited; this tool only accepts loopback HTTP endpoints, so documents are not sent to a remote service. Configure MYCOMIND_GROBID_URL to a local GROBID service.", inputSchema: { type: "object", properties: { rootId: { type: "string" }, path: { type: "string" } }, required: ["rootId", "path"], additionalProperties: false } },
   { name: "mycomind_document_pdf_transform", description: "Transform PDFs inside an owner-approved read-write folder: merge, split into pages, extract/delete pages, rotate, reorder, fill standard AcroForm fields, or convert PNG/JPEG images to PDF. Outputs are new files and never overwrite an existing file. Page indexes are zero-based.", inputSchema: { type: "object", properties: { rootId: { type: "string" }, operation: { type: "string", enum: ["merge", "split", "extract_pages", "delete_pages", "rotate_pages", "reorder_pages", "fill_form", "images_to_pdf"] }, inputPaths: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20 }, outputPath: { type: "string" }, pageIndexes: { type: "array", items: { type: "integer", minimum: 0 }, maxItems: 500 }, pageOrder: { type: "array", items: { type: "integer", minimum: 0 }, maxItems: 500 }, angle: { type: "integer", enum: [90, 180, 270] }, values: { type: "object", additionalProperties: { type: "string" } } }, required: ["rootId", "operation", "inputPaths"], additionalProperties: false } },
   { name: "mycomind_document_validate_mail_pdf", description: "Run the conservative mail-ready PDF validation profile: valid parseable PDF, no detected active-content tokens, unencrypted, at most 10 MB and at most 10 pages. This is not a malware scan, full PDF sanitizer or guarantee that a file is safe.", inputSchema: { type: "object", properties: { rootId: { type: "string" }, path: { type: "string" } }, required: ["rootId", "path"], additionalProperties: false } },
   { name: "mycomind_document_inspect_form", description: "Inspect standard PDF AcroForm fields without modifying the source file. Requires an owner-approved folder root.", inputSchema: { type: "object", properties: { rootId: { type: "string" }, path: { type: "string" } }, required: ["rootId", "path"], additionalProperties: false } },
@@ -237,6 +253,19 @@ export async function callDocumentTool(name: string, args: Args): Promise<unknow
   if (name === "mycomind_document_remote_status") return getRemoteDocumentApprovalStatus(str(args.approvalId, "approvalId"));
   const rootId = str(args.rootId, "rootId");
   if (name === "mycomind_document_extract") return extract(args);
+  if (name === "mycomind_document_scholarly_extract") {
+    const path = str(args.path, "path");
+    const file = await readApprovedBinaryFile(rootId, path, 24 * 1024 * 1024);
+    if (mimeFromPath(path) !== "application/pdf") throw new Error("Scholarly extraction requires a PDF.");
+    const endpoint = process.env.MYCOMIND_GROBID_URL;
+    if (!endpoint) return { file: path, status: "provider_not_configured", message: "Configure MYCOMIND_GROBID_URL with a local GROBID service. No document was sent." };
+    new GrobidHttpProvider({ endpoint });
+    return requestRemoteDocumentApproval({
+      toolName: "mycomind_document_scholarly_extract", rootId, path, file, mimeType: "application/pdf",
+      provider: "grobid", endpoint,
+      description: "Process this exact scholarly PDF with the configured GROBID service to extract TEI structure, authors, metadata, page markers and bibliography references."
+    });
+  }
   if (name === "mycomind_document_validate_mail_pdf") {
     const path = str(args.path, "path");
     const file = await readApprovedBinaryFile(rootId, path, 10 * 1024 * 1024);

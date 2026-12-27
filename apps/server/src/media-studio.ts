@@ -7,10 +7,11 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { extname, join, resolve, basename } from 'node:path';
+import { extname, join, resolve, basename, relative, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { searchMedia } from './web-search';
 import { DownloadQueue, crawlMediaLinks, downloadDirectHttpFile, probeDirectHttp } from '../../../packages/media-download-engine/src/index';
+import { WhisperLocalProvider, type WhisperModel, type WhisperTask } from './providers/whisper-transcription';
 
 const home = resolve(process.env.MYCOMIND_HOME || join(homedir(), '.mycomind'));
 export const mediaRoot = resolve(home, 'media');
@@ -114,7 +115,7 @@ function addAsset(filePath:string, sourceUrl:string|null, parentId:string|null, 
     const video = ['.mp4','.m4v','.mov','.webm','.mkv','.avi','.ogv'].includes(ext);
     const audio = ['.mp3','.m4a','.aac','.wav','.flac','.ogg','.opus'].includes(ext);
     const image = ['.jpg','.jpeg','.png','.webp','.gif','.avif'].includes(ext);
-    const mime = ({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.avi':'video/x-msvideo','.ogv':'video/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.avif':'image/avif'} as Record<string,string>)[ext] || 'application/octet-stream';
+    const mime = ({'.mp4':'video/mp4','.m4v':'video/mp4','.mov':'video/quicktime','.webm':'video/webm','.mkv':'video/x-matroska','.avi':'video/x-msvideo','.ogv':'video/ogg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.aac':'audio/aac','.wav':'audio/wav','.flac':'audio/flac','.ogg':'audio/ogg','.opus':'audio/ogg','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.avif':'image/avif','.txt':'text/plain'} as Record<string,string>)[ext] || 'application/octet-stream';
     sqlite.prepare('INSERT INTO media_assets (id,name,path,media_type,mime_type,size_bytes,source_url,parent_id,thumbnail_path,duration_seconds,metadata_json,created_at,project_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(id,basename(filePath),filePath,video?'video':audio?'audio':image?'image':'file',mime,file.size,sourceUrl,parentId,thumbnailPath,duration,provenance?JSON.stringify(provenance):null,now(),projectId);
     return sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow;
@@ -337,6 +338,44 @@ export function listMediaAssets(projectId:string|null=null) {
 export function getMediaAsset(id:string) {
   const row=sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(id) as AssetRow|undefined;
   return row?{...publicAsset(row),path:row.path,thumbnailPath:row.thumbnail_path}:null;
+}
+
+export async function transcribeMediaAsset(assetId:string, options:{model?:WhisperModel;language?:string;task?:WhisperTask}={}) {
+  if(!assetId.trim() || assetId.length>200) throw new Error('Choose a valid Media Library asset ID.');
+  const row=sqlite.prepare('SELECT * FROM media_assets WHERE id=?').get(assetId) as AssetRow|undefined;
+  if(!row) throw new Error('The requested Media Library asset was not found.');
+  if(row.media_type!=='audio' && row.media_type!=='video') throw new Error('Whisper transcription requires an audio or video asset.');
+  if(row.duration_seconds!==null && row.duration_seconds>2*60*60) throw new Error('Whisper transcription is limited to two-hour media files.');
+  const selected=await lstat(row.path);
+  if(selected.isSymbolicLink() || !selected.isFile()) throw new Error('The Media Library source must be a regular, non-symlink file.');
+  const source=await realpath(row.path);
+  const sourceRelative=relative(mediaRoot,source);
+  if(sourceRelative==='..' || sourceRelative.startsWith('..'+sep) || isAbsolute(sourceRelative)) throw new Error('The Media Library source resolves outside its approved library.');
+  const transcription=await new WhisperLocalProvider().transcribeFile(source,{
+    model:options.model,
+    language:options.language,
+    task:options.task,
+    durationSeconds:row.duration_seconds,
+  });
+  const transcriptId=randomUUID();
+  const transcriptPath=join(editedRoot,'transcript-'+transcriptId+'.txt');
+  await writeFile(transcriptPath,transcription.text,{flag:'wx',mode:0o600});
+  try {
+    const asset=await addAsset(transcriptPath,null,row.id,null,null,transcriptId,{
+      engine:'whisper-local',model:transcription.model,language:transcription.language||'undetected',
+      task:transcription.task,sourceAssetId:row.id,
+    },row.project_id);
+    return {
+      sourceAssetId:row.id,sourceName:row.name,transcriptAsset:publicAsset(asset),
+      text:transcription.text.slice(0,30000),truncated:transcription.text.length>30000,
+      language:transcription.language,model:transcription.model,task:transcription.task,
+      segments:transcription.segments.slice(0,1000),segmentsTruncated:transcription.segments.length>1000,
+      engine:'whisper-local',automaticModelDownload:false,
+    };
+  } catch(error) {
+    await unlink(transcriptPath).catch(()=>undefined);
+    throw error;
+  }
 }
 export type TimelineRenderClip = { id:string; assetId:string; trackId:'video-1'|'video-2'|'audio-1'|'audio-2'; start:number; end:number; timelineStart:number; volume?:number };
 export async function startTimelineRender(input:{projectId:string;clips:TimelineRenderClip[];width?:number;height?:number;fps?:number}) {
@@ -575,7 +614,17 @@ export async function getCachedThumbnail(rawUrl:string) {
 export function getMediaCapabilityStatus() {
   const tools={ytDlp:ytDlp(),ffmpeg:ffmpeg(),ffprobe:ffprobe()};
   const check=(path:string)=>existsSync(path);
-  return {libraryPath:mediaRoot,download:{available:check(tools.ytDlp),engine:'MycoMind Download Engine + yt-dlp + direct HTTP',queueConcurrency:maxDownloads},edit:{available:check(tools.ffmpeg),engine:'FFmpeg'},tools:{ytDlp:check(tools.ytDlp),ffmpeg:check(tools.ffmpeg),ffprobe:check(tools.ffprobe),durationProbe:check(tools.ffprobe)||check(tools.ffmpeg)}};
+  const python=process.env.MYCOMIND_PYTHON||'python3';
+  const modelDir=resolve(process.env.MYCOMIND_WHISPER_MODEL_DIR||join(homedir(),'.cache','whisper'));
+  const defaultCheckpoint=join(modelDir,'base.pt');
+  const whisperCheckpointPresent=check(defaultCheckpoint);
+  return {
+    libraryPath:mediaRoot,
+    download:{available:check(tools.ytDlp),engine:'MycoMind Download Engine + yt-dlp + direct HTTP',queueConcurrency:maxDownloads},
+    edit:{available:check(tools.ffmpeg),engine:'FFmpeg'},
+    transcription:{available:false,configured:whisperCheckpointPresent,engine:'OpenAI Whisper local Python provider',python,packageCheck:'deferred until a transcription is requested',defaultModel:'base',modelDir,checkpointPresent:whisperCheckpointPresent,automaticModelDownload:false},
+    tools:{ytDlp:check(tools.ytDlp),ffmpeg:check(tools.ffmpeg),ffprobe:check(tools.ffprobe),durationProbe:check(tools.ffprobe)||check(tools.ffmpeg)}
+  };
 }
 
 // Inspect a URL with the embedded media worker, without starting a download.

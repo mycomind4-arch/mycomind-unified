@@ -142,6 +142,15 @@ Do not connect these projects directly to one another. Connect each useful capab
 3. **GROBID scholarly-document adapter:** call a separately managed GROBID service; normalize TEI, bibliography and citation references into the native document/evidence schema; preserve page/source provenance and mark uncertain parses.
 4. **Docling provider verification:** test the existing Docling Serve v1 adapter against current upstream schemas and representative PDF/DOCX/PPTX/XLSX/image files. Improve the existing adapter; do not replace it.
 
+#### Phase A implementation progress — 2026-12-26
+
+- **GROBID:** implemented a bounded TEI HTTP provider and a dedicated mycomind_document_scholarly_extract capability. It extracts title/authors/year, bibliography entries and DOI values, preserves page markers where GROBID supplies them, and retains unlocated provenance rather than inventing page numbers. The tool fingerprints the endpoint and exact file, records a one-time high-risk operation under the existing owner approval policy, and only accepts loopback HTTP endpoints; remote document transfer is blocked. The service itself is not installed or launched; configure MYCOMIND_GROBID_URL to a local service when ready.
+- **Whisper:** implemented a local CPU provider and Media Studio transcription tool. It checks official model SHA-256 values, rejects missing/corrupt/symlinked checkpoints, blocks the Python download function, bounds file size/duration/runtime, and saves transcript text as a new linked Media Library asset. The openai-whisper package and model weights are not installed on this machine, so the provider is intentionally not yet operational. No package or model was downloaded.
+- **Docling:** the existing Docling Serve v1 provider was verified by its focused compatibility tests; no duplicate parser was added.
+- **Stagehand:** source review confirms its SDK requires a CDP-connected browser handle and supports a consumer-supplied LLM callback. The current MycoMind Playwright browser is launched without a CDP endpoint, and the Stagehand SDK is not installed. Do not launch a second unguarded browser or replace the current browser until a CDP integration can preserve the same request guards and session state. Package installation remains unperformed.
+
+Phase A is therefore **partially implemented, not complete**. The GROBID and Whisper adapters are coded and locally tested, but service/model prerequisites remain external; Stagehand integration remains pending the guarded CDP bridge.
+
 ### Phase B — platform-wide quality and provider routing
 
 5. **LiteLLM adapter:** add optional API-model providers behind the existing provider router. Keep provider health, explicit user preference, task suitability, per-run budget and compliant cooldown/failover rules in MyCoMind. Do not use multiple accounts to evade quotas or usage limits.

@@ -1,7 +1,7 @@
 import { getResearchReport, listResearchReports } from './research-library';
 import { crawlMediaInput, resolveMediaPreview, openMediaPreview, startTimelineRender } from './media-studio';
 import { searchWeb, searchMedia } from './web-search';
-import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload } from './media-studio';
+import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload, transcribeMediaAsset } from './media-studio';
 import { cancelConversationAgent, recoverInterruptedConversationAgents, runConversationAgent } from './agents/chat-agent';
 import { recoverInterruptedLocalProcesses } from './providers/local-process-manager';
 import { createAgentProfile, getAgentProfile, listAgentProfiles, updateAgentProfile } from './agents/agent-config';
@@ -206,6 +206,11 @@ app.post('/api/browser/close', async c => {
 });
 
 app.get('/api/media/status', c => c.json(getMediaCapabilityStatus()));
+app.post('/api/media/transcribe', async c => {
+  const body=await c.req.json<{assetId?:string;model?:'tiny'|'base'|'small';language?:string;task?:'transcribe'|'translate'}>().catch(()=>({} as {assetId?:string;model?:'tiny'|'base'|'small';language?:string;task?:'transcribe'|'translate'}));
+  try { return c.json(await transcribeMediaAsset(String(body.assetId||''),{model:body.model,language:body.language,task:body.task}),201); }
+  catch(error) { return c.json({error:error instanceof Error?error.message:'Whisper transcription failed.'},422); }
+});
 app.get('/api/media/assets', c => c.json({ assets:listMediaAssets(c.req.query('projectId')||null) }));
 app.get('/api/media/jobs', c => c.json({ jobs:getMediaJobs(c.req.query('projectId')||null) }));
 app.get('/api/media/jobs/:id', c => { const job=getMediaJob(c.req.param('id')); return job?c.json({job}):c.json({error:'Media job not found.'},404); });
