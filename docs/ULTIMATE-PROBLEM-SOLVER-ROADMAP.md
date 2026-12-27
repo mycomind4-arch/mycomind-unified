@@ -776,3 +776,13 @@ The next implementation program is tracked in the exact owner-provided order. A 
 - MycoCommander remains incomplete: broader desktop GUI interaction, host-reboot recovery, OS-level isolation and full end-to-end certification remain open. Native browser and process capabilities do not imply arbitrary desktop control.
 - Root TypeScript typecheck passed after adding the deletion tool and provider allowlist entries; full regression is running separately. The identity check is not an atomic filesystem transaction and does not eliminate concurrent filesystem races.
 - Full regression completed: 70 files, 353 tests passed (single worker), including native process supervision and deletion tests. Commit 6bf79e9 pushed successfully; broader MycoCommander work remains open.
+
+
+### 2026-12-26 — REA and Skydive source staging
+
+- Shallow-cloned REA (MIT), openSkydive (Apache-2.0) and the network Skydive analyzer (Apache-2.0) under `third_party/research-checkouts/`; pinned exact commit hashes and upstream URLs in the staging manifest.
+- Recorded OpenAI Skydive as a product/architecture reference only because it has no public source checkout. openSkydive is a separate independent implementation, not OpenAI code.
+- Source checkouts are local-only and gitignored due their size. Tracked provenance, license labels, compatibility notes and future integration steps in `docs/THIRD-PARTY-STAGING-REA-SKYDIVES.md`, `third_party/UPSTREAMS.md` and `engines/THIRD-PARTY-CHECKOUTS.md`.
+- Confirmed current Mac is Intel x86_64 / macOS 13.7.8. openSkydive's standard macOS installer targets Apple silicon/macOS 14+; its limited universal Intel build path requires separate evaluation.
+- REA's five declared submodules remain uninitialized. No package dependencies/toolchains were installed, no imported code was executed, no desktop permissions were granted, no network capture was started, and no infrastructure was deployed.
+- This phase stages source for review only; no MycoMind runtime capability is marked integrated or verified. Next: audit REA MCP/evidence contracts, openSkydive desktop-control/safety architecture, and network Skydive's legacy dependencies and deployment constraints before designing isolated adapters.

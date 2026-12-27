@@ -27,3 +27,6 @@ __pycache__/
 
 # Local Python backend state stays in ~/.mycomind, never in the repository.
 backend/data/
+
+# Large upstream research checkouts are local staging only; provenance is tracked in docs.
+third_party/research-checkouts/

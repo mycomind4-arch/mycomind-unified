@@ -95,3 +95,11 @@ Run `node scripts/verify-capability-execution.mjs` after skill, tool or package 
 ## Embedded browser acceptance
 
 The live browser acceptance path uses the existing Playwright-controlled installed Chrome/Chromium. Verify navigation, DOM inspection, screenshot capture, local-page form fill/click, tab creation/switch/close, approved-root downloads, and cleanup against temporary fixtures. Local navigation is allowed only for the exact origin explicitly opened for the current browser session. Browser downloads require an explicit owner-approved read-write root, never overwrite an existing file, and must retain the SSRF protections. Do not weaken those protections to make a test pass. An inventory or unit test alone does not certify browser operation.
+
+
+## REA and Skydive research staging
+- For REA, openSkydive, the network Skydive analyzer, and the OpenAI Skydive product distinction, read `docs/THIRD-PARTY-STAGING-REA-SKYDIVES.md` before any integration work.
+- Local source checkouts live under `third_party/research-checkouts/` and are intentionally gitignored due their size. Exact upstream URLs, commits, licenses and status are recorded in `third_party/UPSTREAMS.md` and `engines/THIRD-PARTY-CHECKOUTS.md`.
+- OpenAI Skydive is a closed product; openSkydive is an independent Apache-2.0 open-source implementation, not OpenAI source or an affiliated project.
+- Treat network Skydive as a legacy candidate pending dependency, maintenance and security review. Do not deploy privileged probes or capture traffic without explicit owner approval.
+- Do not initialize REA submodules, install toolchains/dependencies, run imported code, grant desktop permissions or connect any of these candidates to production until the specific action is reviewed and authorized.

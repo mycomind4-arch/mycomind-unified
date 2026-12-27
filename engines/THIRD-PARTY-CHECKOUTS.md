@@ -44,3 +44,16 @@ Generated from local Git checkouts on 2026-12-18 before retiring the legacy `Sta
 - License: MIT; each extracted package retains its upstream LICENSE and attribution.
 - Migrated packages: `packages/geospatial-core-engine`, `packages/geojson-geometry-engine`, `packages/share-link-engine`, `packages/weather-effects-engine`, `packages/rate-limit-engine`, `packages/screen-clustering-engine`, `packages/scene-playback-engine`, and `packages/scene-document-engine`.
 - The extraction intentionally excludes the upstream application, providers, datasets, imagery and user interface. Screen clustering requires projected points and KDBush; scene playback is not a recorder/editor; scene documents are validated/serialized but not rendered.
+
+
+## Additional local research staging (2026-12-26)
+
+The following upstream repositories were shallow-cloned locally for evaluation. They are not production dependencies and their source directories are excluded from the parent Git repository; commit pins and rationale are tracked in `docs/THIRD-PARTY-STAGING-REA-SKYDIVES.md`.
+
+| Local checkout | Upstream | Pinned commit | License | Treatment |
+|---|---|---|---|---|
+| `third_party/research-checkouts/rea` | https://github.com/morluto/rea.git | `7055e9ba3ca57471f6218c3b239921e98d5a3a2b` | MIT | Research only; five submodules not initialized |
+| `third_party/research-checkouts/openSkydive` | https://github.com/ThinkFlowLab/openSkydive.git | `aebbb8bfa3df700e635a6a9fbc0bc65882646840` | Apache-2.0 | Research only; open-source alternative, not OpenAI code |
+| `third_party/research-checkouts/skydive-network` | https://github.com/skydive-project/skydive.git | `a4452f21475423ba507db191901357fec8ac98fe` | Apache-2.0 | Research only; legacy network analyzer candidate |
+
+OpenAI Skydive has no public source checkout; only its public product announcement is recorded as a reference. No dependencies were installed and no upstream code was executed.
