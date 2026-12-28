@@ -45,6 +45,56 @@ async function connectGateway(projectId: string, taskHandoffId?: string) {
 }
 
 describe('MCP plugin manager and shared local gateway', () => {
+  it('supplies OS-default temporary-directory variables when the server environment omits them', () => {
+    const standard = ['TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL', 'GITHUB_TOKEN'] as const;
+    const previous = Object.fromEntries(standard.map(key => [key, process.env[key]])) as Record<typeof standard[number], string | undefined>;
+    try {
+      delete process.env.TEMP;
+      delete process.env.TMP;
+      delete process.env.TMPDIR;
+      for (const key of ['LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL', 'GITHUB_TOKEN']) delete process.env[key];
+      const env = manager.pluginProcessEnvironment([...standard]);
+      expect(env.TEMP).toBe(tmpdir());
+      expect(env.TMP).toBe(tmpdir());
+      expect(env.TMPDIR).toBe(tmpdir());
+      expect(env.GITHUB_TOKEN).toBeUndefined();
+    } finally {
+      for (const key of standard) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
+  });
+
+  it('keeps an unavailable optional plugin credential from blocking the native gateway', async () => {
+    const previous = process.env.GITHUB_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    const pluginId = 'optional-credential-' + randomUUID().slice(0, 8);
+    const projectId = 'optional-credential-project-' + randomUUID().slice(0, 8);
+    addProject(projectId);
+    manager.savePlugin({ id: pluginId, name: 'Optional credential test', command: process.execPath, args: ['-e', 'process.exit(0)'], envKeys: ['GITHUB_TOKEN'] });
+    sqlite.prepare('UPDATE plugins SET enabled=1 WHERE id=?').run(pluginId);
+    try {
+      const servers = manager.codexMcpServers(projectId) as Record<string, { env_vars: string[] }>;
+      expect(servers.mycomind_local_gateway).toBeDefined();
+      expect(servers.mycomind_local_gateway.env_vars).not.toContain('GITHUB_TOKEN');
+      expect(servers.mycomind_local_gateway.env_vars).toContain('PATH');
+    } finally {
+      await manager.removePlugin(pluginId);
+      sqlite.prepare('DELETE FROM projects WHERE id=?').run(projectId);
+      if (previous !== undefined) process.env.GITHUB_TOKEN = previous;
+    }
+  });
+
+  it('normalizes project-prefixed workspace context before starting the local gateway', () => {
+    const projectId = 'prefixed-project-' + randomUUID().slice(0, 8);
+    addProject(projectId);
+    const servers = manager.codexMcpServers(`project:${projectId}`) as Record<string, { args: string[] }>;
+    expect(servers.mycomind_local_gateway.args.at(-1)).toBe(projectId);
+    expect(servers.mycomind_local_gateway.args).not.toContain(`project:${projectId}`);
+    sqlite.prepare('DELETE FROM projects WHERE id=?').run(projectId);
+  });
+
   it('exposes one local gateway to Codex rather than individual provider servers', async () => {
     const source = `import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod'; const server = new McpServer({name:'test-server',version:'1.0.0'}); server.registerTool('echo',{description:'Echo input text',inputSchema:{text:z.string()}},async ({text})=>({content:[{type:'text',text}]})); await server.connect(new StdioServerTransport());`;
     const pluginId = 'mcp-test-' + randomUUID().slice(0, 8);

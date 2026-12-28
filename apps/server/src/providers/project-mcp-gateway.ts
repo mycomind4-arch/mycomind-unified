@@ -2,6 +2,7 @@ import { inspectApprovedDeletion } from './local-filesystem';
 import { listNativeDesktopApps, inspectNativeDesktopApp, openNativeDesktopApp, activateNativeDesktopApp, getNativeDesktopAccessibilityStatus, requestNativeDesktopPermissions, inspectNativeDesktopWindowTree, pressNativeDesktopElement, setNativeDesktopElementValue, captureNativeDesktopWindow, raiseNativeDesktopWindow } from './native-desktop-control';
 import { createToolApproval } from '../approval-store';
 import { requestLocalProcessStart, getLocalProcessStatus, listLocalProcesses, stopLocalProcess, type LocalProcessRequest } from './local-process-manager';
+import { startLocalTerminalSession, writeLocalTerminalSession, getLocalTerminalSession, listLocalTerminalSessions, stopLocalTerminalSession } from './local-terminal-sessions';
 import '../config/paths';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer as createHttpServer } from 'node:http';
@@ -607,6 +608,18 @@ const localProcessTools = [
   { name: 'mycomind_local_process_stop', description: 'Request graceful termination of a MycoMind-managed local process and its process group.', inputSchema: { type: 'object', properties: { processId: { type: 'string', minLength: 1 } }, required: ['processId'], additionalProperties: false } }
 ];
 
+const commanderTools = [
+  { name:'mycomind_commander_status', description:'Inspect MycoMind native computer-control readiness: approved local roots, terminal/process capabilities, macOS Accessibility and Screen Recording permissions, and the native desktop control surface. Read-only.', inputSchema:{type:'object',properties:{},additionalProperties:false} }
+];
+
+const terminalSessionTools = [
+  { name: 'mycomind_terminal_session_start', description: 'Start a persistent interactive process session without invoking a shell. Uses an allowlisted executable, argument array and owner-approved read-write workspace. High-risk commands are rejected here and must use the approval-gated process runner. Child processes retain the local user account permissions; this is not an OS sandbox.', inputSchema: { type:'object', properties:{ rootId:{type:'string',minLength:1}, cwd:{type:'string',maxLength:2000}, executable:{type:'string',minLength:1,maxLength:256}, args:{type:'array',items:{type:'string',maxLength:4096},maxItems:100}, reason:{type:'string',minLength:12,maxLength:1000}, timeoutMs:{type:'integer',minimum:1000,maximum:3600000} }, required:['rootId','executable','args','reason'], additionalProperties:false } },
+  { name: 'mycomind_terminal_session_write', description: 'Send bounded stdin to a running MycoMind interactive process session. Does not execute through a shell.', inputSchema: { type:'object', properties:{ sessionId:{type:'string',minLength:1}, input:{type:'string',minLength:1,maxLength:10000} }, required:['sessionId','input'], additionalProperties:false } },
+  { name: 'mycomind_terminal_session_status', description: 'Read the status and recent output of one persistent interactive terminal session.', inputSchema: { type:'object', properties:{ sessionId:{type:'string',minLength:1} }, required:['sessionId'], additionalProperties:false } },
+  { name: 'mycomind_terminal_session_list', description: 'List recent interactive terminal sessions for one approved filesystem root.', inputSchema: { type:'object', properties:{ rootId:{type:'string',minLength:1}, limit:{type:'integer',minimum:1,maximum:100} }, required:['rootId'], additionalProperties:false } },
+  { name: 'mycomind_terminal_session_stop', description: 'Stop one MycoMind-managed interactive terminal session.', inputSchema: { type:'object', properties:{ sessionId:{type:'string',minLength:1} }, required:['sessionId'], additionalProperties:false } }
+];
+
 const workspaceCheckTools = [
   {
     name: 'mycomind_workspace_request_check',
@@ -817,7 +830,7 @@ async function upstream(serverId: string): Promise<Client> {
 }
 
 async function collectMcpToolDescriptors(observedAt: string) {
-  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools,
+  const nativeTools = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools, ...terminalSessionTools, ...commanderTools,
     ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []),
     ...(taskHandoffId ? taskHandoffTools : []), ...capabilityDiscoveryTools];
   const descriptors = describeMcpTools('mycomind-local-gateway', 'MycoMind Native Gateway', nativeTools.map(tool => ({ ...tool, risk: classifyConnectedToolRisk(tool.name, tool.description || '') })), 'local', observedAt);
@@ -995,7 +1008,7 @@ async function main() {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     aliases.clear();
-    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
+    const tools: Array<{ name: string; description: string; inputSchema: any }> = [...filesystemTools, ...documentTools, ...memoryTools, ...webTools, ...researchTools, ...reasoningTools, ...browserTools, ...securityWorkbenchTools, ...nativeDesktopTools, ...localProcessTools, ...terminalSessionTools, ...commanderTools, ...capabilityDiscoveryTools, ...(workspaceContext === 'self' || workspaceContext.startsWith('conversation:') ? workspaceCheckTools : []), ...(taskHandoffId ? taskHandoffTools : [])];
     // MycoMind's native filesystem tools are always available; operations are constrained by owner-approved roots.
     // Every enabled/connected local plugin is included. There are no per-project grants.
     for (const plugin of getEnabledPluginRuntimeConfigurations()) {
@@ -1105,6 +1118,45 @@ async function main() {
       } catch (error) {
         audit('mycomind-native-desktop', request.params.name, 'failed', Date.now() - started, 'DESKTOP_OPERATION_REJECTED');
         return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Native desktop operation failed.' }], isError: true };
+      }
+    }
+    if (request.params.name === 'mycomind_commander_status') {
+      try {
+        const [desktop] = await Promise.all([getNativeDesktopAccessibilityStatus()]);
+        const roots = listApprovedFilesystemRoots();
+        const result = {
+          name:'MycoCommander', mode:'native-local', desktopCommanderDependency:false,
+          capabilities:{ filesystem:roots.length>0, terminalProcesses:true, interactiveTerminalSessions:true, applicationInventory:true, windowInspection:desktop.accessibilityTrusted===true, screenshots:desktop.screenCaptureTrusted===true, approvedGuiInput:desktop.accessibilityTrusted===true },
+          permissions:{ accessibility:desktop.accessibilityTrusted===true, screenRecording:desktop.screenCaptureTrusted===true },
+          approvedRoots:roots.map(root=>({id:root.id,path:root.path,access:root.access})),
+          toolFamilies:['mycomind_filesystem_*','mycomind_local_process_*','mycomind_terminal_session_*','mycomind_desktop_*'],
+          limitations:['Native process execution inherits the logged-in macOS user permissions; approved-root validation is not an OS sandbox.','Interactive sessions are in-memory processes with persisted history; server restarts mark them interrupted rather than resuming or signaling stale PIDs.','High-risk commands must use the approval-gated local process runner, not interactive sessions.']
+        };
+        return {content:[{type:'text',text:JSON.stringify(result,null,2)}]};
+      } catch (error) {
+        return {content:[{type:'text',text:error instanceof Error?error.message:'MycoCommander status unavailable.'}],isError:true};
+      }
+    }
+    if (request.params.name.startsWith('mycomind_terminal_session_')) {
+      try {
+        const args = (request.params.arguments || {}) as Record<string, unknown>;
+        let result: unknown;
+        if (request.params.name === 'mycomind_terminal_session_start') {
+          result = await startLocalTerminalSession(args as unknown as LocalProcessRequest);
+        } else if (request.params.name === 'mycomind_terminal_session_write') {
+          result = writeLocalTerminalSession(String(args.sessionId || ''), String(args.input || ''));
+        } else if (request.params.name === 'mycomind_terminal_session_status') {
+          result = getLocalTerminalSession(String(args.sessionId || ''));
+        } else if (request.params.name === 'mycomind_terminal_session_list') {
+          result = listLocalTerminalSessions(String(args.rootId || ''), Number(args.limit || 30));
+        } else if (request.params.name === 'mycomind_terminal_session_stop') {
+          result = stopLocalTerminalSession(String(args.sessionId || ''));
+        } else {
+          throw new Error('Unknown terminal session operation.');
+        }
+        return { content: [{ type:'text', text:JSON.stringify(result,null,2) }] };
+      } catch (error) {
+        return { content: [{ type:'text', text:error instanceof Error ? error.message : 'Terminal session operation failed.' }], isError:true };
       }
     }
     if (request.params.name.startsWith('mycomind_local_process_')) {

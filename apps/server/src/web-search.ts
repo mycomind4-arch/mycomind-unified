@@ -130,7 +130,16 @@ function searx(base: string, category = 'general'): Provider {
     return (data.results ?? []).map((x:any)=>({title:clean(x.title || ''),url:x.url,snippet:clean(x.content || ''),source:'SearXNG'}));
   }};
 }
-export function fuseWebResults(groups: readonly RawHit[][], limit = 30): WebHit[] {
+function queryRelevance(hit: Pick<WebHit, 'title' | 'snippet'>, query: string): number {
+  const terms = [...new Set(query.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])];
+  if (!terms.length) return 0;
+  const titleTerms = new Set(hit.title.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+  const snippetTerms = new Set(hit.snippet.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+  const weightedMatches = terms.reduce((total, term) => total + (titleTerms.has(term) ? 3 : snippetTerms.has(term) ? 1 : 0), 0);
+  return weightedMatches / (terms.length * 3);
+}
+
+export function fuseWebResults(groups: readonly RawHit[][], limit = 30, query = ''): WebHit[] {
   const hits = new Map<string, WebHit>();
   for (const group of groups) {
     const seen = new Set<string>();
@@ -141,7 +150,10 @@ export function fuseWebResults(groups: readonly RawHit[][], limit = 30): WebHit[
       else hits.set(url,{...hit,url,score});
     });
   }
-  return [...hits.values()].sort((a,b)=>b.score-a.score || a.title.localeCompare(b.title)).slice(0,limit);
+  return [...hits.values()]
+    .map(hit => query.trim() ? { ...hit, score: hit.score * (1 + 4 * queryRelevance(hit, query)) } : hit)
+    .sort((a,b)=>b.score-a.score || a.title.localeCompare(b.title))
+    .slice(0,limit);
 }
 export async function searchWeb(query: string, page = 1) {
   page = Math.max(1, Math.min(50, Math.floor(page) || 1));
@@ -153,7 +165,7 @@ export async function searchWeb(query: string, page = 1) {
     try { return {name:p.name, hits:await p.search(q,AbortSignal.timeout(12000),page), error:null as string|null}; }
     catch (error) { return {name:p.name,hits:[] as RawHit[],error:(error instanceof Error ? error.message : 'Provider request failed').slice(0,180)}; }
   }));
-  return { results:fuseWebResults(outcomes.map(x=>x.hits)), providers:outcomes.map(x=>({name:x.name,count:x.hits.length,status:x.error?'unavailable':x.hits.length?'ok':'no_results',...(x.error?{error:x.error}:{})})) };
+  return { results:fuseWebResults(outcomes.map(x=>x.hits),30,q), providers:outcomes.map(x=>({name:x.name,count:x.hits.length,status:x.error?'unavailable':x.hits.length?'ok':'no_results',...(x.error?{error:x.error}:{})})) };
 }
 
 export type MediaHit = { title: string; url: string; preview: string; source: string; duration?: string; published?: string; provider?: string; downloadUrl?: string; license?: string; licenseUrl?: string; creator?: string; creatorUrl?: string; attribution?: string };

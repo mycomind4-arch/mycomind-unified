@@ -1,3 +1,4 @@
+import { buildWorkspaceHandoffContext } from './workspace-handoffs';
 import './config/paths';
 import { buildProjectEnvironmentContext } from './agent-environment';
 import { assembleAgentContext, createAgentContextSections } from './agent-context';
@@ -230,6 +231,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       reasoningPolicy: reasoningInstructions,
       environmentKind: 'project'
     });
+    contextSections.push({ id: 'workspace-handoffs', title: 'Cross-workspace mission handoffs', source: 'native project-scoped workspace handoffs', content: buildWorkspaceHandoffContext(project.id, null), priority: 95, maxChars: 4500 });
     let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 32_000 }).text;
     const activeHandoffId = taskHandoffByRun.get(id);
     if (mode === 'codex') {

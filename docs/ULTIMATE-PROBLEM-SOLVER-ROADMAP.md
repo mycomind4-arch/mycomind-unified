@@ -1,7 +1,7 @@
 # MycoMind Ultimate Problem Solver — Operating Mandate & Roadmap
 
 **Status:** Living engineering directive
-**Last audited:** 2026-12-26
+**Last audited:** 2026-12-27
 **Repository:** MyCoMind-Unified
 **Branch:** main
 
@@ -60,6 +60,7 @@ The following is a repository-level inventory, not a claim that every component 
 | Media | Image/video search, yt-dlp, FFmpeg, thumbnails, conversion and trimming | Implemented in parts; end-to-end media workflow needs verification |
 | Book Studio | Native editor, import/export, PDF tooling and manuscript workflows | Shared MCDF import/IndexedDB persistence; visible PDF editor with text-object editing, undo/redo, preview and export; focused tests pass. Browser E2E and bidirectional manuscript sync remain open |
 | Other studios | Marketing, Soundscape, Video, Image and adaptive workspaces | Existing; verify each complete workflow |
+| Workspace Registry and Contract | Shared versioned registry in `packages/shared/src/workspace-contract.ts`; main launcher, task-intent selection and `GET /api/workspaces` consume it | Implemented in code; ten real launcher targets declared. Structural context validation is tested; durable cross-workspace context/artifact handoff and full studio E2E remain open |
 | App building | Project builder, templates, previews and verification | Implemented; broaden end-to-end certification |
 | Git/deployment | Checkpoints, guarded rollback and GitHub integration | Implemented; validate full release path |
 | Document intelligence | Existing PDF engine plus extracted document-intelligence, security and packet engines; nine native document tools | MCDF ZIP archive and shared PDF import integrated; Book Studio uses shared importer; arbitrary object editing/rendering, redaction, live providers and browser E2E remain incomplete |
@@ -881,7 +882,7 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 ### 2026-12-26 — MCDF editing, rendering and visible Book Studio workflow
 
-- Reconnected to MacBook-Pro-3 and resumed in `~/Projects/MyCoMind-Unified`. Rechecked `AGENTS.md`, architecture decisions, capability inventory, build roadmap, master engineering directive, this roadmap, and the owner handoff `~/Desktop/plan.pdf` before continuing. The device connection briefly reported online while command execution was unavailable; a later `REMOTE_OK` process confirmed local command access.
+- Reconnected to local macOS host and resumed in `~/Projects/MyCoMind-Unified`. Rechecked `AGENTS.md`, architecture decisions, capability inventory, build roadmap, master engineering directive, this roadmap, and the owner handoff `~/Desktop/plan.pdf` before continuing. The device connection briefly reported online while command execution was unavailable; a later `REMOTE_OK` process confirmed local command access.
 - Re-inspected the dirty working tree before edits. Preserved all concurrent application, provider, native desktop/MycoCommander, database, capability-genome, UI and documentation changes. No reset, merge, delete, commit, push or deploy.
 - Implemented typed MCDF edit operations for text runs, element bounds, insertion/removal/replacement, text layout, stacking order, form values, page geometry and document metadata. Generic typed insert/replace covers image, path, shape and annotation element variants. Operations carry inverse records, content hashes and revision ancestry; undo/redo verifies expected before/after content; transactions return no partially committed document on failure; stale snapshots are rejected.
 - Added a PDF renderer that loads a copy of the immutable source PDF, validates every declared asset's identity/length/SHA-256, overlays supported text/image/vector/shape/form/annotation content, applies metadata and returns output/source hashes plus explicit warnings. The original source bytes are not modified.
@@ -894,4 +895,15 @@ The next implementation program is tracked in the exact owner-provided order. A 
 
 ### 2026-12-27 — Native desktop live acceptance
 
-Added scripts/acceptance-native-desktop.mjs and npm run test:acceptance:desktop. On MacBook-Pro-3, 14/14 live checks passed through the native wrapper using a disposable TextEdit fixture. Initial fixture click hit the close button; corrected the fixture coordinate and reran successfully. Accessibility and Screen Recording both reported granted. See docs/MYCOCOMMANDER-ACCEPTANCE-2026-12-27.md for scope. This does not certify all applications or the full agent-to-tool path.
+Added scripts/acceptance-native-desktop.mjs and npm run test:acceptance:desktop. On local macOS host, 14/14 live checks passed through the native wrapper using a disposable TextEdit fixture. Initial fixture click hit the close button; corrected the fixture coordinate and reran successfully. Accessibility and Screen Recording both reported granted. See docs/MYCOCOMMANDER-ACCEPTANCE-2026-12-27.md for scope. This does not certify all applications or the full agent-to-tool path.
+
+### 2026-12-27 — Central Workspace Registry and versioned Workspace Contract
+
+- Added `packages/shared/src/workspace-contract.ts` as the shared source of truth for ten existing launcher workspaces: Browser, Book Studio, Image & Video Studio, Marketing, Soundscape, Web Research, Component Library, Development Workspace, Security Workbench and Live Project Preview.
+- Each definition includes stable identity, purpose, actual launch target, readiness classification, intent triggers, capabilities, required inputs, outputs, permissions, agent actions, verification criteria, persistence and activation policy. Readiness is explicitly metadata, not live health certification.
+- The shared agent-context assembler now injects only task-relevant workspace contract sections into both conversation and project-run prompts; unrelated workspace contracts are omitted by relevance gating.
+- Added versioned `WorkspaceContextEnvelope` and runtime structural validation for registered workspace IDs, mission/project/conversation scope, objective, lifecycle, artifacts, decisions and timestamp. Context validation does not grant permissions.
+- Replaced the main workspace picker's hard-coded list with registry-driven entries; added project-required gating, active workspace persistence and registry-backed task-intent selection.
+- Exposed the same catalogue through local `GET /api/workspaces`.
+- Verification: workspace contract/intent tests 8/8; server API suite 18/18 including registry endpoint; agent-context suite 6/6; combined focused run 32/32; root TypeScript typecheck and production build passed. Full serial regression: 83/85 suites and 447/448 tests passed. One unrelated in-flight agent-team-bridge profile-selection assertion remains failing; the ChatGPT-browser cleanup-hook timeout passed on focused rerun. Live launcher browser acceptance remains pending.
+- Remaining: pass validated workspace context envelopes through actual coordinator/specialist handoffs; persist artifacts and workspace state across restarts; connect more studio-specific agent actions to their execution paths; verify all launcher destinations in a live browser journey.

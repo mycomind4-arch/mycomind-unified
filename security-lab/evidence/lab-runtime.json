@@ -1,0 +1,76 @@
+{
+  "capturedAt": "2026-12-27",
+  "dockerEngineVersion": "28.1.1",
+  "network": {
+    "name": "mycomind-security-assessment",
+    "driver": "bridge",
+    "internal": true,
+    "attachable": false,
+    "containers": [
+      "<redacted-container-id>",
+      "<redacted-container-id>"
+    ]
+  },
+  "containers": [
+    {
+      "name": "mycomind-security-vulnerable",
+      "image": "mycomind-security-lab:local",
+      "state": "running",
+      "exitCode": 0,
+      "portBindings": {
+        "8080/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "18080"
+          }
+        ],
+        "8443/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "18443"
+          }
+        ]
+      },
+      "readOnlyRootfs": true,
+      "capDrop": [
+        "ALL"
+      ],
+      "securityOptions": [
+        "no-new-privileges:true"
+      ],
+      "memoryBytes": 268435456,
+      "nanoCpus": 500000000,
+      "pidsLimit": 128
+    },
+    {
+      "name": "mycomind-security-known-good",
+      "image": "mycomind-security-lab:local",
+      "state": "running",
+      "exitCode": 0,
+      "portBindings": {
+        "8080/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "18081"
+          }
+        ],
+        "8443/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "18444"
+          }
+        ]
+      },
+      "readOnlyRootfs": true,
+      "capDrop": [
+        "ALL"
+      ],
+      "securityOptions": [
+        "no-new-privileges:true"
+      ],
+      "memoryBytes": 268435456,
+      "nanoCpus": 500000000,
+      "pidsLimit": 128
+    }
+  ]
+}

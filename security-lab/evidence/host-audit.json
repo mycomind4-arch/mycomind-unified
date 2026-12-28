@@ -1,0 +1,27 @@
+{
+  "tool": "Lynis 3.1.7",
+  "mode": "audit system --pentest --quick --no-colors",
+  "privilege": "unprivileged user",
+  "status": "partial",
+  "hardeningIndex": "not emitted in pentest mode",
+  "runs": [
+    {
+      "id": "initial",
+      "status": "interrupted-during-server-reload",
+      "warnings": 0,
+      "suggestions": 7,
+      "report": "host-audit-report.dat",
+      "log": "host-audit.log"
+    },
+    {
+      "id": "retry",
+      "status": "partial-timeout",
+      "warnings": 1,
+      "suggestions": 12,
+      "report": "host-audit-partial-report.dat",
+      "log": "host-audit-partial.log",
+      "timeoutSeconds": 120
+    }
+  ],
+  "notes": "Neither run is represented as a complete host audit. The adapter timeout was increased to 240 seconds after these attempts."
+}

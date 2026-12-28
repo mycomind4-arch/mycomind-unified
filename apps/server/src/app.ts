@@ -1,5 +1,9 @@
 import { getResearchReport, listResearchReports } from './research-library';
 import { crawlMediaInput, resolveMediaPreview, openMediaPreview, startTimelineRender } from './media-studio';
+import { saveWorkspaceHandoff, listWorkspaceHandoffs } from './workspace-handoffs';
+import { getWorkspaceMission, listWorkspaceMissions } from './workspace-mission-orchestrator';
+import { listMissionArtifacts, listMissionTaskExecutions } from './workspace-mission-runtime';
+import { WORKSPACE_CONTRACT_VERSION, WORKSPACE_REGISTRY } from '../../../packages/shared/src/workspace-contract';
 import { searchWeb, searchMedia } from './web-search';
 import { cancelMediaJob, resumeMediaJob, getCachedThumbnail, getMediaAsset, getMediaBinary, getMediaCapabilityStatus, getMediaJob, getMediaJobs, importLocalMediaFile, listMediaAssets, startMediaDownload, startMediaEdit, startStockImageDownload, transcribeMediaAsset } from './media-studio';
 import { cancelConversationAgent, recoverInterruptedConversationAgents, runConversationAgent } from './agents/chat-agent';
@@ -32,11 +36,13 @@ import { buildAgentImprovementSignals, getAgentPerformanceSummary, listAgentRunM
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth, GOOGLE_REDIRECT_URI } from './google-drive-auth';
 import { resolveSseCursor } from './sse-cursor';
 import { callSecurityWorkbenchTool } from './providers/security-workbench';
+import { approveSecurityLabScope, listSecurityAuthorizations, revokeSecurityAuthorization, securityAuthorizationEvents } from './providers/security-authorization';
 import { connectLiteLLM, disconnectLiteLLM, litellmStatus } from './providers/litellm-gateway';
 import { listApprovedFilesystemRoots, grantApprovedFilesystemRoot, revokeApprovedFilesystemRoot } from './providers/local-filesystem';
 import { approveAndExecute, cancelApprovedProcess, getApprovals, rejectApproval } from './approval-manager';
 import { connectCloudflareWorkersAI, completeCloudflareWorkersAIChat, completeCloudflareWorkersAIChatTurn, disconnectCloudflareWorkersAI, connectOpenRouter, completeOpenRouterChat, createConversation, disconnectOpenRouter, getConversation, listConversationMessages, listConversations, listOpenRouterModels, providerStatus, renameConversationFromFirstMessage, saveConversationMessage, searchConversations } from './ai-provider';
 import { polishChapterLocally } from './book-polish';
+import { buildBookStudioAgentContext, getBookStudioBook, listBookStudioBooks, syncBookStudioBooks } from './book-studio-bridge';
 import { isLocalOllamaReady } from './agents/ollama-local';
 import { createScheduledTask, listScheduledTasks, cancelScheduledTask, listTaskNotifications, markTaskNotificationRead } from './scheduler';
 import { listAgentHeartbeatNotifications, markAgentHeartbeatNotificationRead, runAgentHeartbeat } from './agent-heartbeat';
@@ -130,10 +136,23 @@ app.get('/api/security/status', async c => {
   try { return c.json(await callSecurityWorkbenchTool('mycomind_security_status', {})); }
   catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Security status unavailable.' }, 500); }
 });
+app.get('/api/security/authorizations', c => c.json({ authorizations: listSecurityAuthorizations() }));
+app.post('/api/security/authorizations', async c => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  try { return c.json({ authorization: approveSecurityLabScope(body) }, 201); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Security authorization was rejected.' }, 400); }
+});
+app.post('/api/security/authorizations/:id/revoke', c => {
+  try { return c.json(revokeSecurityAuthorization(c.req.param('id'))); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not revoke authorization.' }, 400); }
+});
+app.get('/api/security/events', c => c.json({ events: securityAuthorizationEvents() }));
+
 app.post('/api/security/:action', async c => {
   const actions: Record<string,string> = {
     inventory:'mycomind_security_host_inventory', scan:'mycomind_security_scan_code', site:'mycomind_security_inspect_site',
-    nmap:'mycomind_security_nmap_scan', capture:'mycomind_security_packet_capture', browserOpen:'mycomind_security_browser_open',
+    nmap:'mycomind_security_nmap_scan', testssl:'mycomind_security_testssl_scan', dependency_scan:'mycomind_security_dependency_scan', host_audit:'mycomind_security_host_audit',
+    capture:'mycomind_security_packet_capture', browserOpen:'mycomind_security_browser_open',
     browserInspect:'mycomind_security_browser_inspect', browserScreenshot:'mycomind_security_browser_screenshot', browserClose:'mycomind_security_browser_close'
   };
   const tool = actions[c.req.param('action')];
@@ -378,6 +397,29 @@ function readAppSettings() {
   } catch { return defaultAppSettings; }
 }
 app.get('/api/settings', (c) => c.json({ settings: readAppSettings(), workspacePath: projectsRoot, googleRedirectUri: GOOGLE_REDIRECT_URI }));
+app.get('/api/workspaces', (c) => c.json({ contractVersion: WORKSPACE_CONTRACT_VERSION, workspaces: WORKSPACE_REGISTRY }));
+app.get('/api/workspace-handoffs', (c) => {
+  const projectId = c.req.query('projectId');
+  if (!projectId) return c.json({ error: 'projectId is required' }, 400);
+  return c.json({ handoffs: listWorkspaceHandoffs(projectId, c.req.query('conversationId')) });
+});
+app.post('/api/workspace-handoffs', async (c) => {
+  try {
+    const body = await c.req.json();
+    return c.json({ handoff: saveWorkspaceHandoff(body.sourceWorkspace, body.targetWorkspace, body.context) }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Invalid handoff' }, 400); }
+});
+app.get('/api/workspace-missions', (c) => {
+  const projectId = c.req.query('projectId');
+  if (!projectId) return c.json({ error: 'projectId is required' }, 400);
+  const missions = listWorkspaceMissions(projectId, Number(c.req.query('limit') || 20));
+  return c.json({ missions: missions.map(mission => ({ ...mission, artifacts: listMissionArtifacts(mission.id), executions: listMissionTaskExecutions(mission.id) })) });
+});
+app.get('/api/workspace-missions/:id', (c) => {
+  const mission = getWorkspaceMission(c.req.param('id'));
+  return mission ? c.json({ mission, artifacts: listMissionArtifacts(mission.id), executions: listMissionTaskExecutions(mission.id) }) : c.json({ error: 'Workspace mission not found.' }, 404);
+});
+
 app.put('/api/settings', async (c) => {
   const body = await c.req.json<{ settings?: Record<string, any> }>().catch((): { settings?: Record<string, any> } => ({}));
   const input = body.settings || {};
@@ -809,6 +851,21 @@ app.patch('/api/agents/:id/operator/experiments/:experimentId', async (c) => {
     const experiment = updateBusinessExperimentStatus(c.req.param('id'), c.req.param('experimentId'), String(body.status || ''), body.ownerConfirmed === true);
     return experiment ? c.json({ experiment }) : c.json({ error: 'Business experiment not found.' }, 404);
   } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not update experiment status.' }, 400); }
+});
+
+app.get('/api/book-studio/books', (c) => c.json({ books: listBookStudioBooks() }));
+app.get('/api/book-studio/books/:id', (c) => {
+  const book = getBookStudioBook(c.req.param('id'));
+  return book ? c.json({ book }) : c.json({ error: 'Book not found in the synced Book Studio library.' }, 404);
+});
+app.put('/api/book-studio/books/sync', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  try {
+    const result = syncBookStudioBooks(body.books, body.deletedIds);
+    return c.json(result);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Book Studio sync failed.' }, 400);
+  }
 });
 
 app.get('/api/agents', (c) => c.json({ agents: listAgentProfiles(true) }));

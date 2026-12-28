@@ -14,6 +14,7 @@ DIMENSIONS = {
     "verification": ("test", "verify", "qa", "review", "validate", "benchmark", "security"),
     "content": ("write", "document", "report", "summarize", "presentation", "spreadsheet"),
     "data": ("dataset", "records", "documents", "files", "repositories", "repos", "websites", "pages", "competitors", "products"),
+    "publishing": ("book", "books", "manuscript", "manuscripts", "publishing", "publish", "portfolio", "kdp", "epub", "isbn", "cover", "typeset"),
 }
 BULK = re.compile(r"\b(\d{2,}|many|multiple|all|every|across|batch|bulk)\b", re.I)
 
@@ -40,7 +41,8 @@ def plan_swarm(task: str) -> dict[str, Any]:
         'implementation': ('mycomind_developer', 'Developer', 'Own one isolated implementation workstream and add focused tests.'),
         'verification': ('mycomind_qa_reviewer', 'QA Reviewer', 'Independently inspect acceptance criteria, behavior and regressions without editing.'),
         'content': ('mycomind_content_strategist', 'Content Strategist', 'Structure the requested written deliverable and verify claims against supplied evidence.'),
-        'data': ('mycomind_library_curator', 'Library Curator', 'Find compatible reusable packages, datasets and source assets; report provenance and constraints.')
+        'data': ('mycomind_library_curator', 'Library Curator', 'Find compatible reusable packages, datasets and source assets; report provenance and constraints.'),
+        'publishing': ('mycomind_publishing_manager', 'Publishing Manager', 'Coordinate manuscript preparation, production validation and portfolio handoff.')
     }
     suggested_specialists = [
         {'agent': specialist_map[dimension][0], 'name': specialist_map[dimension][1], 'workstream': dimension, 'objective': specialist_map[dimension][2]}
@@ -48,7 +50,9 @@ def plan_swarm(task: str) -> dict[str, Any]:
     ]
     if 'security' in intent_text or 'permission' in intent_text or 'credential' in intent_text:
         suggested_specialists.append({'agent': 'mycomind_security_reviewer', 'name': 'Security Reviewer', 'workstream': 'security', 'objective': 'Independently review trust boundaries, secrets, authorization and unsafe execution.'})
-    if complexity <= 1 and not bulk:
+    if "publishing" in matched:
+        cap, mode = 5, "publishing-swarm"
+    elif complexity <= 1 and not bulk:
         cap, mode = 1, "single-agent"
     elif complexity <= 2:
         cap, mode = 2, "small-parallel"

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "scope": [
+    "apps/server/src",
+    "apps/web/src",
+    "packages"
+  ],
+  "secretScanner": "Gitleaks 8.30.1",
+  "misconfigurationScanner": "Trivy 0.77.0 (misconfig,secret only)",
+  "gitleaks": [
+    {
+      "target": "apps/server/src",
+      "file": "apps/server/src/agent-cognition.test.ts",
+      "line": 15,
+      "rule": "generic-api-key",
+      "classification": "false-positive-test-fixture",
+      "reason": "Unit test deliberately embeds a fake key-like value to verify credential redaction. No real credential value is included in this evidence."
+    },
+    {
+      "target": "packages",
+      "file": "packages/component-foundry/sources/github/graphiti/upstream/.github/secret_scanning.yml",
+      "line": 7,
+      "rule": "generic-api-key",
+      "classification": "false-positive-comment",
+      "reason": "Commented configuration/example line; no assigned value."
+    },
+    {
+      "target": "packages",
+      "file": "packages/component-foundry/sources/github/graphiti/upstream/graphiti_core/telemetry/telemetry.py",
+      "line": 18,
+      "rule": "generic-api-key",
+      "classification": "needs-owner-verification",
+      "reason": "Vendored upstream PostHog analytics project token candidate (47 characters). Treat as potentially public client telemetry token, not a confirmed secret; verify with upstream/source owner before any rotation or disclosure."
+    },
+    {
+      "target": "packages",
+      "file": "packages/component-foundry/sources/github/graphiti/upstream/mcp_server/.env.example",
+      "line": 37,
+      "rule": "generic-api-key",
+      "classification": "false-positive-empty-example",
+      "reason": "Commented FALKORDB_PASSWORD example with no value."
+    },
+    {
+      "target": "packages",
+      "file": "packages/veritio-evidence-engine/src/__tests__/risk.test.ts",
+      "line": 394,
+      "rule": "generic-api-key",
+      "classification": "false-positive-test-identifier",
+      "reason": "Idempotency-key hash test identifier, not a credential."
+    }
+  ],
+  "trivy": [
+    {
+      "target": "packages/component-foundry/sources/github/graphiti/upstream/Dockerfile",
+      "id": "DS-0026",
+      "severity": "LOW",
+      "finding": "No HEALTHCHECK defined",
+      "classification": "vendored-upstream-remediation"
+    },
+    {
+      "target": "packages/component-foundry/sources/github/graphiti/upstream/mcp_server/docker/Dockerfile",
+      "id": "DS-0001",
+      "severity": "MEDIUM",
+      "finding": "Mutable latest image tag",
+      "classification": "vendored-upstream-remediation"
+    },
+    {
+      "target": "packages/component-foundry/sources/github/graphiti/upstream/mcp_server/docker/Dockerfile",
+      "id": "DS-0002",
+      "severity": "HIGH",
+      "finding": "Container image runs as root",
+      "classification": "vendored-upstream-remediation"
+    },
+    {
+      "target": "packages/component-foundry/sources/github/graphiti/upstream/mcp_server/docker/Dockerfile.standalone",
+      "id": "DS-0002",
+      "severity": "HIGH",
+      "finding": "Container image runs as root",
+      "classification": "vendored-upstream-remediation"
+    }
+  ],
+  "vulnerabilityScanning": {
+    "status": "blocked",
+    "reason": "Grype 0.124.0 has no local vulnerability database; Trivy reports that its first-run vulnerability DB cannot be skipped. No CVE scan result is claimed."
+  }
+}

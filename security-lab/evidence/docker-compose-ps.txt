@@ -1,0 +1,3 @@
+NAME                           IMAGE                         COMMAND                  SERVICE          CREATED          STATUS          PORTS
+mycomind-security-known-good   mycomind-security-lab:local   "docker-entrypoint.s…"   known-good-web   40 minutes ago   Up 40 minutes
+mycomind-security-vulnerable   mycomind-security-lab:local   "docker-entrypoint.s…"   vulnerable-web   40 minutes ago   Up 40 minutes

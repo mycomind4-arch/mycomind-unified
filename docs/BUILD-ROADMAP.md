@@ -465,6 +465,15 @@ Acceptance: the specialist can safely inspect owner-authorized systems and appli
 - Verification: 13 focused tests passed across backend routing and search UI; TypeScript typecheck and Vite build passed.
 
 
+### 2026-12-27 — Central Workspace Registry and Contract
+
+- Added a shared, versioned registry for the ten existing workspace launcher targets, including capability declarations, inputs/outputs, permissions, agent actions, verification criteria, persistence and activation policy.
+- Main launcher now reads from the registry; task-intent routing selects a registry entry; project-required workspaces are gated; active workspace selection persists locally.
+- Added local `GET /api/workspaces` and a runtime-validated context envelope. Validation is structural only and does not authorize tools or filesystem access.
+- The shared agent-context assembler now adds only the relevant workspace contract to both conversation and project-run prompts, based on task intent.
+- Verification: 8 workspace-contract tests + 18 local API tests + 6 agent-context tests passed (32/32); root TypeScript typecheck and production build passed. Full serial regression was 83/85 suites and 447/448 tests; the remaining assertion is in the independently modified agent-team-bridge profile-selection path. The separate ChatGPT-browser cleanup timeout passed on isolated rerun. Browser interaction acceptance pending.
+- Still open: durable cross-workspace handoff/artifact persistence and full end-to-end studio operation certification.
+
 ### 2026-12-26 — Project-scoped capability memory
 
 - Restricted verified capability-learning retrieval to the active project. General chat and project-agnostic prompt-pack search no longer expose other projects' task summaries or reusable file paths.

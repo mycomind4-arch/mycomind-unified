@@ -1,5 +1,5 @@
 /** Provider-independent policy for bounded, task-specific specialist work. */
-export type AgentTaskClass = 'simple' | 'research' | 'implementation' | 'review' | 'deep-research';
+export type AgentTaskClass = 'simple' | 'research' | 'implementation' | 'review' | 'publishing' | 'deep-research';
 export type AgentModelProfile = { model: string; modelSelection: 'owner-profile' | 'economical-config' | 'quality-config' | 'default'; reasoningEffort: 'low' | 'medium' | 'high'; maxConcurrentAgents: number; timeoutMs: number; maxSpecialists: number };
 
 const MODEL_DEFAULT = 'gpt-6-luna';
@@ -14,6 +14,9 @@ export function classifyAgentTask(prompt: string, researchMode = false): AgentTa
   // request that also says "test it" is still implementation work.
   if (/\b(build|implement|code|refactor|fix|debug|integrate|develop|create|make|design|generate|write|produce|update|revise|repair)\b/.test(intentValue)
     && /\b(website|web site|webpage|web page|landing page|homepage|home page|site|app|application|software|component|interface|frontend|front end|ui|dashboard|feature|workflow|api|endpoint|script|program|tool|project|page|prototype|design system|bug|issue|error|security)\b/.test(intentValue)) return 'implementation';
+  const hasBookOrPortfolioTarget = /\b(book|books|manuscript|manuscripts|publishing|publish|kdp|epub|portfolio)\b/.test(intentValue);
+  const hasPublishingAction = /\b(prepare|make|finish|polish|edit|proofread|format|publish|produce|revise|update|complete|audit|validate|review|rebuild)\b/.test(intentValue);
+  if (hasBookOrPortfolioTarget && hasPublishingAction) return 'publishing';
   const hasResearchIntent = /\b(research|compare|investigate|sources|market analysis|competitors)\b/.test(intentValue);
   const hasReviewIntent = /\b(review|audit|inspect|qa|security|critique)\b/.test(intentValue);
   if (hasResearchIntent && !hasReviewIntent) return 'research';
@@ -35,6 +38,7 @@ export function resolveAgentModelProfile(args: {
     research: { concurrency: 3, specialists: 3, timeout: 15 * 60_000, reasoning: 'medium' },
     implementation: { concurrency: 2, specialists: 2, timeout: 15 * 60_000, reasoning: 'medium' },
     review: { concurrency: 2, specialists: 2, timeout: 10 * 60_000, reasoning: 'medium' },
+    publishing: { concurrency: 5, specialists: 5, timeout: MAX_TIMEOUT_MS, reasoning: 'high' },
     'deep-research': { concurrency: 6, specialists: 6, timeout: MAX_TIMEOUT_MS, reasoning: 'high' }
   };
   const limit = limits[args.taskClass];

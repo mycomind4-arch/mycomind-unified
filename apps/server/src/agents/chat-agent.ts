@@ -1,13 +1,16 @@
+import { buildWorkspaceHandoffContext } from '../workspace-handoffs';
+import { buildWorkspaceMissionTaskPrompt, createWorkspaceMission, getWorkspaceMission, heartbeatWorkspaceMissionTask, listWorkspaceMissions, MissionCapabilityUnavailableError, planWorkspaceMission, recordWorkspaceMissionVerification, runWorkspaceMission } from '../workspace-mission-orchestrator';
+import { getMissionArtifactContext, getMissionTaskSession, listMissionArtifacts, listMissionTaskExecutions, registerMissionArtifacts, resolveMissionSpecialist, saveMissionTaskSession, startMissionTaskExecution, heartbeatMissionTaskExecution, finishMissionTaskExecution as finishMissionExecutionRecord, verifyMissionArtifacts } from '../workspace-mission-runtime';
 import { mkdir } from 'node:fs/promises';
 import { buildProjectEnvironmentContext } from '../agent-environment';
-import { assembleAgentContext, createAgentContextSections } from '../agent-context';
+import { assembleAgentContext, createAgentContextSections, createWorkspaceTaskSection } from '../agent-context';
 import { resolve } from 'node:path';
 import { sqlite } from '../db';
 import { listConversationMessages, saveConversationMessage } from '../ai-provider';
 import { getApprovals } from '../approval-manager';
 import { runCodingAgentWithFailover } from './provider-router';
 import { getActiveAntigravityAccountEnvironment, getActiveAntigravitySessionKey } from './antigravity-accounts';
-import { getProviderCooldown, type CodingProvider } from './provider-health';
+import type { CodingProvider } from './provider-health';
 import { prepareAgentTeam } from '../agent-team-bridge';
 import { buildDurableMemoryContext, buildTaskHandoffContext, createTaskHandoff, recordTaskHandoffEvent, updateTaskHandoff, listTaskHandoffs, saveDurableMemory, saveExplicitOwnerInstruction } from '../continuity-memory';
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity, publishConversationFailure } from '../conversation-activity';
@@ -23,6 +26,7 @@ import { finishAgentRun, recordAgentRunEvent, startAgentRun } from '../agent-per
 import { runAgentWorkflow } from '../agent-workflow';
 import { verifyProject } from '../verification-manager';
 import { runBoundedRepairLoop } from '../repair-loop';
+import { buildBookStudioAgentContext } from '../book-studio-bridge';
 
 const activeConversations = new Set<string>();
 const activeConversationControllers = new Map<string, AbortController>();
@@ -134,6 +138,13 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       reasoningPolicy: reasoningInstructions,
       environmentKind: 'project'
     });
+    const selectedWorkspaceContext = createWorkspaceTaskSection(prompt);
+    if (selectedWorkspaceContext) contextSections.push(selectedWorkspaceContext);
+    if (taskClass === 'publishing') contextSections.push({
+      id: 'book-studio-library', title: 'Book Studio manuscript catalogue and read API',
+      source: 'MyCoMind local Book Studio library mirror', content: buildBookStudioAgentContext(),
+      priority: 97, maxChars: 12_000
+    });
     contextSections.push({
       id: 'registered-project-access', title: 'Registered projects and filesystem access',
       source: 'MycoMind local project registry and explicit filesystem grants',
@@ -166,6 +177,11 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     const previousTask = resumeIntent ? listTaskHandoffs({ workspaceType: 'conversation', workspaceId: id, limit: 30 }).find(task => ['active','paused','blocked','failed'].includes(task.status)) : undefined;
     const handoff = createTaskHandoff({ workspaceType: 'conversation', workspaceId: id, title: prompt.replace(/\s+/g, ' ').slice(0, 180), objective: prompt, resumedFrom: previousTask?.id });
     taskHandoffId = handoff.id;
+    const workspaceMissionPlan = planWorkspaceMission(prompt);
+    const resumableMission = resumeIntent
+      ? listWorkspaceMissions(project.id, 30).find(mission => mission.conversationId === id && ['active', 'awaiting_verification', 'failed', 'blocked', 'paused'].includes(mission.status))
+      : undefined;
+    let workspaceMissionId: string | null = resumableMission?.id || null;
     // Explicit remember/save requests and topic-avoidance instructions become
     // confirmed global preferences, so they remain available in later chats.
     saveExplicitOwnerInstruction(prompt, `conversation:${id}`);
@@ -185,13 +201,25 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
     });
     let coordinatedPrompt = '';
     const prepareCoordinatedPrompt = async () => {
-      let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
+      contextSections.push({ id: 'workspace-handoffs', title: 'Cross-workspace mission handoffs', source: 'native project-scoped workspace handoffs', content: buildWorkspaceHandoffContext(project.id, id), priority: 95, maxChars: 4500 });
+      if (!workspaceMissionId && workspaceMissionPlan) {
+        const mission = createWorkspaceMission({ runId: agentRunId || handoff.id, projectId: project.id, conversationId: id, objective: prompt, tasks: workspaceMissionPlan });
+        workspaceMissionId = mission.id;
+      }
+      if (workspaceMissionId) {
+        const mission = getWorkspaceMission(workspaceMissionId);
+        if (mission) contextSections.push({
+          id: 'workspace-mission-plan', title: 'Persistent cross-workspace execution plan',
+          source: 'SQLite-backed workspace mission orchestrator', priority: 99, maxChars: 6500,
+          content: JSON.stringify({ missionId: mission.id, status: mission.status, objective: mission.objective, tasks: mission.tasks.map(task => ({ id: task.id, workspaceId: task.workspaceId, title: task.title, objective: task.objective, dependsOn: task.dependsOn, status: task.status, attempts: task.attempts, result: task.result?.slice(0, 1200) })) })
+        });
+      }
+    let continuityContext = assembleAgentContext(contextSections, { query: prompt, maxChars: 34_000 }).text;
       coordinatedPrompt = [continuityContext, 'CURRENT USER TASK\n' + prompt].filter(Boolean).join('\n\n');
 
-      if (agentRuntimeProfile.maxSpecialists > 0) {
+      if (agentRuntimeProfile.maxSpecialists > 0 || workspaceMissionId) {
         try {
-          const materializeCodexProfiles = activeProvider === 'codex' && !getProviderCooldown('codex');
-          const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: agentRuntimeProfile.maxSpecialists, materialize: materializeCodexProfiles });
+          const team = await prepareAgentTeam(root, prompt, { activeAgentId: agentProfile?.id, maxSpecialists: Math.max(1, agentRuntimeProfile.maxSpecialists), materialize: true });
           maxConcurrentAgents = Math.min(maxConcurrentAgents, Math.max(1, Math.floor(team.plan.max_concurrent_agents || 1)));
           // Add team-only sources to the shared context policy without replacing
           // the profile, memory, skills or current-task context.
@@ -280,9 +308,23 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
       },
       verify: async () => {
         if (taskClass !== 'implementation') {
-          return {
+          if (!workspaceMissionId) return {
             status: 'unverified' as const,
             summary: `No independent verifier is configured for task class "${taskClass}". Response delivery is not evidence of objective completion.`
+          };
+          const mission = getWorkspaceMission(workspaceMissionId);
+          const artifactCheck = await verifyMissionArtifacts(workspaceMissionId, root);
+          const executions = listMissionTaskExecutions(workspaceMissionId) as Array<{ taskId: string; status: string; executionMode: string; agentRole: string }>;
+          const latestExecutions = [...new Map(executions.map(item => [item.taskId, item])).values()];
+          const allSpecialistsRan = Boolean(mission && latestExecutions.length === mission.tasks.length && latestExecutions.every(item => item.status === 'completed' && item.executionMode === 'native-specialist'));
+          const qaTasks = mission?.tasks.filter(task => /quality assurance|acceptance testing|delivery verification/i.test(task.title)) || [];
+          const independentQaRan = qaTasks.length > 0 && qaTasks.every(task => latestExecutions.some(item => item.taskId === task.id && item.status === 'completed' && item.executionMode === 'native-specialist'));
+          const status = artifactCheck.status === 'failed' ? 'failed' as const
+            : artifactCheck.status === 'verified' && allSpecialistsRan && independentQaRan ? 'verified' as const : 'unverified' as const;
+          return {
+            status,
+            summary: artifactCheck.summary + ' Specialist delegation: ' + (allSpecialistsRan ? 'all stages completed through native specialist sessions.' : 'one or more stages did not confirm native specialist execution.') + ' Independent QA stage: ' + (independentQaRan ? 'completed by a separate specialist.' : 'not independently confirmed.'),
+            evidence: artifactCheck.evidence
           };
         }
         const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
@@ -326,49 +368,255 @@ export async function runConversationAgent(id: string, prompt: string, model?: s
         const verification = result.verification;
         const failed = verification.checks.filter(check => check.status === 'failed');
         const passed = verification.checks.filter(check => check.status === 'passed');
+        const evidence: Array<{ kind: string; description: string; reference?: string }> = verification.checks.map(check => ({
+          kind: 'project-check',
+          description: `${check.name}: ${check.status} — ${check.summary}`,
+          reference: latestVerificationId
+        }));
+        let missionGate = '';
+        let missionGateStatus: 'verified' | 'unverified' | 'failed' = result.stopReason === 'verified' ? 'verified' : 'failed';
+        if (workspaceMissionId) {
+          const mission = getWorkspaceMission(workspaceMissionId);
+          const artifactCheck = await verifyMissionArtifacts(workspaceMissionId, root);
+          const executions = listMissionTaskExecutions(workspaceMissionId) as Array<{ taskId: string; status: string; executionMode: string }>;
+          const latestExecutions = [...new Map(executions.map(item => [item.taskId, item])).values()];
+          const allSpecialistsRan = Boolean(mission && latestExecutions.length === mission.tasks.length && latestExecutions.every(item => item.status === 'completed' && item.executionMode === 'native-specialist'));
+          const qaTasks = mission?.tasks.filter(task => /quality assurance|acceptance testing|delivery verification/i.test(task.title)) || [];
+          const independentQaRan = qaTasks.length > 0 && qaTasks.every(task => latestExecutions.some(item => item.taskId === task.id && item.status === 'completed' && item.executionMode === 'native-specialist'));
+          missionGateStatus = artifactCheck.status === 'failed' ? 'failed'
+            : result.stopReason !== 'verified' ? 'failed'
+              : artifactCheck.status === 'verified' && allSpecialistsRan && independentQaRan ? 'verified' : 'unverified';
+          missionGate = ' Mission artifact check: ' + artifactCheck.summary + ' Native specialist coverage: ' + (allSpecialistsRan ? 'complete.' : 'incomplete or unconfirmed.') + ' Independent QA: ' + (independentQaRan ? 'confirmed.' : 'not confirmed.');
+          evidence.push(...artifactCheck.evidence);
+        }
+        const status = missionGateStatus;
         const summary = `Project verification ${verification.status}; repair attempts: ${result.attempts}; stop reason: ${result.stopReason}. ${passed.length} checks passed, ${failed.length} failed. ` +
-          verification.checks.map(check => `${check.name}: ${check.status} — ${check.summary}`).join(' | ').slice(0, 1500);
-        return {
-          status: result.stopReason === 'verified' ? 'verified' as const : 'failed' as const,
-          summary,
-          evidence: verification.checks.map(check => ({
-            kind: 'project-check',
-            description: `${check.name}: ${check.status} — ${check.summary}`,
-            reference: latestVerificationId
-          }))
-        };
+          verification.checks.map(check => `${check.name}: ${check.status} — ${check.summary}`).join(' | ').slice(0, 1500) + missionGate;
+        return { status, summary, evidence };
       },
       execute: async passPrompt => {
-        const passMessages: string[] = [];
-        for await (const event of runCodingAgentWithFailover({
-          prompt: passPrompt,
-          workingDirectory: root,
-          preferredProvider: activeProvider,
-          getSessionId,
-          signal: controller.signal,
-          onSessionId: saveSessionId,
-          onProviderChange: selectProvider,
-          selectedModel: agentRuntimeProfile.model,
-          workspaceContext: `project:${project.id}`,
-          agentOptions: {
-            maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
-            reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
-            researchMode, allowLocalFallback: activeProvider === 'ollama'
-          },
-          antigravityAccountEnvironment
-        })) {
-          if (event.kind === 'message_partial') {
-            publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
-            continue;
+        const executeProviderPrompt = async (providerPrompt: string): Promise<string> => {
+          const passMessages: string[] = [];
+          for await (const event of runCodingAgentWithFailover({
+            prompt: providerPrompt,
+            workingDirectory: root,
+            preferredProvider: activeProvider,
+            getSessionId,
+            signal: controller.signal,
+            onSessionId: saveSessionId,
+            onProviderChange: selectProvider,
+            selectedModel: agentRuntimeProfile.model,
+            workspaceContext: `project:${project.id}`,
+            agentOptions: {
+              maxConcurrentAgents, maxSpecialists: agentRuntimeProfile.maxSpecialists, timeoutMs: agentRuntimeProfile.timeoutMs,
+              reasoningEffort: agentRuntimeProfile.reasoningEffort, model: agentRuntimeProfile.model, taskClass, taskHandoffId: handoff.id,
+              researchMode, allowLocalFallback: activeProvider === 'ollama'
+            },
+            antigravityAccountEnvironment
+          })) {
+            if (event.kind === 'message_partial') {
+              publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
+              continue;
+            }
+            if (agentRunId) recordAgentRunEvent(agentRunId, event);
+            publishConversationActivity(id, event);
+            if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
+            if (event.kind === 'message' && event.payload.text.trim()) passMessages.push(event.payload.text.trim());
           }
-          if (agentRunId) recordAgentRunEvent(agentRunId, event);
-          publishConversationActivity(id, event);
-          if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
-          if (event.kind === 'message' && event.payload.text.trim()) passMessages.push(event.payload.text.trim());
-        }
-        return passMessages.join('\n\n').trim();
+          return passMessages.join('\n\n').trim();
+        };
+        if (!workspaceMissionId) return executeProviderPrompt(passPrompt);
+        const mission = await runWorkspaceMission({
+          missionId: workspaceMissionId,
+          recoverRunning: Boolean(resumableMission),
+          maxConcurrency: Math.max(1, Math.min(2, maxConcurrentAgents)),
+          execute: async (task, priorResults) => {
+            const assignment = resolveMissionSpecialist(task);
+            if (!assignment) {
+              throw new MissionCapabilityUnavailableError(
+                `No executable specialist is registered for workspace "${task.workspaceId}" (task: ${task.title}). The available workforce has no media-production specialist for this task; no substitute agent will be invented.`
+              );
+            }
+            const specialistProvider = assignment.preferredProvider !== 'auto' ? assignment.preferredProvider : activeProvider;
+            const taskClassForStage = classifyAgentTask(task.objective, task.workspaceId === 'web-research');
+            const executionId = startMissionTaskExecution({
+              missionId: workspaceMissionId!,
+              taskId: task.id,
+              attempt: task.attempts,
+              assignment,
+              provider: specialistProvider
+            });
+            heartbeatWorkspaceMissionTask(task.id, executionId);
+            let taskProvider: CodingProvider = specialistProvider as CodingProvider;
+            let taskSessionId: string | null = null;
+            const taskRunId = startAgentRun({
+              agentId: assignment.agentId,
+              conversationId: id,
+              provider: taskProvider,
+              model: assignment.model || agentRuntimeProfile.model,
+              taskClass: taskClassForStage,
+              maxConcurrentAgents: 1,
+              maxSpecialists: 1
+            });
+            const heartbeatTimer = setInterval(() => {
+              heartbeatMissionTaskExecution(executionId);
+              heartbeatWorkspaceMissionTask(task.id, executionId);
+            }, 20_000);
+            const passMessages: string[] = [];
+            const changedPaths: string[] = [];
+            let specialistCompleted = false;
+            const nativeAgentName = assignment.source === 'native-roster'
+              ? assignment.agentId
+              : 'mycomind_' + assignment.agentId;
+            const normalizedExpected = [assignment.agentId, assignment.role, assignment.name, nativeAgentName]
+              .map(value => value.toLowerCase().replace(/[^a-z0-9]/g, ''));
+            publishConversationActivity(id, {
+              kind: 'message',
+              payload: { text: `Dispatching ${assignment.name} · ${task.workspaceId} · ${task.title} · independent task session.` }
+            });
+            try {
+              const taskPrompt = [
+                buildWorkspaceMissionTaskPrompt(passPrompt, prompt, task, priorResults),
+                'ASSIGNED EXECUTABLE SPECIALIST',
+                'Native specialist identity: ' + nativeAgentName,
+                'Specialist name: ' + assignment.name,
+                'Specialist role: ' + assignment.role,
+                'Specialist mandate: ' + assignment.systemPrompt,
+                'Assigned skills: ' + (assignment.skills.join(', ') || 'use only capabilities available in this runtime'),
+                'Assigned engines: ' + (assignment.engines.join(', ') || 'use only engines verified in this runtime'),
+                'Declared specialist tool policy: ' + (assignment.toolPolicy ? JSON.stringify(assignment.toolPolicy) : 'inherit parent session policy') + '. Native specialist sessions inherit the parent runtime permissions; this metadata is not an independent sandbox or proof of per-tool enforcement.',
+                'You are the coordinator session dispatching this task. You MUST delegate the assigned work to the named native specialist, wait for its result, and return that specialist result. Do not impersonate the specialist or claim it ran unless the provider reports its actual execution. If native delegation is unavailable, explain the limitation and do not fabricate a specialist report.',
+                getMissionArtifactContext(workspaceMissionId!, task.id),
+                'For every file created or materially updated, include one separate line in the final response exactly as: MYCOMIND_ARTIFACT: relative/path/from/project/root. Only list files that really exist. Do not include deleted files, directories, or guessed paths.',
+                'Respect the existing approval manager and filesystem permissions. No commits, pushes, deployments, publishing, purchases, external messages or destructive actions.'
+              ].join('\n\n');
+              for await (const event of runCodingAgentWithFailover({
+                prompt: taskPrompt,
+                workingDirectory: root,
+                preferredProvider: taskProvider,
+                getSessionId: provider => getMissionTaskSession(task.id, provider),
+                signal: controller.signal,
+                onSessionId: (provider, sessionId) => {
+                  taskSessionId = sessionId;
+                  saveMissionTaskSession(task.id, provider, sessionId);
+                },
+                onProviderChange: (provider, reason) => {
+                  taskProvider = provider;
+                  publishConversationActivity(id, {
+                    kind: 'message',
+                    payload: { text: reason ? `Mission specialist provider fallback: ${provider} · ${reason}` : `Mission specialist provider: ${provider}.` }
+                  });
+                },
+                selectedModel: assignment.model || agentRuntimeProfile.model,
+                workspaceContext: `project:${project.id};mission:${workspaceMissionId};task:${task.id};workspace:${task.workspaceId}`,
+                agentOptions: {
+                  maxConcurrentAgents: 1,
+                  maxSpecialists: 1,
+                  timeoutMs: assignment.timeoutMs,
+                  reasoningEffort: assignment.reasoningEffort,
+                  model: assignment.model || agentRuntimeProfile.model,
+                  taskClass: taskClassForStage,
+                  taskHandoffId: handoff.id,
+                  researchMode: taskClassForStage === 'research' || task.workspaceId === 'web-research',
+                  requireSpecialistRuntime: true
+                },
+                antigravityAccountEnvironment
+              })) {
+                heartbeatMissionTaskExecution(executionId, event);
+                heartbeatWorkspaceMissionTask(task.id, executionId);
+                recordAgentRunEvent(taskRunId, event);
+                if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, event.kind, event.payload);
+                if (event.kind === 'agent_activity' && Array.isArray(event.payload.agents)) {
+                  for (const agent of event.payload.agents) {
+                    const identity = [agent.name, agent.role, agent.id].map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+                    if (identity.some(value => normalizedExpected.some(expected => expected.length > 3 && (value.includes(expected) || expected.includes(value))))) {
+                      if (agent.status === 'completed') specialistCompleted = true;
+                    }
+                  }
+                }
+                if (event.kind === 'file_change' && Array.isArray(event.payload.changes)) {
+                  for (const change of event.payload.changes) if (typeof change.path === 'string') changedPaths.push(change.path);
+                }
+                if (event.kind === 'message_partial') {
+                  publishConversationActivity(id, { kind: 'assistant.delta', payload: { text: event.payload.text } });
+                  continue;
+                }
+                publishConversationActivity(id, event);
+                if (event.kind === 'message' && event.payload.text.trim()) passMessages.push(event.payload.text.trim());
+              }
+              const response = passMessages.join('\n\n').trim();
+              if (!response) throw new Error('The specialist task returned no final response.');
+              const manifestPaths = [...response.matchAll(/^MYCOMIND_ARTIFACT:\s*(.+)\s*$/gmi)].map(match => match[1].trim());
+              const artifacts = await registerMissionArtifacts({
+                missionId: workspaceMissionId!,
+                taskId: task.id,
+                workspaceId: task.workspaceId,
+                producingAgentId: assignment.agentId,
+                projectRoot: root,
+                candidates: [...changedPaths, ...manifestPaths]
+              });
+              const executionMode = specialistCompleted ? 'native-specialist' as const : 'coordinator-fallback' as const;
+              const executionNote = specialistCompleted
+                ? `Native specialist ${assignment.name} reported completion.`
+                : `No completed native specialist event for ${assignment.name} was observed; this output is recorded as coordinator fallback, not specialist completion.`;
+              finishMissionExecutionRecord({
+                executionId, status: 'completed', executionMode, provider: taskProvider, sessionId: taskSessionId
+              });
+              finishAgentRun(taskRunId, {
+                status: 'succeeded', provider: taskProvider, model: assignment.model || agentRuntimeProfile.model,
+                durationMs: Date.now() - Date.parse(task.startedAt || new Date().toISOString())
+              });
+              const artifactNote = artifacts.length
+                ? 'Verified actual artifact files: ' + artifacts.map(item => item.path + ' (' + item.sizeBytes + ' bytes, sha256 ' + item.sha256.slice(0, 12) + ')').join('; ')
+                : 'No actual file artifacts were confirmed for this task; its text result is not treated as a file deliverable.';
+              return `Execution: ${executionMode}. Agent: ${assignment.name} (${assignment.agentId}). Provider: ${taskProvider}. ${executionNote} ${artifactNote}\n\n${response}`;
+            } catch (error) {
+              const message = error instanceof Error ? error.message : 'Unknown specialist execution error.';
+              finishMissionExecutionRecord({
+                executionId,
+                status: controller.signal.aborted ? 'interrupted' : 'failed',
+                executionMode: 'failed',
+                provider: taskProvider,
+                sessionId: taskSessionId,
+                error: message
+              });
+              finishAgentRun(taskRunId, {
+                status: controller.signal.aborted ? 'cancelled' : 'failed',
+                provider: taskProvider,
+                model: assignment.model || agentRuntimeProfile.model,
+                durationMs: Date.now() - Date.parse(task.startedAt || new Date().toISOString()),
+                error: message
+              });
+              throw error;
+            } finally {
+              clearInterval(heartbeatTimer);
+            }
+          },
+          onTask: (task, stage) => {
+            const current = workspaceMissionId ? getWorkspaceMission(workspaceMissionId) : null;
+            const completed = current?.tasks.filter(item => item.status === 'completed').length || 0;
+            const total = current?.tasks.length || 0;
+            const message = 'Mission ' + (workspaceMissionId || '').slice(0, 8) + ' · ' + completed + '/' + total + ' stages complete · ' +
+              task.workspaceId + ' — ' + task.title + ' · ' + stage +
+              (stage === 'failed' || stage === 'blocked' ? ' — ' + (task.error || 'unknown blocker') : '');
+            publishConversationActivity(id, { kind: 'message', payload: { text: message } });
+            if (taskHandoffId) recordTaskHandoffEvent(taskHandoffId, 'workspace.mission.task.' + stage, { missionId: workspaceMissionId, taskId: task.id, workspaceId: task.workspaceId, title: task.title, error: task.error || null });
+          }
+        });
+        if (mission.status !== 'awaiting_verification' && mission.status !== 'verified') throw new Error('Workspace mission did not reach verification. Status: ' + mission.status + '. Remaining tasks: ' + mission.tasks.filter(task => task.status !== 'completed').map(task => task.title + ' [' + task.status + ']' + (task.error ? ': ' + task.error : '')).join(', '));
+        const executions = listMissionTaskExecutions(mission.id) as Array<{ agentName: string; agentId: string; provider: string; executionMode: string; toolCalls: number; filesChanged: number }>;
+        const artifacts = listMissionArtifacts(mission.id);
+        return mission.tasks.map(task => '## ' + task.title + ' (' + task.workspaceId + ')\n' + (task.result || ''))
+          .concat([
+            '## Actual specialist execution evidence\n' + executions.map(item => `- ${item.agentName} (${item.agentId}) · ${item.provider} · ${item.executionMode} · ${item.toolCalls} tool calls · ${item.filesChanged} file changes`).join('\n'),
+            '## Verified file artifacts\n' + (artifacts.length ? artifacts.map(item => `- ${item.path} · ${item.sizeBytes} bytes · ${item.sha256}`).join('\n') : 'No actual file artifacts were confirmed.')
+          ]).join('\n\n');
       }
     });
+    if (workspaceMissionId) {
+      const mission = recordWorkspaceMissionVerification(workspaceMissionId, workflowResult.verification.status === 'not_applicable' ? 'unverified' : workflowResult.verification.status, workflowResult.verification.summary);
+      publishConversationActivity(id, { kind: 'message', payload: { text: 'Mission verification: ' + mission.verificationStatus + ' — ' + mission.verificationSummary.slice(0, 700) } });
+    }
     const answer = workflowResult.answer;
     if (!answer) throw new Error('The agent completed without a final response, including after one recovery attempt. No completion is being claimed.');
     const verificationLabel = workflowResult.verification.status === 'verified' ? 'independently verified' : workflowResult.verification.status === 'failed' ? 'verification failed' : workflowResult.verification.status === 'not_applicable' ? 'verification not applicable' : 'not independently verified';

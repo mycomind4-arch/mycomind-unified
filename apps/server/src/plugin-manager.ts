@@ -6,7 +6,7 @@ import { sqlite } from './db';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { clearGoogleDriveCredentials } from './google-drive-auth';
 
 type PluginRow = { id: string; name: string; command: string; args_json: string; env_keys_json: string; enabled: number; created_at: string };
@@ -38,11 +38,21 @@ function rows(): PluginRow[] { return sqlite.prepare('SELECT * FROM plugins ORDE
 export function pluginProcessEnvironment(keys: string[]): Record<string, string> {
   const base = getDefaultEnvironment();
   const env: Record<string, string> = {};
-  for (const key of ['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL']) if (process.env[key]) env[key] = process.env[key]!;
+  const standardEnvironment = new Set(['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL']);
+  const optionalEnvironment = new Set(['TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'USER', 'LOGNAME', 'SHELL', 'GITHUB_TOKEN']);
+  for (const key of standardEnvironment) {
+    const value = process.env[key] || base[key] || (['TMPDIR', 'TEMP', 'TMP'].includes(key) ? tmpdir() : undefined);
+    if (value) env[key] = value;
+  }
   for (const key of keys) {
     if (!/^[A-Z_][A-Z0-9_]*$/i.test(key)) throw new Error(`Invalid environment variable name: ${key}`);
-    const value = process.env[key];
-    if (!value) throw new Error(`Environment variable ${key} is not set in MycoMind's server environment.`);
+    // Never resurrect an intentionally absent credential from the SDK's cached
+    // default environment. Plugin-specific secrets must exist in process.env.
+    const value = process.env[key] || (standardEnvironment.has(key) ? base[key] : undefined) || (['TMPDIR', 'TEMP', 'TMP'].includes(key) ? tmpdir() : undefined);
+    if (!value) {
+      if (optionalEnvironment.has(key)) continue;
+      throw new Error(`Environment variable ${key} is not set in MycoMind's server environment.`);
+    }
     env[key] = value;
   }
   return { ...base, ...env };
@@ -177,12 +187,21 @@ export function codexMcpServers(workspaceContext: string, taskHandoffId?: string
   const connectedPlugins = rows().filter(item => item.enabled);
   const envVars = new Set(['PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL','MYCOMIND_HOME','MYCOMIND_SELF_WORKSPACE','MYCOMIND_DB_PATH','MYCOMIND_PROJECTS_ROOT','MYCOMIND_PROJECT_PATH','MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_APPROVAL_DB','MYCOMIND_PUBLIC_DIR']);
   for (const row of connectedPlugins) for (const key of JSON.parse(row.env_keys_json) as string[]) envVars.add(key);
+  // A stale optional plugin credential must not prevent the native gateway from
+  // starting. The gateway will attempt OS-keyring/CLI recovery itself; if a
+  // plugin still lacks its required credential, that one upstream is reported
+  // unavailable while native filesystem/process/browser/desktop tools remain live.
+  const defaults = getDefaultEnvironment();
+  const coreEnvironment = new Set(['PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL','MYCOMIND_HOME','MYCOMIND_SELF_WORKSPACE','MYCOMIND_DB_PATH','MYCOMIND_PROJECTS_ROOT','MYCOMIND_PROJECT_PATH','MYCOMIND_LIBRARY_ROOT','MYCOMIND_LIBRARY_INDEX','MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_APPROVAL_DB','MYCOMIND_PUBLIC_DIR']);
+  const optionalStandard = new Set(['TMPDIR','TEMP','TMP','LANG','LC_ALL','USER','LOGNAME','SHELL']);
+  const availableEnvVars = [...envVars].filter(key => Boolean(process.env[key] || (coreEnvironment.has(key) && defaults[key]) || optionalStandard.has(key)));
   const gatewayScript = resolve(projectRoot, 'apps/server/src/providers/project-mcp-gateway.ts');
+  const gatewayWorkspaceContext = workspaceContext.startsWith('project:') ? workspaceContext.slice('project:'.length) : workspaceContext;
   return {
     mycomind_local_gateway: {
       command: process.execPath,
-      args: [tsxCli, gatewayScript, workspaceContext, ...(taskHandoffId ? [taskHandoffId] : [])],
-      env_vars: [...envVars]
+      args: [tsxCli, gatewayScript, gatewayWorkspaceContext, ...(taskHandoffId ? [taskHandoffId] : [])],
+      env_vars: availableEnvVars
     }
   };
 }

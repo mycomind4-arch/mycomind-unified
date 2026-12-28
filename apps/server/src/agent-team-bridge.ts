@@ -84,11 +84,14 @@ export async function listAgentRoleMetadata(): Promise<Array<{ name: string; tit
  * left untouched. These are prompts/configuration, not separate permission sandboxes.
  */
 const ROLE_WORKSTREAMS: Record<string, string[]> = {
-  research: ['research'],
+  research: ['research', 'publishing'],
   developer: ['implementation'],
-  reviewer: ['verification', 'security'],
+  reviewer: ['verification', 'publishing', 'security'],
   creative: ['content'],
   specialist: ['data'],
+  editorial: ['publishing', 'content'],
+  production: ['publishing', 'data'],
+  portfolio: ['publishing', 'content'],
   business: ['research', 'data']
 };
 const PROFILE_STOP_WORDS = new Set(['the','and','for','with','from','that','this','into','about','agent','agents','specialist','specialists','mycomind','expert','assistant','system','work']);
@@ -124,7 +127,7 @@ export function selectRelevantAgentProfiles(
     const matchedDescription = [...profileTokens(profile.description)].filter(token => taskWords.has(token)).length;
     const matchedSkills = profile.skills.reduce((count, skill) => count + ([...profileTokens(skill)].some(token => taskWords.has(token)) ? 1 : 0), 0);
     const matchedEngines = profile.engines.reduce((count, engine) => count + ([...profileTokens(engine)].some(token => taskWords.has(token)) ? 1 : 0), 0);
-    const score = matchedWorkstreams.length * 100 + matchedName * 14 + matchedSkills * 18 + matchedEngines * 12 + matchedDescription * 4;
+    const score = matchedWorkstreams.length * 100 + matchedName * 14 + matchedSkills * 18 + matchedEngines * 12 + matchedDescription * 6;
     if (score < 16) return [];
     return [{ profile, score, matchedWorkstreams: matchedWorkstreams.length }];
   }).sort((a, b) => b.score - a.score || b.matchedWorkstreams - a.matchedWorkstreams || a.profile.name.localeCompare(b.profile.name));

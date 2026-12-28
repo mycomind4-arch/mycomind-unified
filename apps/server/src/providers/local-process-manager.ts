@@ -100,7 +100,7 @@ async function resolveExecutable(input: string, root: string): Promise<string> {
   throw new Error(`Executable "${name}" was not found in PATH.`);
 }
 
-async function validateRequest(input: LocalProcessRequest) {
+export async function validateLocalProcessRequest(input: LocalProcessRequest) {
   const reason = String(input.reason || '').trim();
   if (reason.length < 12 || reason.length > 1000) throw new Error('Explain why this local process is needed in 12–1000 characters.');
   const root = listApprovedFilesystemRoots().find(item => item.id === input.rootId);
@@ -286,7 +286,7 @@ async function verifySupervisorOwnershipOrCompletion(supervisorPid: number, proc
   return false;
 }
 
-async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>, options: { approvalId?: string; conversationId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
+async function startValidated(input: Awaited<ReturnType<typeof validateLocalProcessRequest>>, options: { approvalId?: string; conversationId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
   const processId = randomUUID();
   const startedMs = Date.now();
   const startedAt = new Date(startedMs).toISOString();
@@ -333,12 +333,12 @@ async function startValidated(input: Awaited<ReturnType<typeof validateRequest>>
 }
 
 export async function startLocalProcess(input: LocalProcessRequest, options: { approvalId?: string; onComplete?: (snapshot: LocalProcessSnapshot) => void } = {}) {
-  const validated = await validateRequest(input);
+  const validated = await validateLocalProcessRequest(input);
   return startValidated(validated, options);
 }
 
 export async function requestLocalProcessStart(input: LocalProcessRequest, context: { conversationId?: string; projectId?: string } = {}) {
-  const validated = await validateRequest(input);
+  const validated = await validateLocalProcessRequest(input);
   if (validated.risk === 'high') {
     const approval = createToolApproval({ toolName: 'mycomind_local_process_start', risk: 'high', description: `Run ${basename(validated.executable)} ${validated.args.join(' ')}`.slice(0, 1000), reason: validated.reason, args: { ...input, executable: validated.executable, cwd: validated.cwd }, conversationId: context.conversationId, projectId: context.projectId });
     return { status: 'approval_required', approvalId: approval.id, risk: validated.risk, message: 'No process has started. Review and approve this exact command in MycoMind Approvals.' };
@@ -349,7 +349,7 @@ export async function requestLocalProcessStart(input: LocalProcessRequest, conte
 export async function startApprovedLocalProcess(input: LocalProcessRequest, approvalId: string, onComplete: (snapshot: LocalProcessSnapshot) => void) {
   const approval = getToolApproval(approvalId);
   if (!approval || approval.tool_name !== 'mycomind_local_process_start' || approval.status !== 'executing') throw new Error('The local process approval is not in its execution state.');
-  const validated = await validateRequest(input);
+  const validated = await validateLocalProcessRequest(input);
   if (validated.risk !== 'high') throw new Error('The approved command risk changed; request a new approval.');
   return startValidated(validated, { approvalId, conversationId: approval.conversation_id || undefined, onComplete });
 }

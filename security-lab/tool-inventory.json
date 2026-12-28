@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-27",
+  "host": "local macOS host",
+  "repositoryCommit": "c0fa9e6",
+  "tools": [
+    {
+      "name": "Gitleaks",
+      "version": "8.30.1",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "succeeded-source-scan",
+      "notes": "Source scans completed for server, web and shared package source; candidate findings are redacted and classified."
+    },
+    {
+      "name": "Trivy",
+      "version": "0.77.0",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "succeeded-misconfig-secret-only",
+      "notes": "Misconfiguration/secret scans completed on source directories. CVE scanning not run because vulnerability DB is unavailable."
+    },
+    {
+      "name": "Nmap",
+      "version": "7.993",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "blocked-before-network-by-authorization",
+      "notes": "Exact-port TCP connect adapter integrated. Unauthorized request was rejected before any target network operation; no active scan performed."
+    },
+    {
+      "name": "TShark",
+      "version": "4.6.11",
+      "executable": true,
+      "integrated": false,
+      "versionVerified": true,
+      "executionTest": "blocked-disabled-by-policy",
+      "notes": "Binary installed; packet capture remains disabled pending a separate interface-specific approval workflow."
+    },
+    {
+      "name": "Grype",
+      "version": "0.124.0",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "blocked-db-unavailable",
+      "notes": "Native local directory adapter exercised; local vulnerability DB missing/invalid. It refused network update and returned unavailable."
+    },
+    {
+      "name": "Nuclei",
+      "version": "3.11.1",
+      "executable": true,
+      "integrated": false,
+      "versionVerified": true,
+      "executionTest": "not-run",
+      "notes": "Binary installed but no local nuclei-templates corpus found. No template update/download or scan performed."
+    },
+    {
+      "name": "Lynis",
+      "version": "3.1.7",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "partial-timeout",
+      "notes": "Non-privileged audit adapter ran and produced partial reports; one run was interrupted during server reload and a second reached the 120-second limit. One warning and 12 suggestions were present in the second partial report."
+    },
+    {
+      "name": "testssl.sh",
+      "version": "3.2.4",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": true,
+      "executionTest": "blocked-before-network-by-authorization",
+      "notes": "Adapter integrated and version verified. No TLS scan performed before explicit target approval."
+    },
+    {
+      "name": "mitmproxy",
+      "version": null,
+      "executable": false,
+      "integrated": false,
+      "versionVerified": false,
+      "executionTest": "not-applicable",
+      "notes": "Not found at configured paths."
+    },
+    {
+      "name": "Semgrep",
+      "version": null,
+      "executable": false,
+      "integrated": false,
+      "versionVerified": false,
+      "executionTest": "not-applicable",
+      "notes": "Not found at configured paths."
+    },
+    {
+      "name": "Isolated Chromium",
+      "version": "Playwright-managed",
+      "executable": true,
+      "integrated": true,
+      "versionVerified": null,
+      "executionTest": "pending",
+      "notes": "Separate profile and browser adapter present; redirect and DNS-rebinding controls need verification."
+    }
+  ],
+  "rules": {
+    "installedDoesNotMeanIntegrated": true,
+    "integratedDoesNotMeanExecutionTested": true,
+    "noSuccessfulResultsMayBeInferredFromVersionChecks": true
+  },
+  "assessmentNotes": {
+    "networkScanning": "No active target scan performed. Unauthorized Nmap attempt was rejected before network activity. Owner approval is still required for Nmap and testssl against exact 127.0.0.1 lab ports.",
+    "vulnerabilityScanning": "Grype adapter exercised but blocked because local DB is missing/invalid. Trivy vulnerability DB is absent; CVE scanning was not performed.",
+    "wholeRepositoryScan": "Stopped after request timeout; source directories were scanned individually instead.",
+    "falsePositiveHandling": "Scanner results are preserved; test fixtures, commented placeholders and upstream public-token candidates are classified separately.",
+    "hostAudit": "Lynis 3.1.7 non-privileged audit is partially validated. The first run was interrupted during server reload; the second reached the 120-second limit and produced a partial report (1 warning, 12 suggestions). Adapter timeout has since been increased to 240 seconds; no complete audit is claimed."
+  }
+}

@@ -14,6 +14,13 @@ describe('web search', () => {
     expect(results[0].source).toBe('A, B');
     expect(results[0].score).toBeCloseTo(2/61);
   });
+  it('uses query-term relevance to break reciprocal-rank ties in favor of matching sources', () => {
+    const results = fuseWebResults([[
+      { title: 'Breaking coverage from the space desk', url: 'https://example.org/coverage', snippet: 'A general news report.', source: 'A' },
+      { title: 'NASA Artemis mission overview', url: 'https://nasa.gov/artemis', snippet: 'Official mission information.', source: 'B' }
+    ]], 30, 'NASA Artemis');
+    expect(results[0]?.url).toBe('https://nasa.gov/artemis');
+  });
   it('normalizes Wikimedia creator and license metadata for stock-image results', () => {
     const details = mapWikimediaImageMetadata({
       url:'https://upload.wikimedia.org/example/photo.jpg',

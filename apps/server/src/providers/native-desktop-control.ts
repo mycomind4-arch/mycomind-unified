@@ -100,7 +100,9 @@ async function runNativeDesktopBridge(args: string[], maxBuffer = 2 * 1024 * 102
     if (stdout) {
       try {
         const result = JSON.parse(stdout) as Record<string, unknown>;
-        throw new Error(String(result.error || result.message || 'Native desktop bridge rejected the request.'));
+        const details = Object.fromEntries(Object.entries(result).filter(([key]) => !['ok','error','message'].includes(key)));
+        const suffix = Object.keys(details).length ? ' Diagnostics: ' + JSON.stringify(details) : '';
+        throw new Error(String(result.error || result.message || 'Native desktop bridge rejected the request.') + suffix);
       } catch (parseError) {
         if (parseError instanceof Error && parseError.message !== 'Unexpected end of JSON input') throw parseError;
       }

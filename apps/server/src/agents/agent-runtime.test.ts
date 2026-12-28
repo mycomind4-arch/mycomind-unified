@@ -14,6 +14,9 @@ describe('provider-independent agent policy', () => {
     expect(classifyAgentTask('Design a dashboard for this project')).toBe('implementation');
     expect(classifyAgentTask('Write a script to automate this workflow')).toBe('implementation');
     expect(classifyAgentTask('What is a landing page?')).toBe('simple');
+    expect(classifyAgentTask('Prepare my books for publication and update the portfolio books section')).toBe('publishing');
+    expect(classifyAgentTask('Make this manuscript KDP-ready and proofread it')).toBe('publishing');
+    expect(classifyAgentTask('What is KDP publishing?')).toBe('simple');
     expect(classifyAgentTask('Audit and verify the security changes')).toBe('review');
     expect(classifyAgentTask('Review and test the website')).toBe('review');
     expect(classifyAgentTask('Summarize findings', true)).toBe('deep-research');
@@ -30,6 +33,7 @@ describe('provider-independent agent policy', () => {
     expect(resolveAgentModelProfile({ taskClass: 'simple' })).toMatchObject({ maxSpecialists: 0, maxConcurrentAgents: 1, reasoningEffort: 'low' });
     expect(resolveAgentModelProfile({ taskClass: 'research', requestedConcurrency: 99 })).toMatchObject({ maxSpecialists: 3, maxConcurrentAgents: 3 });
     expect(resolveAgentModelProfile({ taskClass: 'implementation', requestedConcurrency: 1 })).toMatchObject({ maxSpecialists: 1, maxConcurrentAgents: 1 });
+    expect(resolveAgentModelProfile({ taskClass: 'publishing', requestedConcurrency: 99, requestedSpecialists: 99 })).toMatchObject({ maxSpecialists: 5, maxConcurrentAgents: 5, reasoningEffort: 'high', timeoutMs: 30 * 60_000 });
   });
   it('enforces a total specialist assignment budget without double-counting activity events', () => {
     const ids = new Set<string>();

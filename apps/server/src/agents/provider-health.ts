@@ -1,6 +1,6 @@
 import { sqlite } from '../db';
 
-export type CodingProvider = 'codex' | 'antigravity' | 'gemini-cli' | 'ollama';
+export type CodingProvider = 'codex' | 'antigravity' | 'cloudflare-workers-ai' | 'gemini-cli' | 'ollama';
 export type ProviderFailureKind = 'quota' | 'auth' | 'transient';
 
 sqlite.exec(`
@@ -16,6 +16,7 @@ sqlite.exec(`
 const DEFAULT_COOLDOWN_MS: Record<CodingProvider, number> = {
   codex: 24 * 60 * 60 * 1000,
   antigravity: 7 * 24 * 60 * 60 * 1000,
+  'cloudflare-workers-ai': 60 * 60 * 1000,
   'gemini-cli': 24 * 60 * 60 * 1000,
   ollama: 5 * 60 * 1000
 };
@@ -81,6 +82,7 @@ export function listProviderHealth(now = Date.now()): Record<CodingProvider, Pro
   return {
     codex: getProviderHealth('codex', now),
     antigravity: getProviderHealth('antigravity', now),
+    'cloudflare-workers-ai': getProviderHealth('cloudflare-workers-ai', now),
     'gemini-cli': getProviderHealth('gemini-cli', now),
     ollama: getProviderHealth('ollama', now)
   };

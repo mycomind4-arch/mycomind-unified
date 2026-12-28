@@ -1,0 +1,5 @@
+{
+  "collection": "local-host-inventory",
+  "redacted": true,
+  "note": "Raw hardware, interface, route, hostname, process and account-path details are intentionally excluded from the public evidence bundle."
+}

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sqlite } from '../db';
 
-export const AGENT_ROLES = ['general', 'research', 'developer', 'reviewer', 'business', 'creative', 'specialist'] as const;
+export const AGENT_ROLES = ['general', 'research', 'developer', 'reviewer', 'business', 'creative', 'specialist', 'editorial', 'production', 'portfolio'] as const;
 export const AGENT_PROVIDERS = ['auto', 'codex', 'antigravity', 'gemini-cli', 'ollama'] as const;
 export const AGENT_MODELS = ['gpt-6-luna', 'gpt-5.6-luna'] as const;
 export const AGENT_REASONING = ['low', 'medium', 'high'] as const;

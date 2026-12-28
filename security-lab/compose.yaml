@@ -1,0 +1,44 @@
+services:
+  vulnerable-web:
+    build: .
+    image: mycomind-security-lab:local
+    pull_policy: never
+    container_name: mycomind-security-vulnerable
+    environment:
+      LAB_PROFILE: vulnerable
+    ports:
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:18443:8443"
+    networks: [assessment]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.50
+    restart: "no"
+  known-good-web:
+    image: mycomind-security-lab:local
+    pull_policy: never
+    container_name: mycomind-security-known-good
+    depends_on: [vulnerable-web]
+    environment:
+      LAB_PROFILE: secure
+    ports:
+      - "127.0.0.1:18081:8080"
+      - "127.0.0.1:18444:8443"
+    networks: [assessment]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    mem_limit: 256m
+    cpus: 0.50
+    restart: "no"
+networks:
+  assessment:
+    name: mycomind-security-assessment
+    driver: bridge
+    internal: true

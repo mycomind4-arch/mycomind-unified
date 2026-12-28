@@ -22,6 +22,7 @@ import { sqlite } from '../db';
 import { runCodexAdapter } from './codex';
 import { runAntigravityAdapter } from './antigravity';
 import { runGeminiCliAdapter } from './gemini-cli';
+import { runCloudflareWorkersAIAdapter } from './cloudflare-workers-ai';
 import { isLocalOllamaReady, runOllamaAdapter } from './ollama-local';
 import { commandMayMutate, runCodingAgentWithFailover } from './provider-router';
 
@@ -31,20 +32,23 @@ vi.mock('./antigravity', async (importOriginal) => {
   return { ...actual, runAntigravityAdapter: vi.fn() };
 });
 vi.mock('./gemini-cli', () => ({ runGeminiCliAdapter: vi.fn() }));
+vi.mock('./cloudflare-workers-ai', () => ({ runCloudflareWorkersAIAdapter: vi.fn() }));
+vi.mock('../ai-provider', () => ({ providerStatus: () => ({ cloudflareWorkersAI: { connected: Boolean(process.env.MYCOMIND_TEST_CLOUDFLARE_CONNECTED), model: '@cf/zai-org/glm-4.7-flash' } }) }));
 vi.mock('./ollama-local', () => ({ isLocalOllamaReady: vi.fn().mockResolvedValue(false), localOllamaModel: () => 'qwen2.5-coder:1.5b', runOllamaAdapter: vi.fn() }));
 
 beforeEach(() => {
   process.env.GEMINI_API_KEY = 'test-key';
+  delete process.env.MYCOMIND_TEST_CLOUDFLARE_CONNECTED;
   process.env.MYCOMIND_AGY_PATH = tempEnv.fakeAgy;
   process.env.MYCOMIND_GEMINI_PATH = tempEnv.fakeGemini;
-  sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','gemini-cli','ollama')").run();
+  sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','cloudflare-workers-ai','gemini-cli','ollama')").run();
   vi.clearAllMocks();
 });
 
 afterEach(() => {
   delete process.env.GEMINI_API_KEY;
   delete process.env.MYCOMIND_GEMINI_PATH;
-  sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','gemini-cli','ollama')").run();
+  sqlite.prepare("DELETE FROM coding_provider_health WHERE provider IN ('codex','antigravity','cloudflare-workers-ai','gemini-cli','ollama')").run();
 });
 
 afterAll(() => {
@@ -54,6 +58,37 @@ afterAll(() => {
 });
 
 describe('coding provider failover router', () => {
+  it('switches from Antigravity quota exhaustion directly to Cloudflare with the native tool adapter', async () => {
+    process.env.MYCOMIND_TEST_CLOUDFLARE_CONNECTED = '1';
+    vi.mocked(runAntigravityAdapter).mockImplementation(async function* () {
+      throw new Error('429 quota exceeded');
+    });
+    vi.mocked(runCloudflareWorkersAIAdapter).mockImplementation(async function* () {
+      yield { kind: 'message', payload: { text: 'Continued through Cloudflare using MyCoMind tools.' } };
+    });
+
+    const selected: string[] = [];
+    const events: string[] = [];
+    for await (const event of runCodingAgentWithFailover({
+      prompt: 'Inspect the workspace and continue the development task.',
+      workingDirectory: '/tmp',
+      preferredProvider: 'antigravity',
+      getSessionId: () => null,
+      signal: new AbortController().signal,
+      onSessionId: () => {},
+      onProviderChange: provider => selected.push(provider),
+      workspaceContext: 'router-test',
+      agentOptions: { taskHandoffId: 'handoff-test' }
+    })) {
+      if (event.kind === 'message') events.push(event.payload.text);
+    }
+
+    expect(selected).toEqual(['antigravity', 'cloudflare-workers-ai']);
+    expect(events).toContain('Continued through Cloudflare using MyCoMind tools.');
+    expect(runCloudflareWorkersAIAdapter).toHaveBeenCalledWith('Inspect the workspace and continue the development task.', expect.any(AbortSignal), 'router-test', 'handoff-test');
+    expect(runCodexAdapter).not.toHaveBeenCalled();
+  });
+
   it('forwards the raw-task class to Codex instead of forcing it to reclassify composed context', async () => {
     vi.mocked(runCodexAdapter).mockImplementation(async function* () {
       yield { kind: 'message', payload: { text: 'Handled with the supplied task policy.' } };
@@ -270,4 +305,29 @@ describe('coding provider failover router', () => {
     await expect(execute()).rejects.toThrow(/already started project operations/);
     expect(runAntigravityAdapter).not.toHaveBeenCalled();
   });
+  it('keeps mission specialist fallback on native-delegation providers only', async () => {
+    process.env.MYCOMIND_TEST_CLOUDFLARE_CONNECTED = '1';
+    vi.mocked(runAntigravityAdapter).mockImplementation(async function* () {
+      throw new Error('429 quota exceeded');
+    });
+    vi.mocked(runCodexAdapter).mockImplementation(async function* () {
+      yield { kind: 'message', payload: { text: 'Native specialist runtime continued in Codex.' } };
+    });
+    const selected: string[] = [];
+    for await (const _event of runCodingAgentWithFailover({
+      prompt: 'Delegate this mission stage to a native specialist.',
+      workingDirectory: '/tmp',
+      preferredProvider: 'antigravity',
+      getSessionId: () => null,
+      signal: new AbortController().signal,
+      onSessionId: () => {},
+      onProviderChange: provider => selected.push(provider),
+      workspaceContext: 'mission-router-test',
+      agentOptions: { requireSpecialistRuntime: true, maxConcurrentAgents: 1, maxSpecialists: 1 }
+    })) {}
+    expect(selected).toEqual(['antigravity', 'codex']);
+    expect(runCloudflareWorkersAIAdapter).not.toHaveBeenCalled();
+    expect(runGeminiCliAdapter).not.toHaveBeenCalled();
+  });
+
 });

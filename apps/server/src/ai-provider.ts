@@ -55,7 +55,7 @@ export function disconnectCloudflareWorkersAI() {
 export type CloudflareToolDefinition = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } };
 export type CloudflareChatTurnMessage = { role: string; content?: string | null; tool_call_id?: string; name?: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> };
 
-export async function completeCloudflareWorkersAIChatTurn(messages: CloudflareChatTurnMessage[], tools: CloudflareToolDefinition[] = [], toolChoice: 'auto' | 'required' = 'auto') {
+export async function completeCloudflareWorkersAIChatTurn(messages: CloudflareChatTurnMessage[], tools: CloudflareToolDefinition[] = [], toolChoice: 'auto' | 'required' = 'auto', signal?: AbortSignal) {
   if (!cloudflareWorkersAIToken) throw new Error('Connect Cloudflare Workers AI in Plugins before sending a model request.');
   if (!messages.length || messages.length > 60) throw new Error('Send between 1 and 60 chat messages.');
   const cleanMessages = messages.map(message => ({
@@ -67,7 +67,7 @@ export async function completeCloudflareWorkersAIChatTurn(messages: CloudflareCh
     method: 'POST',
     headers: { Authorization: `Bearer ${cloudflareWorkersAIToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages: cleanMessages, ...(tools.length ? { tools, tool_choice: toolChoice } : {}), max_tokens: 1800, stream: false }),
-    signal: AbortSignal.timeout(90000)
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(90000)]) : AbortSignal.timeout(90000)
   });
   const payload = await response.json().catch(() => ({})) as {
     success?: boolean; errors?: Array<{ message?: string }>;

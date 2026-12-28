@@ -1,0 +1,41 @@
+{
+  "Name": "mycomind-security-assessment",
+  "Scope": "local",
+  "Driver": "bridge",
+  "EnableIPv4": true,
+  "EnableIPv6": false,
+  "IPAM": {
+    "Driver": "default",
+    "Options": null,
+    "Config": [
+      {
+        "Subnet": "172.22.0.0/16",
+        "Gateway": "172.22.0.1"
+      }
+    ]
+  },
+  "Internal": true,
+  "Attachable": false,
+  "Ingress": false,
+  "ConfigFrom": {
+    "Network": ""
+  },
+  "ConfigOnly": false,
+  "Containers": {
+    "mycomind-security-vulnerable": {
+      "Name": "mycomind-security-vulnerable"
+    },
+    "mycomind-security-known-good": {
+      "Name": "mycomind-security-known-good"
+    }
+  },
+  "Options": {
+    "com.docker.network.enable_ipv4": "true",
+    "com.docker.network.enable_ipv6": "false"
+  },
+  "Labels": {
+    "com.docker.compose.network": "assessment",
+    "com.docker.compose.project": "security-lab",
+    "com.docker.compose.version": "2.35.1"
+  }
+}

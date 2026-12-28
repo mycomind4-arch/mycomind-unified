@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { app, projectsRoot, slugify } from './app';
 import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,9 +10,66 @@ import { eq } from 'drizzle-orm';
 import { sqlite } from './db';
 import { createConversation, listConversationMessages, saveConversationMessage } from './ai-provider';
 import { finishAgentRun, startAgentRun } from './agent-performance';
+import { createWorkspaceMission } from './workspace-mission-orchestrator';
 import { beginConversationActivity, finishConversationActivity, publishConversationActivity } from './conversation-activity';
 describe('MycoMind local API', () => {
   it('reports local-only health', async () => { const response = await app.request('/health'); expect(response.status).toBe(200); await expect(response.json()).resolves.toMatchObject({ ok: true, localOnly: true }); });
+  it('exposes the canonical workspace registry and contract version', async () => {
+    const response = await app.request('/api/workspaces');
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { contractVersion: number; workspaces: Array<{ id: string; launch: { kind: string } }> };
+    expect(payload.contractVersion).toBe(1);
+    expect(payload.workspaces.map((workspace) => workspace.id)).toEqual(expect.arrayContaining(['browser', 'book-studio', 'media-studio', 'marketing', 'soundscape', 'web-research', 'component-library', 'development', 'security-workbench', 'live-preview']));
+    expect(payload.workspaces.every((workspace) => ['section', 'preview'].includes(workspace.launch.kind))).toBe(true);
+  });
+  it('exposes persisted cross-workspace mission state and ordered task progress', async () => {
+    const id = 'api-mission-' + randomUUID();
+    const mission = createWorkspaceMission({
+      id, runId: 'api-run-' + id, projectId: 'api-project-' + id, conversationId: 'api-conversation-' + id,
+      objective: 'Prepare and verify a book',
+      tasks: [
+        { workspaceId: 'web-research', title: 'Research', objective: 'Find requirements.' },
+        { workspaceId: 'book-studio', title: 'Prepare', objective: 'Apply requirements.', dependsOn: [0] }
+      ]
+    });
+    try {
+      const list = await app.request('/api/workspace-missions?projectId=' + mission.projectId);
+      expect(list.status).toBe(200);
+      await expect(list.json()).resolves.toMatchObject({ missions: [{ id, status: 'active', tasks: [{ title: 'Research' }, { title: 'Prepare', dependsOn: [id + ':task:1'] }] }] });
+      const detail = await app.request('/api/workspace-missions/' + id);
+      expect(detail.status).toBe(200);
+      await expect(detail.json()).resolves.toMatchObject({ mission: { id, objective: 'Prepare and verify a book', verificationStatus: 'unverified' } });
+      expect((await app.request('/api/workspace-missions')).status).toBe(400);
+    } finally {
+      sqlite.prepare('DELETE FROM workspace_missions WHERE id=?').run(id);
+    }
+  });
+
+  it('creates and retrieves cross-workspace mission handoffs through the local API', async () => {
+    const projectId = 'workspace-api-' + randomUUID();
+    const conversationId = 'workspace-conversation-' + randomUUID();
+    const created = await app.request('/api/workspace-handoffs', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceWorkspace: 'web-research', targetWorkspace: 'book-studio', context: {
+        contractVersion: 1, workspaceId: 'book-studio', missionId: randomUUID(),
+        projectId, conversationId, objective: 'Prepare a sourced manuscript',
+        lifecycle: 'active', artifacts: [{ id: 'research-brief', kind: 'document', name: 'Research brief' }],
+        decisions: ['Carry cited research into the manuscript'], updatedAt: new Date().toISOString()
+      } })
+    });
+    expect(created.status).toBe(201);
+    const listed = await app.request('/api/workspace-handoffs?projectId=' + projectId + '&conversationId=' + conversationId);
+    expect(listed.status).toBe(200);
+    const payload = await listed.json() as { handoffs: Array<{ sourceWorkspace: string; targetWorkspace: string; context: { artifacts: Array<{ id: string }> } }> };
+    expect(payload.handoffs).toHaveLength(1);
+    expect(payload.handoffs[0]).toMatchObject({ sourceWorkspace: 'web-research', targetWorkspace: 'book-studio' });
+    expect(payload.handoffs[0].context.artifacts[0].id).toBe('research-brief');
+    const invalid = await app.request('/api/workspace-handoffs', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sourceWorkspace: 'book-studio', targetWorkspace: 'book-studio', context: { contractVersion: 1 } })
+    });
+    expect(invalid.status).toBe(400);
+  });
   it('normalizes project names into safe slugs', () => { expect(slugify('My First Project!')).toBe('my-first-project'); expect(slugify('../../bad')).toBe('bad'); });
   it('blocks cross-origin browser requests while allowing the configured local UI', async () => {
     const blocked = await app.request('/health', { headers: { origin: 'https://attacker.example' } });

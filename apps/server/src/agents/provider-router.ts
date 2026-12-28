@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { runCodexAdapter } from './codex';
 import { findAntigravityBinary, runAntigravityAdapter } from './antigravity';
 import { runGeminiCliAdapter } from './gemini-cli';
+import { runCloudflareWorkersAIAdapter } from './cloudflare-workers-ai';
+import { providerStatus } from '../ai-provider';
 import { isLocalOllamaReady, localOllamaModel, runOllamaAdapter } from './ollama-local';
 import { getActiveAntigravityAccountEnvironment } from './antigravity-accounts';
 import type { AdapterEvent } from './fake';
@@ -28,6 +30,8 @@ export type CodingAgentOptions = {
   taskHandoffId?: string;
   researchMode?: boolean;
   allowLocalFallback?: boolean;
+  /** Restrict mission stages to providers with native specialist delegation. */
+  requireSpecialistRuntime?: boolean;
 };
 
 function hasGeminiApiKey(): boolean {
@@ -48,6 +52,7 @@ function findGeminiBinary(): string | null {
 async function providerAvailable(provider: CodingProvider): Promise<boolean> {
   if (provider === 'ollama') return await isLocalOllamaReady();
   if (provider === 'codex') return true;
+  if (provider === 'cloudflare-workers-ai') return providerStatus().cloudflareWorkersAI.connected;
   if (provider === 'antigravity') return Boolean(findAntigravityBinary());
   if (!hasGeminiApiKey()) return false;
   return Boolean(findGeminiBinary());
@@ -58,6 +63,7 @@ export async function getCodingProviderStatus() {
   const agyBinary = findAntigravityBinary();
   const geminiBinary = findGeminiBinary();
   const geminiKey = hasGeminiApiKey();
+  const cloudflare = providerStatus().cloudflareWorkersAI;
   const ollamaReady = await isLocalOllamaReady();
   return {
     codex: {
@@ -76,6 +82,16 @@ export async function getCodingProviderStatus() {
       lastError: health.antigravity.lastError,
       lastSuccessAt: health.antigravity.lastSuccessAt,
       kind: 'cli' as const
+    },
+    'cloudflare-workers-ai': {
+      available: cloudflare.connected,
+      connected: cloudflare.connected,
+      ready: cloudflare.connected && !health['cloudflare-workers-ai'].cooldownUntil,
+      model: cloudflare.model,
+      cooldownUntil: health['cloudflare-workers-ai'].cooldownUntil,
+      lastError: health['cloudflare-workers-ai'].lastError,
+      lastSuccessAt: health['cloudflare-workers-ai'].lastSuccessAt,
+      kind: 'api' as const
     },
     'gemini-cli': {
       available: Boolean(geminiBinary) && geminiKey,
@@ -101,7 +117,7 @@ export async function getCodingProviderStatus() {
 }
 
 function orderedProviders(preferred: string): CodingProvider[] {
-  const all: CodingProvider[] = ['antigravity', 'codex', 'gemini-cli', 'ollama'];
+  const all: CodingProvider[] = ['antigravity', 'cloudflare-workers-ai', 'codex', 'gemini-cli', 'ollama'];
   const first = all.includes(preferred as CodingProvider) ? preferred as CodingProvider : 'antigravity';
   return [first, ...all.filter(provider => provider !== first)];
 }
@@ -126,9 +142,13 @@ export async function* runCodingAgentWithFailover(args: {
   agentOptions?: CodingAgentOptions;
   antigravityAccountEnvironment?: NodeJS.ProcessEnv;
 }): AsyncGenerator<AdapterEvent> {
-  const providers: CodingProvider[] = args.preferredProvider === 'ollama'
-    ? ['ollama'] // Explicit local-model test selection must never silently switch to a cloud provider.
-    : orderedProviders(args.preferredProvider).filter(provider => provider !== 'ollama' || args.agentOptions?.allowLocalFallback === true);
+  const providers: CodingProvider[] = args.agentOptions?.requireSpecialistRuntime
+    ? args.preferredProvider === 'ollama'
+      ? [] // An explicit Ollama selection cannot silently become a cloud specialist run.
+      : orderedProviders(args.preferredProvider).filter(provider => provider === 'codex' || provider === 'antigravity')
+    : args.preferredProvider === 'ollama'
+      ? ['ollama'] // Explicit local-model test selection must never silently switch to a cloud provider.
+      : orderedProviders(args.preferredProvider).filter(provider => provider !== 'ollama' || args.agentOptions?.allowLocalFallback === true);
   const failures: string[] = [];
   let previousFailure = '';
 
@@ -144,6 +164,8 @@ export async function* runCodingAgentWithFailover(args: {
     if (!(await providerAvailable(provider))) {
       const reason = provider === 'ollama'
         ? 'Local Ollama server or selected model is unavailable.'
+        : provider === 'cloudflare-workers-ai'
+          ? 'Cloudflare Workers AI is not connected or is unavailable.'
         : provider === 'gemini-cli' && !hasGeminiApiKey()
           ? 'Gemini CLI is installed, but headless mode needs a GEMINI_API_KEY from Google AI Studio.'
           : `${provider} CLI is not installed or is not available on PATH.`;
@@ -160,6 +182,8 @@ export async function* runCodingAgentWithFailover(args: {
         ? runCodexAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), args.selectedModel, args.workspaceContext, args.agentOptions)
         : provider === 'antigravity'
           ? runAntigravityAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id), { ...args.agentOptions, model: args.selectedModel || args.agentOptions?.model }, args.workspaceContext, args.antigravityAccountEnvironment || getActiveAntigravityAccountEnvironment())
+          : provider === 'cloudflare-workers-ai'
+            ? runCloudflareWorkersAIAdapter(args.prompt, args.signal, args.workspaceContext, args.agentOptions?.taskHandoffId)
           : provider === 'gemini-cli'
             ? runGeminiCliAdapter(args.prompt, args.workingDirectory, sessionId, args.signal, id => args.onSessionId(provider, id))
             : runOllamaAdapter(args.prompt, args.signal);

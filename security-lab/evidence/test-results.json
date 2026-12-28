@@ -1,0 +1,17 @@
+{
+  "capturedAt": "2026-12-27",
+  "typecheck": {
+    "command": "npm run typecheck",
+    "status": "passed",
+    "runtimeSeconds": 98.32
+  },
+  "focusedRegression": {
+    "command": "npx vitest run apps/server/src/providers/security-authorization.test.ts apps/server/src/app.test.ts apps/server/src/agent-team-bridge.test.ts apps/server/src/providers/capability-exchange.test.ts",
+    "status": "passed",
+    "testFiles": 4,
+    "testsPassed": 56,
+    "testsFailed": 0,
+    "runtimeSeconds": 20.98
+  },
+  "coverageNote": "Focused validation only; this is not the full repository test suite."
+}

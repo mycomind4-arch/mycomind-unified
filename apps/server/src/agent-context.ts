@@ -1,3 +1,5 @@
+import { WORKSPACE_CONTRACT_VERSION, WORKSPACE_REGISTRY, resolveWorkspaceIntent } from '../../../packages/shared/src/workspace-contract';
+
 export type AgentContextSection = {
   id: string;
   title: string;
@@ -6,7 +8,44 @@ export type AgentContextSection = {
   priority: number;
   maxChars?: number;
   freshness?: number;
+  requiresRelevance?: boolean;
 };
+
+/**
+ * Resolve a user objective to its best auto-activatable workspace and turn the
+ * registry entry into an explicit runtime contract for the executing agent.
+ * This is routing metadata only: tools, project scope and approvals are still
+ * enforced by their owning execution services.
+ */
+export function createWorkspaceTaskSection(intent: string): AgentContextSection | null {
+  const match = resolveWorkspaceIntent(intent).find(entry => entry.workspace.activation.autoActivate);
+  if (!match) return null;
+  const workspace = match.workspace;
+  const launch = workspace.launch.kind === 'section'
+    ? 'App section: ' + workspace.launch.section
+    : 'Open the existing live project preview';
+  return {
+    id: 'active-workspace-task-contract',
+    title: 'Selected workspace: ' + workspace.name,
+    source: 'deterministic intent routing and Workspace Registry v' + WORKSPACE_CONTRACT_VERSION,
+    priority: 99,
+    maxChars: 2_800,
+    content: [
+      'Selected workspace ID: ' + workspace.id,
+      'Routing confidence: deterministic trigger match (not a provider or tool health check).',
+      'Purpose: ' + workspace.purpose,
+      'Launch target: ' + launch,
+      'Readiness: ' + workspace.readiness + ' (declaration only; verify actual capability availability).',
+      'Required inputs: ' + workspace.requiredInputs.join('; '),
+      'Available declared capabilities: ' + workspace.capabilities.join('; '),
+      'Permitted agent actions: ' + workspace.agentActions.join('; '),
+      'Expected outputs: ' + workspace.outputs.join('; '),
+      'Verification requirements: ' + workspace.verification.join('; '),
+      'Workspace permissions: ' + workspace.permissions.join('; '),
+      'Execution rules: Use this workspace as the primary domain context for the current objective. Discover and invoke actual available tools; do not treat declared capabilities as proof of execution. Preserve the active project boundary and all existing approval requirements. If required inputs are missing, inspect the project and available files before asking the owner. Transfer only verified artifact references and explicit decisions to another workspace.'
+    ].join('\n')
+  };
+}
 
 export type AgentContextAssembly = {
   text: string;
@@ -33,6 +72,26 @@ export type AgentContextSources = {
 /** Canonical source weights, provenance labels and per-source caps for both execution paths. */
 export function createAgentContextSections(sources: AgentContextSources): AgentContextSection[] {
   return [
+    ...WORKSPACE_REGISTRY.map(workspace => ({
+      id: 'workspace-contract:' + workspace.id,
+      title: 'Workspace contract: ' + workspace.name,
+      source: 'native Workspace Registry v' + WORKSPACE_CONTRACT_VERSION,
+      content: [
+        'Purpose: ' + workspace.purpose,
+        'Readiness: ' + workspace.readiness + ' (metadata only; verify live availability before use).',
+        'Objectives: ' + workspace.objectives.join('; '),
+        'Capabilities: ' + workspace.capabilities.join('; '),
+        'Required inputs: ' + workspace.requiredInputs.join('; '),
+        'Outputs: ' + workspace.outputs.join('; '),
+        'Permissions: ' + workspace.permissions.join('; '),
+        'Agent actions: ' + workspace.agentActions.join('; '),
+        'Verification: ' + workspace.verification.join('; '),
+        'Persistence: ' + workspace.persistence.taskState + '; preserve on switch=' + workspace.persistence.preserveOnSwitch + '; background=' + workspace.persistence.supportsBackgroundWork
+      ].join('\n'),
+      priority: 86,
+      maxChars: 1_200,
+      requiresRelevance: true
+    })),
     {
       id: 'capability-execution-contract',
       title: 'Capability discovery, tool execution and completion contract',
@@ -122,6 +181,7 @@ export function assembleAgentContext(
     const content = typeof section.content === 'string' ? section.content.trim() : '';
     if (!content) return [];
     const match = relevance(query, content);
+    if (section.requiresRelevance && query.trim() && match === 0) return [];
     const priority = bounded(section.priority, 0, 100);
     const freshness = bounded(section.freshness ?? 0, 0, 1);
     return [{

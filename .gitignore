@@ -37,3 +37,7 @@ third_party/integration-candidates/*/
 
 # Original 20 acquisition source checkouts are local staging only; track the audit and integration plan, not upstream trees.
 third_party/original-20/*/
+
+# Private host-specific security assessment artifacts; retained locally, never published.
+security-lab/evidence/host-audit*.log
+security-lab/evidence/host-audit*.dat

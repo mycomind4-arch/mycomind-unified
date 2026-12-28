@@ -519,16 +519,36 @@ case "input":
     guard let initialTarget = matchingTargetWindow() else {
         emit(["ok": false, "error": "The approved macOS window ID no longer matches the inspected title and identifier. Inspect again."], exitCode: 1)
     }
+    var activationAccepted = true
     if !app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
         _ = AXUIElementPerformAction(initialTarget, kAXRaiseAction as CFString)
-        _ = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
-        for _ in 0..<30 {
-            if app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { break }
+        // The bridge is an LSUIElement agent. On some macOS versions an agent's
+        // direct NSRunningApplication activation is accepted but does not move
+        // the target into the foreground. Ask LaunchServices to activate the
+        // already-running, explicitly allowlisted app, then verify the result.
+        activationAccepted = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        // NSRunningApplication can report that activation was accepted before
+        // macOS actually changes the frontmost process. Use LaunchServices as a
+        // second activation path whenever the foreground identity has not moved,
+        // regardless of the initial Boolean return value.
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+            let launch = Process()
+            launch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            launch.arguments = ["-a", requestedName]
+            if (try? launch.run()) != nil { launch.waitUntilExit() }
+            activationAccepted = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps]) || activationAccepted
+        }
+        for attempt in 0..<40 {
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { break }
+            if attempt == 10 || attempt == 25 {
+                activationAccepted = app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps]) || activationAccepted
+            }
             Thread.sleep(forTimeInterval: 0.1)
         }
     }
-    guard app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
-        emit(["ok": false, "error": "macOS did not bring the approved target app to the foreground. No input was sent."], exitCode: 1)
+    let frontmost = NSWorkspace.shared.frontmostApplication
+    guard app.isActive && frontmost?.processIdentifier == app.processIdentifier else {
+        emit(["ok": false, "error": "macOS did not bring the approved target app to the foreground. No input was sent.", "activationAccepted": activationAccepted, "targetPID": app.processIdentifier, "targetActive": app.isActive, "frontmostPID": frontmost?.processIdentifier ?? -1, "frontmostApp": frontmost?.localizedName ?? "unknown", "bridgePID": ProcessInfo.processInfo.processIdentifier], exitCode: 1)
     }
     guard let window = matchingTargetWindow() else {
         emit(["ok": false, "error": "The approved macOS window could not be uniquely re-identified after activation. No input was sent."], exitCode: 1)

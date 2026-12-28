@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assembleAgentContext, createAgentContextSections } from './agent-context';
+import { assembleAgentContext, createAgentContextSections, createWorkspaceTaskSection } from './agent-context';
 
 describe('shared agent context assembly', () => {
   it('orders sections by priority and task relevance while retaining source provenance', () => {
@@ -66,6 +66,33 @@ describe('shared agent context assembly', () => {
     expect(contract?.content).toContain('mycomind_capability_health');
     expect(contract?.content).toContain('independently');
     expect(contract?.content).toContain('Do not blindly repeat the same failing call.');
+  });
+
+  it('injects only task-relevant workspace contracts into the shared agent context', () => {
+    const sources = {
+      foundation: '', taskContinuity: '', durableMemory: '', verifiedLearnings: '',
+      agentTriad: '', agentEvolution: '', cognitiveRecords: '', environment: '',
+      worldModel: '', reasoningPolicy: '', environmentKind: 'project' as const
+    };
+    const sections = createAgentContextSections(sources);
+    const result = assembleAgentContext(sections, { query: 'edit a book manuscript chapter', maxChars: 8_000 });
+    expect(result.includedSectionIds).toContain('workspace-contract:book-studio');
+    expect(result.includedSectionIds).not.toContain('workspace-contract:marketing');
+    expect(result.text).toContain('Permissions:');
+    expect(result.text).toContain('Verification:');
+  });
+
+  it('selects the matching workspace as an explicit runtime task contract', () => {
+    const book = createWorkspaceTaskSection('Finish this book manuscript and prepare it for publishing');
+    expect(book?.id).toBe('active-workspace-task-contract');
+    expect(book?.title).toContain('Book Studio');
+    expect(book?.content).toContain('Required inputs:');
+    expect(book?.content).toContain('Verification requirements:');
+    expect(book?.content).toContain('do not treat declared capabilities as proof of execution');
+
+    const marketing = createWorkspaceTaskSection('Research competitors and SEO keywords');
+    expect(marketing?.title).toContain('Marketing Studio');
+    expect(createWorkspaceTaskSection('Hello, how are you?')).toBeNull();
   });
 
   it('returns an empty string when every source is empty', () => {

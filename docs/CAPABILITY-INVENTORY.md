@@ -1,6 +1,6 @@
 # MycoMind Unified — Capability Inventory
 
-**Last inspected:** 2026-12-26 (detached native supervisor, API-restart reattachment, 15/15 focused process tests, full suite 69/346, root typecheck and all five acceptance suites passed)
+**Last inspected:** 2026-12-27 (central Workspace Registry and versioned Workspace Contract; 32 focused tests, root typecheck and production build passed; full regression 447/448 with one in-flight agent-team-bridge profile-selection failure)
 **Scope:** Repository evidence only. A module, role definition, test, or UI surface is not proof of live end-to-end operation.
 
 Status meanings:
@@ -73,7 +73,8 @@ Status meanings:
 | Capability | Evidence | Status / gap |
 |---|---|---|
 | Plugin/MCP registry and local gateway | `plugin-manager.ts`, `project-mcp-gateway.ts` | Implemented in code; provider availability is connection-dependent |
-| Adaptive Workspace UI | AdaptiveWorkspace receives project-run and ordinary-conversation activity signals from App | Event-driven activation implemented in code; live browser journey and mode correctness still need certification |
+| Workspace Registry and Contract | `packages/shared/src/workspace-contract.ts`; `GET /api/workspaces`; main App launcher and intent routing | Implemented: ten existing launcher workspaces have stable IDs, launch targets, intent triggers, declared capabilities, inputs/outputs, permissions, agent actions, verification criteria and persistence/activation metadata. Context envelope has runtime validation, and task-relevant workspace contract sections are injected into both conversation and project-run agent contexts. Cross-workspace durable state/artifact handoff is not yet wired end-to-end. |
+| Adaptive Workspace UI | Main App launcher is rendered from the central registry; task intent selects a registered workspace and opens the existing contextual launcher | Integrated in code; project-required launchers are gated. Full browser journey and studio-by-studio operational readiness remain to be certified |
 | Preview and verification | Run manager, preview manager, verification manager, bounded repair and Git checkpoint code | Implemented for project-run path; verify per workflow |
 | Reusable package/library | `packages/component-foundry/library-index.json` and `mycomind-library-mcp.ts` | Curated index now has 50 engine/package/studio entries, including six newly surfaced Prompt Pack, document, media and book capabilities. Search normalizes scoped/hyphenated names; inspect/stage preserves MailMyPDF MIT notices and internal-only notices. Local MCP composition acceptance passed |
 | Minimal chat-first interface | App and Adaptive Workspace work in progress | Preserve current direction; no dashboard expansion |
@@ -730,7 +731,7 @@ The audit phase is complete: the current inventory, execution paths, verified ev
 
 - Added `npm run test:acceptance:browser`, which launches the installed Google Chrome executable through Playwright and exercises the actual embedded-browser runtime.
 - Verified external navigation, DOM/title/text/link inspection, screenshot capture (58,994 bytes), CSS-selector click, browser back, two-tab creation, tab switching and tab closure. The browser request router's SSRF/private-network guard remains active.
-- Result: passed on MacBook-Pro-3, exit code 0. The embedded runtime is real Chrome in headless mode rendered through MycoMind's browser workspace; it is not a visible standalone Chrome window. Browser download handling and a user-visible non-headless Chrome session remain separate gaps.
+- Result: passed on local macOS host, exit code 0. The embedded runtime is real Chrome in headless mode rendered through MycoMind's browser workspace; it is not a visible standalone Chrome window. Browser download handling and a user-visible non-headless Chrome session remain separate gaps.
 
 
 ## 2026-12-26 — Live embedded Chrome acceptance

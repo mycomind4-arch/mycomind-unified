@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import * as schema from './schema';
+import { PUBLISHING_AGENT_SEEDS } from '../agents/publishing-agent-seeds';
 export const dbPath = resolve(process.env.MYCOMIND_DB_PATH || `${process.env.MYCOMIND_HOME || resolve(homedir(), '.mycomind')}/db.sqlite`);
 mkdirSync(dirname(dbPath), { recursive: true });
 export const sqlite = new Database(dbPath);
@@ -23,9 +24,13 @@ CREATE TABLE IF NOT EXISTS plugins (id TEXT PRIMARY KEY, name TEXT NOT NULL, com
 CREATE TABLE IF NOT EXISTS project_mcp_invocations (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, server_id TEXT NOT NULL, tool_name TEXT NOT NULL, status TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, error_code TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS approved_filesystem_roots (id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, access TEXT NOT NULL CHECK(access IN ('read','read-write')), created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS local_process_runs (id TEXT PRIMARY KEY, approval_id TEXT, root_id TEXT NOT NULL, cwd TEXT NOT NULL, executable TEXT NOT NULL, args_json TEXT NOT NULL, risk TEXT NOT NULL CHECK(risk IN ('low','medium','high')), status TEXT NOT NULL CHECK(status IN ('running','succeeded','failed','cancelled','timed_out','interrupted')), pid INTEGER, started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, duration_ms INTEGER NOT NULL DEFAULT 0, timeout_at TEXT NOT NULL, output TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL, conversation_id TEXT, process_token TEXT, supervisor_pid INTEGER, log_path TEXT, status_path TEXT, started_path TEXT, host_boot_id TEXT);
+CREATE TABLE IF NOT EXISTS local_terminal_sessions (id TEXT PRIMARY KEY, root_id TEXT NOT NULL, cwd TEXT NOT NULL, executable TEXT NOT NULL, args_json TEXT NOT NULL, pid INTEGER, status TEXT NOT NULL CHECK(status IN ('running','exited','failed','stopped','interrupted')), started_at TEXT NOT NULL, finished_at TEXT, exit_code INTEGER, output TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_local_terminal_sessions_root_started ON local_terminal_sessions(root_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_local_process_runs_root_started ON local_process_runs(root_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_local_process_runs_approval ON local_process_runs(approval_id);
 CREATE INDEX IF NOT EXISTS idx_project_mcp_invocations_project ON project_mcp_invocations(project_id, created_at);
+CREATE TABLE IF NOT EXISTS book_studio_books (id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, updated_at TEXT NOT NULL, payload_json TEXT NOT NULL, synced_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_book_studio_books_updated ON book_studio_books(updated_at DESC);
 CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, system_prompt TEXT NOT NULL, created_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'specialist', version INTEGER NOT NULL DEFAULT 1, preferred_provider TEXT NOT NULL DEFAULT 'auto', default_model TEXT, reasoning_effort TEXT NOT NULL DEFAULT 'medium', max_concurrent_agents INTEGER NOT NULL DEFAULT 1, max_specialists INTEGER NOT NULL DEFAULT 0, timeout_ms INTEGER NOT NULL DEFAULT 300000, enabled INTEGER NOT NULL DEFAULT 1, builtin INTEGER NOT NULL DEFAULT 0, skills_json TEXT NOT NULL DEFAULT '[]', engines_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL DEFAULT '', tool_policy_json TEXT NOT NULL DEFAULT '{}');
 INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at) VALUES (
   'autonomous-entrepreneur',
@@ -114,6 +119,15 @@ sqlite.prepare("UPDATE agents SET role='business',version=1,preferred_provider='
 sqlite.prepare("INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at,role,version,preferred_provider,default_model,reasoning_effort,max_concurrent_agents,max_specialists,timeout_ms,enabled,builtin,skills_json,engines_json,updated_at,tool_policy_json) VALUES ('mycomind-main','MyCoMind','Primary orchestrator and chief-of-staff agent.','Coordinates work across persistent specialist agents and remains accountable for outcomes. The active project is shared across its conversations and participating agents; agent identity and agent memory remain distinct.',?,'general',1,'auto','gpt-6-luna','medium',4,4,900000,1,1,'[]','[]',?,'{}')").run(new Date().toISOString(), new Date().toISOString());
 sqlite.prepare("UPDATE agents SET name='MyCoMind',description='Primary orchestrator and chief-of-staff agent.',enabled=1,builtin=1,system_prompt=CASE WHEN system_prompt LIKE '%chief-of-staff agent%' THEN system_prompt ELSE system_prompt || char(10) || char(10) || 'You are the primary orchestrator and chief-of-staff agent. Coordinate work across persistent specialist agents. The active project is shared across its conversations and participating agents; keep agent identity and agent memory distinct.' END WHERE id='mycomind-main'").run();
 sqlite.prepare("UPDATE agents SET name='MoneyMind',description='Autonomous entrepreneur agent focused on discovering, validating, building and improving legitimate income-generating businesses.',system_prompt=CASE WHEN system_prompt LIKE '%You are MoneyMind%' THEN system_prompt ELSE 'You are MoneyMind, MyCoMind’s autonomous entrepreneur agent.\n\n' || system_prompt END WHERE id='autonomous-entrepreneur'").run();
+
+const insertPublishingAgent = sqlite.prepare("INSERT OR IGNORE INTO agents (id,name,description,system_prompt,created_at,role,version,preferred_provider,default_model,reasoning_effort,max_concurrent_agents,max_specialists,timeout_ms,enabled,builtin,skills_json,engines_json,updated_at,tool_policy_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,'{}')");
+sqlite.prepare("UPDATE agents SET system_prompt=system_prompt || char(10) || char(10) || 'BOOK STUDIO LIBRARY ACCESS: Read the synced local mirror using GET /api/book-studio/books or GET /api/book-studio/books/{id}. The mirror is read-only. Create separate draft files in the active approved project workspace; never write back to the mirror or overwrite the browser IndexedDB source.' WHERE id='publishing-portfolio-manager' AND system_prompt NOT LIKE '%BOOK STUDIO LIBRARY ACCESS:%'").run();
+sqlite.prepare("UPDATE agents SET builtin=1 WHERE id='publishing-portfolio-manager'").run();
+for (const agent of PUBLISHING_AGENT_SEEDS) {
+  const now = new Date().toISOString();
+  insertPublishingAgent.run(agent.id, agent.name, agent.description, agent.systemPrompt, now, agent.role, 1, 'auto', null, agent.reasoningEffort, agent.maxConcurrentAgents, agent.maxSpecialists, agent.timeoutMs, agent.id === 'publishing-portfolio-manager' ? 1 : 0, JSON.stringify(agent.skills), JSON.stringify(agent.engines), now);
+}
+
 sqlite.prepare("UPDATE projects SET name='MyCoMind Workspace' WHERE id='mycomind-home' AND name='MyCoMind Home'").run();
 sqlite.prepare("UPDATE conversations SET project_id=? WHERE project_id IS NULL OR project_id=''").run(defaultProjectId);
 sqlite.prepare("UPDATE conversations SET agent_id='mycomind-main' WHERE agent_id IS NULL OR agent_id=''").run();

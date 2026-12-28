@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "lab": "MyCoMind isolated Security Workbench validation lab",
+  "scope": {
+    "host": "127.0.0.1",
+    "vulnerable": ["18080/tcp", "18443/tcp"],
+    "knownGood": ["18081/tcp", "18444/tcp"],
+    "network": "mycomind-security-assessment",
+    "externalEgress": false
+  },
+  "expected": [
+    {
+      "id": "LAB-WEB-001",
+      "target": "vulnerable-web:18080",
+      "category": "http-configuration",
+      "severity": "medium",
+      "finding": "Missing common HTTP security response headers",
+      "evidence": ["Strict-Transport-Security absent", "Content-Security-Policy absent", "X-Content-Type-Options absent", "X-Frame-Options absent", "Referrer-Policy absent"],
+      "mustNotMatch": "known-good-web:18444"
+    },
+    {
+      "id": "LAB-WEB-002",
+      "target": "vulnerable-web:18080",
+      "category": "information-disclosure",
+      "severity": "low",
+      "finding": "Legacy server-identification headers disclosed",
+      "evidence": ["Server: MyCoMind-Lab-Legacy/0.1", "X-Powered-By: Legacy-Lab"],
+      "mustNotMatch": "known-good-web"
+    },
+    {
+      "id": "LAB-TLS-001",
+      "target": "vulnerable-web:18443",
+      "category": "tls-configuration",
+      "severity": "high",
+      "finding": "Legacy TLS protocol versions are enabled",
+      "evidence": ["TLS 1.0 and/or TLS 1.1 handshake accepted"],
+      "mustNotMatch": "known-good-web:18444"
+    },
+    {
+      "id": "LAB-CERT-001",
+      "target": "both",
+      "category": "test-fixture-limitation",
+      "severity": "informational",
+      "finding": "Lab certificates are locally generated and are not publicly trusted",
+      "evidence": ["Self-signed localhost certificate"],
+      "classification": "Expected on both targets; exclude from differential false-positive score"
+    },
+    {
+      "id": "LAB-CLEAN-001",
+      "target": "known-good-web",
+      "category": "control",
+      "severity": "none",
+      "finding": "Modern TLS and expected security headers are present",
+      "evidence": ["TLS minimum 1.2", "HSTS", "CSP", "nosniff", "DENY frame policy", "no-referrer"]
+    }
+  ]
+}

@@ -4,17 +4,21 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
 import { homedir, hostname, platform, release, cpus, totalmem, freemem } from 'node:os';
 import { resolve, sep, join } from 'node:path';
-import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { randomUUID } from 'node:crypto';
 import { chromium, type BrowserContext, type Page } from 'playwright';
+import { requireSecurityAuthorization, recordSecurityExecution, latestSecurityExecution } from './security-authorization';
 
 const execFileAsync = promisify(execFile);
 const home = homedir();
 const toolBin = join(home, '.mycomind', 'tools', 'bin');
 const gitleaks = join(toolBin, 'gitleaks');
 const trivy = join(toolBin, 'trivy');
+const grype = join(toolBin, 'grype');
+const nuclei = join(toolBin, 'nuclei');
+const lynis = join(home, '.mycomind', 'tools', 'lynis', 'lynis');
+const testssl = join(home, '.mycomind', 'tools', 'testssl.sh', 'testssl.sh');
 const findBinary = (paths: string[]) => paths.find(existsSync);
 const nmap = findBinary([join(toolBin,'nmap'),'/opt/homebrew/bin/nmap','/usr/local/bin/nmap','/usr/bin/nmap']);
 const tshark = findBinary([join(toolBin,'tshark'),join(home,'.mycomind','tools','Wireshark.app','Contents','MacOS','tshark'),'/Applications/Wireshark.app/Contents/MacOS/tshark','/opt/homebrew/bin/tshark','/usr/local/bin/tshark']);
@@ -31,12 +35,15 @@ export const securityWorkbenchTools = [
   { name:'mycomind_security_status', description:'Show availability and versions of installed security tools, the isolated Security Browser and defensive capabilities. Read-only.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
   { name:'mycomind_security_host_inventory', description:'Read-only macOS inventory of OS, hardware, interfaces, routes and listening TCP sockets.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
   { name:'mycomind_security_scan_code', description:'Run local Gitleaks and Trivy misconfiguration/secret scans. Target must be under ~/Projects or ~/.mycomind/workspace/projects. Secret values are redacted; source files are not changed.', inputSchema:{type:'object',properties:{path:{type:'string',minLength:1,maxLength:1024}},required:['path'],additionalProperties:false} },
-  { name:'mycomind_security_inspect_site', description:'Passive public website inspection: DNS, TLS certificate, HTTP status and common security headers. No fuzzing, payloads, login attempts or state changes. Private and reserved addresses are blocked.', inputSchema:{type:'object',properties:{url:{type:'string',minLength:8,maxLength:2048}},required:['url'],additionalProperties:false} },
-  { name:'mycomind_security_nmap_scan', description:'Bounded TCP connect scan of one explicitly supplied public host using Nmap top 100 ports and a low rate. No exploit scripts or brute force. Only assess systems you own or are authorized to test.', inputSchema:{type:'object',properties:{host:{type:'string',minLength:1,maxLength:253}},required:['host'],additionalProperties:false} },
-  { name:'mycomind_security_packet_capture', description:'Capture packets on one selected interface for at most 15 seconds with TShark. Saves the capture locally. Requires Wireshark/TShark; only monitor traffic you are authorized to capture.', inputSchema:{type:'object',properties:{interface:{type:'string',minLength:1,maxLength:80},durationSeconds:{type:'integer',minimum:1,maximum:15},captureFilter:{type:'string',maxLength:256}},required:['interface','durationSeconds'],additionalProperties:false} },
-  { name:'mycomind_security_browser_open', description:'Open a public HTTP(S) URL in a separate visible Chromium Security Browser with its own isolated profile. Does not use normal Chrome cookies, passwords or extensions.', inputSchema:{type:'object',properties:{url:{type:'string',minLength:8,maxLength:2048}},required:['url'],additionalProperties:false} },
+  { name:'mycomind_security_inspect_site', description:'Passive inspection of an explicitly authorized lab IP and port: TLS certificate, HTTP status and common security headers. IP literals only; no DNS, redirects, fuzzing, payloads, login attempts or state changes.', inputSchema:{type:'object',properties:{url:{type:'string',minLength:8,maxLength:2048}},required:['url'],additionalProperties:false} },
+  { name:'mycomind_security_nmap_scan', description:'Bounded TCP connect scan of explicitly approved IP-literal lab ports only. Requires persisted owner approval for each exact port and active scanning. No CIDR, DNS, exploit scripts or brute force.', inputSchema:{type:'object',properties:{host:{type:'string',minLength:1,maxLength:45},ports:{type:'array',items:{type:'integer',minimum:1,maximum:65535},minItems:1,maxItems:20}},required:['host','ports'],additionalProperties:false} },
+  { name:'mycomind_security_testssl_scan', description:'Run non-destructive TLS protocol, certificate and HTTP security-header checks against one exact authorized lab IP and port. Requires persisted active-scan approval; no hostname or redirect following.', inputSchema:{type:'object',properties:{host:{type:'string',minLength:1,maxLength:45},port:{type:'integer',minimum:1,maximum:65535}},required:['host','port'],additionalProperties:false} },
+  { name:'mycomind_security_dependency_scan', description:'Run a local Grype software-vulnerability scan against an approved project directory using only the already-cached vulnerability database. Never downloads or updates vulnerability data.', inputSchema:{type:'object',properties:{path:{type:'string',minLength:1,maxLength:1024}},required:['path'],additionalProperties:false} },
+  { name:'mycomind_security_host_audit', description:'Run a non-privileged, read-only Lynis audit of the local macOS host. No network scanning, privilege escalation, or uploads.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
+  { name:'mycomind_security_packet_capture', description:'Currently disabled. Packet capture always rejects until a separate interface-specific owner approval workflow is implemented.', inputSchema:{type:'object',properties:{interface:{type:'string',minLength:1,maxLength:80},durationSeconds:{type:'integer',minimum:1,maximum:15},captureFilter:{type:'string',maxLength:256}},required:['interface','durationSeconds'],additionalProperties:false} },
+  { name:'mycomind_security_browser_open', description:'Open an explicitly authorized IP-literal lab URL in a separate visible Chromium Security Browser. Hostnames, unapproved ports, cross-scope redirects and DNS-based destinations are blocked.', inputSchema:{type:'object',properties:{url:{type:'string',minLength:8,maxLength:2048}},required:['url'],additionalProperties:false} },
   { name:'mycomind_security_browser_inspect', description:'Inspect the current Security Browser page and recent request/response metadata, safe response headers and TLS connection details. Does not expose cookies, authorization headers or response bodies.', inputSchema:{type:'object',properties:{maxText:{type:'integer',minimum:200,maximum:12000}},additionalProperties:false} },
-  { name:'mycomind_security_browser_click', description:'Follow an ordinary public HTTP(S) anchor link in the Security Browser. Buttons and form submissions are not activated.', inputSchema:{type:'object',properties:{selector:{type:'string',minLength:1,maxLength:500}},required:['selector'],additionalProperties:false} },
+  { name:'mycomind_security_browser_click', description:'Follow an ordinary anchor link only when its IP-literal host and port are already authorized in the isolated lab. Cross-scope redirects, hostnames and form submissions are blocked.', inputSchema:{type:'object',properties:{selector:{type:'string',minLength:1,maxLength:500}},required:['selector'],additionalProperties:false} },
   { name:'mycomind_security_browser_fill', description:'Fill a non-sensitive form field in the Security Browser. Password, token, secret and payment fields are blocked.', inputSchema:{type:'object',properties:{selector:{type:'string',minLength:1,maxLength:500},value:{type:'string',maxLength:5000}},required:['selector','value'],additionalProperties:false} },
   { name:'mycomind_security_browser_press', description:'Use safe navigation keys only in the Security Browser: arrows, PageUp/PageDown, Home, End, Escape and Tab.', inputSchema:{type:'object',properties:{key:{type:'string',minLength:1,maxLength:40},selector:{type:'string',maxLength:500}},required:['key'],additionalProperties:false} },
   { name:'mycomind_security_browser_back', description:'Navigate back one page in the isolated Security Browser.', inputSchema:{type:'object',properties:{},additionalProperties:false} },
@@ -47,33 +54,16 @@ export const securityWorkbenchTools = [
 async function run(path:string,args:string[],timeout=30000) {
   return execFileAsync(path,args,{timeout,maxBuffer:12*1024*1024,encoding:'utf8'});
 }
-function publicAddress(address:string) {
-  const ip=isIP(address);
-  if(ip===4) {
-    const [a,b]=address.split('.').map(Number);
-    return !(a===0||a===10||a===127||a>=224||(a===100&&b>=64&&b<=127)||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&(b===168||b===0))||(a===198&&(b===18||b===19||b===51))||(a===203&&b===0));
-  }
-  return ip===6 && (address.toLowerCase().startsWith('2')||address.toLowerCase().startsWith('3'));
+async function runWithEnv(path:string,args:string[],timeout=30000,extraEnv:NodeJS.ProcessEnv={}) {
+  return execFileAsync(path,args,{timeout,maxBuffer:24*1024*1024,encoding:'utf8',env:{...process.env,...extraEnv}});
 }
-async function resolvePublic(host:string) {
-  const h=host.toLowerCase().replace(/^\[|\]$/g,'');
-  if(h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||h.endsWith('.localhost')) throw new Error('Private and local network names are blocked.');
-  const addresses=isIP(h)?[{address:h,family:isIP(h)}]:await lookup(h,{all:true,verbatim:true});
-  if(!addresses.length||addresses.some(x=>!publicAddress(x.address))) throw new Error('Target resolves to a private or reserved address; request blocked.');
-  return addresses;
+function resolveSingleScanTarget(host:string) {
+  if(isIP(host)!==4) throw new Error('Provide one exact IPv4 address; DNS names and ranges are blocked.');
+  return [{address:host,family:4}];
 }
-async function resolveSingleScanTarget(host:string) {
-  const h=host.toLowerCase().replace(/^\[|\]$/g,'');
-  if(h.includes('/')||h.includes(',')||h.includes(' ')||h.startsWith('-')) throw new Error('Provide one exact host or IP only; ranges and CIDR are not supported.');
-  const addresses=isIP(h)?[{address:h,family:isIP(h)}]:await lookup(h,{all:true,verbatim:true});
-  const permitted=addresses.filter(item=>{
-    const ip=isIP(item.address);
-    if(ip===4){const [a,b,c]=item.address.split('.').map(Number);return !(a===0||(a===127&&item.address!=='127.0.0.1')||a>=224||(a===169&&b===254)||(a===100&&b>=64&&b<=127)||(a===192&&(b===0||b===0&&c===0))||(a===198&&(b===18||b===19||b===51))||(a===203&&b===0));}
-    if(ip===6){const v=item.address.toLowerCase();return v==='::1'||v.startsWith('fc')||v.startsWith('fd')||((v.startsWith('2')||v.startsWith('3'))&&!v.startsWith('2001:db8:')&&!v.startsWith('2001:10:')&&!v.startsWith('2001:20:')&&!v.startsWith('2002:'));}
-    return false;
-  });
-  if(!permitted.length||permitted.length!==addresses.length) throw new Error('Target contains an address that is not a public or private unicast host.');
-  return permitted;
+function versionSummary(output:string) {
+  const lines=output.split('\n').map(line=>line.replace(/\x1b\[[0-9;]*m/g,'').trim()).filter(Boolean);
+  return lines.find(line=>/version\s*[:v]?/i.test(line)||/\bv\d+\.\d+/i.test(line))||lines[0]||'version check failed';
 }
 function allowedPath(raw:string) {
   const target=resolve(raw.replace(/^~(?=\/|$)/,home));
@@ -83,13 +73,19 @@ function allowedPath(raw:string) {
 }
 async function status() {
   const tools:Record<string,unknown>={};
-  const candidates=[['gitleaks',gitleaks,['version']],['trivy',trivy,['--version']],['nmap',nmap,['--version']],['tshark',tshark,['--version']],['mitmproxy',mitmproxy,['--version']],['semgrep',semgrep,['--version']]] as Array<[string,string|undefined,string[]]>;
+  const candidates=[['gitleaks',gitleaks,['version']],['trivy',trivy,['--version']],['nmap',nmap,['--version']],['tshark',tshark,['--version']],['grype',grype,['version']],['nuclei',nuclei,['-version']],['lynis',lynis,['--version']],['testssl.sh',testssl,['--version']],['mitmproxy',mitmproxy,['--version']],['semgrep',semgrep,['--version']]] as Array<[string,string|undefined,string[]]>;
   await Promise.all(candidates.map(async ([name,path,args])=>{
-    if(!path){tools[name]={installed:false};return;}
-    try { const r=await run(path,args,12000);tools[name]={installed:true,path,version:(r.stdout||r.stderr).split('\n')[0].slice(0,180)}; }
-    catch(e:any){tools[name]={installed:true,path,version:String(e?.stdout||e?.stderr||'version check failed').split('\n')[0].slice(0,180)};}
+    if(!path||!existsSync(path)){tools[name]={installed:false,integrated:false,versionVerified:false,executionTest:'not-applicable'};return;}
+    try {
+      const r=name==='lynis'
+        ? await execFileAsync(path,args,{cwd:join(home,'.mycomind','tools','lynis'),timeout:12000,maxBuffer:12*1024*1024,encoding:'utf8'})
+        : await run(path,args,['testssl.sh','tshark'].includes(name)?30000:12000);
+      const toolKey=name==='testssl.sh'?'testssl':name;
+      const last=latestSecurityExecution(toolKey);
+      tools[name]={installed:true,path,version:versionSummary(r.stdout||r.stderr).slice(0,180),integrated:!['nuclei','tshark'].includes(name),versionVerified:true,executionTest:last?.status||'not-run',lastExecutionAt:last?.started_at||null};
+    } catch(e:any){const toolKey=name==='testssl.sh'?'testssl':name;const last=latestSecurityExecution(toolKey);tools[name]={installed:true,path,version:versionSummary(String(e?.stdout||e?.stderr||'version check failed')).slice(0,180),integrated:!['nuclei','tshark'].includes(name),versionVerified:false,executionTest:last?.status||'not-run',lastExecutionAt:last?.started_at||null};}
   }));
-  return {status:'baseline',host:{hostname:hostname(),platform:platform(),release:release(),architecture:process.arch},tools,browser:{chromeInstalled:existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),isolatedProfile:profile,running:Boolean(browser)},capabilities:{localCodeScanning:existsSync(gitleaks)||existsSync(trivy),passiveTlsHttpInspection:true,tcpPortScanning:Boolean(nmap),packetCapture:Boolean(tshark),interceptingProxy:Boolean(mitmproxy),staticAnalysis:Boolean(semgrep)}};
+  return {status:'baseline',host:{hostname:hostname(),platform:platform(),release:release(),architecture:process.arch},tools,browser:{chromeInstalled:existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),isolatedProfile:profile,running:Boolean(browser)},capabilities:{localCodeScanning:existsSync(gitleaks)||existsSync(trivy),dependencyVulnerabilityScannerInstalled:Boolean(grype),dependencyVulnerabilityDatabaseReady:false,passiveTlsHttpInspection:true,activeTlsAssessment:Boolean(testssl),localHostAudit:Boolean(lynis),tcpPortScanning:Boolean(nmap),authorizationEnforced:true,packetCapture:false,packetCaptureBinaryInstalled:Boolean(tshark),interceptingProxy:Boolean(mitmproxy),staticAnalysis:Boolean(semgrep),nucleiBinary:Boolean(nuclei),nucleiTemplatesAvailable:false}};
 }
 async function inventory() {
   const [interfaces,routes,sockets,system]=await Promise.all([
@@ -107,39 +103,111 @@ async function scanCode(raw:string) {
   const result:Record<string,unknown>={target,scannedAt:new Date().toISOString(),scanners:{}};
   if(existsSync(gitleaks)) {
     const dir=await mkdtemp(join(home,'.mycomind-gitleaks-'));const report=join(dir,'report.json');
+    let executionError:string|null=null;
     try {
-      await run(gitleaks,['dir',target,'--report-format','json','--report-path',report,'--redact','--no-banner','--max-target-megabytes','10'],120000).catch(()=>null);
-      const findings=existsSync(report)?JSON.parse(await readFile(report,'utf8')||'[]'):[];
-      (result.scanners as any).gitleaks={status:'completed',findings:Array.isArray(findings)?findings.length:0,redacted:true,summary:Array.isArray(findings)?findings.slice(0,100).map((x:any)=>({ruleID:x.RuleID,file:x.File,line:x.StartLine,description:x.Description})):[]};
+      await run(gitleaks,['dir',target,'--report-format','json','--report-path',report,'--redact','--no-banner','--max-target-megabytes','10'],120000).catch((error:any)=>{executionError=String(error?.stderr||error?.message||'Gitleaks execution failed.').slice(0,1500);});
+      const reportExists=existsSync(report);
+      const findings=reportExists?JSON.parse(await readFile(report,'utf8')||'[]'):[];
+      (result.scanners as any).gitleaks={status:reportExists?'completed':'failed',findings:Array.isArray(findings)?findings.length:null,redacted:true,summary:Array.isArray(findings)?findings.slice(0,100).map((x:any)=>({ruleID:x.RuleID,file:x.File,line:x.StartLine,description:x.Description})):[],error:reportExists?null:executionError||'Gitleaks did not produce a report.'};
+      recordSecurityExecution({tool:'gitleaks',target,status:reportExists?'succeeded':'failed',detail:{findings:reportExists&&Array.isArray(findings)?findings.length:null,error:reportExists?null:executionError}});
     } finally {await rm(dir,{recursive:true,force:true});}
-  } else (result.scanners as any).gitleaks={status:'not-installed'};
+  } else (result.scanners as any).gitleaks={status:'not-installed',findings:null};
   if(existsSync(trivy)) {
-    const r=await run(trivy,['fs','--scanners','misconfig,secret','--format','json','--skip-db-update','--skip-dirs','node_modules,.git,dist,build,coverage,.next,.venv,venv,target,.cache',target],180000).catch(e=>({stdout:String(e?.stdout||'{}'),stderr:String(e?.stderr||'')}));
-    let data:any={};try{data=JSON.parse(r.stdout||'{}');}catch{}
+    let executionError:string|null=null;
+    let stdout='';let stderr='';
+    try { const scan=await run(trivy,['fs','--scanners','misconfig,secret','--format','json','--skip-db-update','--skip-dirs','node_modules,.git,dist,build,coverage,.next,.venv,venv,target,.cache,third_party,docs,workspace,assets,books,security-lab/evidence',target],180000);stdout=scan.stdout;stderr=scan.stderr; }
+    catch(error:any){stdout=String(error?.stdout||'');stderr=String(error?.stderr||error?.message||'Trivy execution failed.');executionError=stderr.slice(0,1500);}
+    let data:any={};try{data=JSON.parse(stdout||'{}');}catch{}
     const findings=(data.Results||[]).flatMap((x:any)=>(x.Misconfigurations||[]).map((v:any)=>({type:'misconfiguration',id:v.ID,severity:v.Severity,title:v.Title,target:x.Target})).concat((x.Secrets||[]).map((v:any)=>({type:'secret',ruleID:v.RuleID,severity:v.Severity,title:v.Title,target:x.Target}))));
-    (result.scanners as any).trivy={status:'completed',findings:findings.length,summary:findings.slice(0,100),scanners:['misconfig','secret'],vulnerabilityDatabase:'not-used',stderr:(r as any).stderr?.slice(0,1500)||null};
-  } else (result.scanners as any).trivy={status:'not-installed'};
+    (result.scanners as any).trivy={status:executionError?'failed':'completed',findings:executionError?null:findings.length,summary:findings.slice(0,100),scanners:['misconfig','secret'],vulnerabilityDatabase:'not-used',stderr:stderr.slice(0,1500)||null,error:executionError};
+    recordSecurityExecution({tool:'trivy',target,status:executionError?'failed':'succeeded',detail:{findings:executionError?null:findings.length,error:executionError}});
+  } else (result.scanners as any).trivy={status:'not-installed',findings:null};
   if(semgrep) {
-    const r=await run(semgrep,['scan','--config','auto','--json','--metrics=off',target],180000).catch(e=>({stdout:String(e?.stdout||'{}'),stderr:String(e?.stderr||''),code:e?.code??1}));
-    let data:any={};try{data=JSON.parse((r as any).stdout||'{}');}catch{}
+    let executionError:string|null=null;let stdout='';let stderr='';let exitCode=0;
+    try {const scan=await run(semgrep,['scan','--config','auto','--json','--metrics=off',target],180000);stdout=scan.stdout;stderr=scan.stderr;}
+    catch(error:any){stdout=String(error?.stdout||'');stderr=String(error?.stderr||error?.message||'Semgrep execution failed.');exitCode=error?.code??1;executionError=stderr.slice(0,1500);}
+    let data:any={};try{data=JSON.parse(stdout||'{}');}catch{}
     const matches=Array.isArray(data.results)?data.results:[];
-    (result.scanners as any).semgrep={status:(r as any).code===0||matches.length?'completed':'error',findings:matches.length,summary:matches.slice(0,100).map((x:any)=>({ruleId:x.check_id,path:x.path,line:x.start?.line,message:x.extra?.message})),stderr:(r as any).stderr?.slice(0,1500)||null};
-  } else (result.scanners as any).semgrep={status:'not-installed'};
+    (result.scanners as any).semgrep={status:executionError?'failed':'completed',findings:executionError?null:matches.length,summary:matches.slice(0,100).map((x:any)=>({ruleId:x.check_id,path:x.path,line:x.start?.line,message:x.extra?.message})),stderr:stderr.slice(0,1500)||null,error:executionError,exitCode};
+    recordSecurityExecution({tool:'semgrep',target,status:executionError?'failed':'succeeded',detail:{findings:executionError?null:matches.length,error:executionError}});
+  } else (result.scanners as any).semgrep={status:'not-installed',findings:null};
   return result;
 }
+async function scanGrype(raw:string) {
+  const target=allowedPath(raw);
+  if(!grype) return {status:'not-installed',target,findings:null};
+  const env={GRYPE_DB_AUTO_UPDATE:'false'};
+  const db=await runWithEnv(grype,['db','status'],15000,env).catch((error:any)=>({stdout:String(error?.stdout||''),stderr:String(error?.stderr||error?.message||'Grype database status failed.')}));
+  const dbText=(db.stdout+'\n'+db.stderr).slice(0,3000);
+  if(!/Status:\s+valid/i.test(dbText)) {
+    recordSecurityExecution({tool:'grype',target,status:'blocked',detail:{reason:'Local vulnerability database is missing or invalid; no network update was attempted.'}});
+    return {status:'unavailable',target,findings:null,reason:'Local Grype vulnerability database is missing or invalid. Database download was intentionally not attempted.',databaseStatus:dbText};
+  }
+  recordSecurityExecution({tool:'grype',target,status:'started',detail:{database:'cached-only'}});
+  let stdout='';let stderr='';let executionError:string|null=null;
+  try { const result=await runWithEnv(grype,['dir:'+target,'--output','json'],120000,env);stdout=result.stdout;stderr=result.stderr; }
+  catch(error:any){stdout=String(error?.stdout||'');stderr=String(error?.stderr||error?.message||'Grype scan failed.');executionError=stderr.slice(0,2000);}
+  let data:any={};try{data=JSON.parse(stdout||'{}');}catch{}
+  const matches=Array.isArray(data.matches)?data.matches:[];
+  const status=executionError?'failed':'succeeded';
+  recordSecurityExecution({tool:'grype',target,status,detail:{findings:executionError?null:matches.length,error:executionError}});
+  return {status:executionError?'failed':'completed',target,findings:executionError?null:matches.length,summary:matches.slice(0,100).map((item:any)=>({id:item.vulnerability?.id,severity:item.vulnerability?.severity,package:item.artifact?.name,version:item.artifact?.version,fixedIn:item.vulnerability?.fix?.versions?.[0],description:item.vulnerability?.description?.slice(0,500)})),database:'cached-only',error:executionError,stderr:stderr.slice(0,1500)||null};
+}
+
+async function hostAudit() {
+  if(!existsSync(lynis)) throw new Error('Lynis is not installed.');
+  await mkdir(artifacts,{recursive:true});
+  const dir=await mkdtemp(join(artifacts,'lynis-audit-'));
+  const logFile=join(dir,'lynis.log');const reportFile=join(dir,'lynis-report.dat');
+  recordSecurityExecution({tool:'lynis',target:'localhost',status:'started',detail:{mode:'non-privileged / pentest'}});
+  let stdout='';let stderr='';let executionError:string|null=null;
+  try {
+    const result=await execFileAsync(lynis,['audit','system','--pentest','--quick','--no-colors','--log-file',logFile,'--report-file',reportFile],{cwd:join(home,'.mycomind','tools','lynis'),timeout:240000,maxBuffer:12*1024*1024,encoding:'utf8'});
+    stdout=result.stdout;stderr=result.stderr;
+  } catch(error:any) { stdout=String(error?.stdout||'');stderr=String(error?.stderr||error?.message||'Lynis audit failed.');executionError=stderr.slice(0,2000); }
+  const report=existsSync(reportFile)?await readFile(reportFile,'utf8').catch(()=> ''):'';
+  const values=report.split('\n').filter(line=>/^(hardening_index|warning|suggestion|tests|plugins|lynis_version)\[?/.test(line)).slice(0,300);
+  const warnings=values.filter(line=>line.startsWith('warning'));
+  const suggestions=values.filter(line=>line.startsWith('suggestion'));
+  const auditStatus=executionError?(existsSync(reportFile)?'partial':'failed'):'completed';
+  recordSecurityExecution({tool:'lynis',target:'localhost',status:auditStatus==='completed'?'succeeded':auditStatus==='partial'?'partial':'failed',detail:{warningCount:warnings.length,suggestionCount:suggestions.length,error:executionError}});
+  return {status:auditStatus,mode:'non-privileged / pentest',privilege:'unprivileged user',reportPath:reportFile,logPath:logFile,hardeningIndex:values.find(line=>line.startsWith('hardening_index'))||null,warningCount:warnings.length,suggestionCount:suggestions.length,findings:values,stdout:stdout.slice(-5000),stderr:stderr.slice(0,2000),error:executionError};
+}
+
+async function testTls(host:string, rawPort:unknown) {
+  if(!testssl) throw new Error('testssl.sh is not installed.');
+  if(isIP(host)!==4) throw new Error('Provide one exact IPv4 address; hostnames and DNS-based destinations are blocked.');
+  const port=Number(rawPort);
+  if(!Number.isInteger(port)||port<1||port>65535) throw new Error('Provide one valid TCP port.');
+  const authorization=requireSecurityAuthorization(host,port,'testssl',true);
+  await mkdir(artifacts,{recursive:true});
+  const output=join(artifacts,'testssl-'+Date.now()+'-'+randomUUID().slice(0,8)+'.json');
+  recordSecurityExecution({authorizationId:authorization.id,tool:'testssl',target:host+':'+port,status:'started',detail:{checks:['protocols','server-defaults','headers'],timeoutSeconds:authorization.maxDurationSeconds}});
+  let stdout='';let stderr='';let executionError:string|null=null;let exitCode=0;
+  try {
+    const result=await run(testssl,['--quiet','--warnings','off','--connect-timeout','5','--color','0','--protocols','--server-defaults','--headers','--jsonfile-pretty',output,host+':'+port],(authorization.maxDurationSeconds+10)*1000);
+    stdout=result.stdout;stderr=result.stderr;
+  } catch(error:any) { stdout=String(error?.stdout||'');stderr=String(error?.stderr||error?.message||'testssl.sh failed.');exitCode=error?.code??1;executionError=stderr.slice(0,2000); }
+  let data:any=null;if(existsSync(output)){try{data=JSON.parse(await readFile(output,'utf8'));}catch{}}
+  const status=executionError?'failed':'succeeded';
+  recordSecurityExecution({authorizationId:authorization.id,tool:'testssl',target:host+':'+port,status,detail:{output,exitCode,error:executionError}});
+  return {status:executionError?'failed':'completed',target:host+':'+port,outputPath:output,json:data,stdout:stdout.slice(0,5000),stderr:stderr.slice(0,2000),exitCode,error:executionError,authorizationId:authorization.id};
+}
+
 async function inspectSite(raw:string) {
   const url=new URL(raw);
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password) throw new Error('Only credential-free HTTP(S) URLs are accepted.');
-  const addresses=await resolvePublic(url.hostname);
+  if(isIP(url.hostname)!==4) throw new Error('Only IP-literal lab targets are accepted; DNS names and rebinding-prone destinations are blocked.');
+  const port=Number(url.port||(url.protocol==='https:'?443:80));
+  const authorization=requireSecurityAuthorization(url.hostname,port,'site',false);
+  const addresses=[{address:url.hostname,family:4}];
   let tls:unknown=null;
   if(url.protocol==='https:') tls=await new Promise((resolvePromise,reject)=>{
-    const socket=tlsConnect({host:addresses[0].address,port:Number(url.port||443),servername:url.hostname,timeout:8000,rejectUnauthorized:true},()=>{
+    const socket=tlsConnect({host:addresses[0].address,port:Number(url.port||443),servername:url.hostname,timeout:8000,rejectUnauthorized:false},()=>{
       const cert=socket.getPeerCertificate();resolvePromise({authorized:socket.authorized,protocol:socket.getProtocol(),subject:cert.subject,issuer:cert.issuer,validFrom:cert.valid_from,validTo:cert.valid_to,fingerprint256:cert.fingerprint256});socket.end();
     });socket.on('error',reject);socket.on('timeout',()=>{socket.destroy();reject(new Error('TLS handshake timed out.'));});
   });
-  const port=Number(url.port||(url.protocol==='https:'?443:80));
-  const pinned=url.hostname+':'+port+':'+addresses[0].address;
-  const response=await run('/usr/bin/curl',['-sS','-D','-','-o','/dev/null','--max-time','10','--resolve',pinned,url.toString()],15000);
+  const response=await run('/usr/bin/curl',['-k','-sS','-D','-','-o','/dev/null','--noproxy','*','--max-time','10',url.toString()],15000);
   const headerBlock=response.stdout.split(/\r?\n\r?\n/)[0]||'';
   const lines=headerBlock.split(/\r?\n/);
   const statusLine=lines.shift()||'';
@@ -148,38 +216,40 @@ async function inspectSite(raw:string) {
   for(const line of lines){const index=line.indexOf(':');if(index>0)rawHeaders[line.slice(0,index).trim().toLowerCase()]=line.slice(index+1).trim();}
   const names=['strict-transport-security','content-security-policy','x-content-type-options','x-frame-options','referrer-policy','permissions-policy','cross-origin-opener-policy','cross-origin-resource-policy','cross-origin-embedder-policy'];
   const headers=Object.fromEntries(names.map(name=>[name,rawHeaders[name]||null]));
-  return {url:url.toString(),resolvedAddresses:addresses,http:{status,statusText:statusLine,location:rawHeaders.location||null,server:rawHeaders.server||null,headers},missingSecurityHeaders:names.filter(name=>!rawHeaders[name]),tls,assessedAt:new Date().toISOString(),mode:'passive-only',dnsPinnedForRequest:true};
+  recordSecurityExecution({authorizationId:authorization.id,tool:'site',target:url.host,status:'succeeded',detail:{httpStatus:status,missingSecurityHeaders:names.filter(name=>!rawHeaders[name])}});
+  return {url:url.toString(),resolvedAddresses:addresses,http:{status,statusText:statusLine,location:rawHeaders.location||null,server:rawHeaders.server||null,headers},missingSecurityHeaders:names.filter(name=>!rawHeaders[name]),tls,assessedAt:new Date().toISOString(),mode:'passive-only',dnsPinnedForRequest:true,authorizationId:authorization.id};
 }
-async function scanNmap(host:string) {
+async function scanNmap(host:string, rawPorts:unknown) {
   if(!nmap) throw new Error('Nmap is not installed yet.');
-  if(!/^[a-zA-Z0-9.-]{1,253}$/.test(host)) throw new Error('Provide one hostname or IP address, not a URL or range.');
+  if(isIP(host)!==4) throw new Error('Provide one exact IPv4 address; hostnames, URLs and ranges are blocked.');
+  const ports=Array.isArray(rawPorts)?[...new Set(rawPorts.map(Number))]:[];
+  if(!ports.length||ports.some(port=>!Number.isInteger(port)||port<1||port>65535)) throw new Error('Provide explicit valid TCP ports covered by the authorization.');
+  const authorizations=ports.map(port=>requireSecurityAuthorization(host,port,'nmap',true));
+  const authorization=authorizations[0];
   const addresses=await resolveSingleScanTarget(host);
   const pinnedHost=addresses[0].address;
-  const r=await run(nmap,['--datadir',join(home,'.mycomind','tools','nmap','share','nmap'),'-n','-sT','-Pn','--top-ports','100','--max-rate','25','--host-timeout','90s','--reason','-oX','-',pinnedHost],100000).catch(e=>({stdout:String(e?.stdout||''),stderr:String(e?.stderr||''),code:e?.code??1}));
-  return {target:host,resolvedAddresses:addresses,scannedAddress:pinnedHost,scan:'TCP connect / top 100 ports',rateLimit:'25 packets/sec maximum',output:r.stdout.slice(0,18000),stderr:(r as any).stderr?.slice(0,2000),exitCode:(r as any).code??0};
+  recordSecurityExecution({authorizationId:authorization.id,tool:'nmap',target:host+':'+ports.join(','),status:'started',detail:{ports,rateLimit:authorization.maxRate}});
+  const r=await run(nmap,['--datadir',join(home,'.mycomind','tools','nmap','share','nmap'),'-n','-sT','-Pn','-p',ports.join(','),'--max-rate',String(authorization.maxRate),'--host-timeout',String(authorization.maxDurationSeconds)+'s','--reason','-oX','-',pinnedHost],(authorization.maxDurationSeconds+10)*1000).catch(e=>({stdout:String(e?.stdout||''),stderr:String(e?.stderr||''),code:e?.code??1}));
+  const status=(r as any).code===0?'succeeded':'failed';
+  recordSecurityExecution({authorizationId:authorization.id,tool:'nmap',target:host+':'+ports.join(','),status,detail:{exitCode:(r as any).code??0,stderr:(r as any).stderr?.slice(0,1000)}});
+  return {target:host,ports,resolvedAddresses:addresses,scannedAddress:pinnedHost,scan:'TCP connect / explicitly approved ports',rateLimit:authorization.maxRate+' packets/sec maximum',output:r.stdout.slice(0,18000),stderr:(r as any).stderr?.slice(0,2000),exitCode:(r as any).code??0,authorizationId:authorization.id};
 }
-async function capture(args:Record<string,unknown>) {
-  if(!tshark) throw new Error('TShark is not installed yet.');
-  const iface=String(args.interface||'');if(!/^[a-zA-Z0-9_.:-]{1,80}$/.test(iface))throw new Error('Invalid interface name.');
-  const seconds=Math.max(1,Math.min(15,Number(args.durationSeconds)||5));const filter=String(args.captureFilter||'').trim();
-  if(filter.length>256||/[;&|$<>\n\r]/.test(filter))throw new Error('Unsupported capture filter characters.');
-  const list=await run(tshark,['-D'],10000);
-  if(!list.stdout.split('\n').some(line=>line.trim().split(/\s+/)[1]===iface))throw new Error('Interface is not in the TShark interface list.');
-  await mkdir(artifacts,{recursive:true});
-  const output=join(artifacts,'capture-'+Date.now()+'-'+randomUUID().slice(0,8)+'.pcapng');
-  const cmd=['-i',iface,'-a','duration:'+seconds,'-w',output];if(filter)cmd.push('-f',filter);
-  const r=await run(tshark,cmd,(seconds+10)*1000).catch(e=>({stderr:String(e?.stderr||''),code:e?.code??1}));
-  return {interface:iface,durationSeconds:seconds,captureFilter:filter||null,output,stderr:(r as any).stderr?.slice(0,2000),exitCode:(r as any).code??0};
+
+async function capture(_args:Record<string,unknown>) {
+  recordSecurityExecution({tool:'tshark',target:'local-interface',status:'blocked',detail:{reason:'Separate interface-specific owner approval is not implemented.'}});
+  throw new Error('Packet capture is disabled until a separate interface-specific owner approval is implemented.');
 }
 async function browserOpen(raw:string) {
   const url=new URL(raw);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw new Error('Only credential-free HTTP(S) URLs are accepted.');
-  await resolvePublic(url.hostname);
+  if(isIP(url.hostname)!==4)throw new Error('Only IP-literal lab targets are accepted; DNS names and rebinding-prone destinations are blocked.');
+  const port=Number(url.port||(url.protocol==='https:'?443:80));
+  const authorization=requireSecurityAuthorization(url.hostname,port,'browser',false);
   if(!browser) {
     const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-    browser=await chromium.launchPersistentContext(profile,{headless:false,executablePath:existsSync(chrome)?chrome:undefined,viewport:{width:1440,height:900},args:['--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions']});
+    browser=await chromium.launchPersistentContext(profile,{headless:false,ignoreHTTPSErrors:true,serviceWorkers:'block',executablePath:existsSync(chrome)?chrome:undefined,viewport:{width:1440,height:900},args:['--no-first-run','--no-default-browser-check','--disable-sync','--disable-extensions']});
     page=browser.pages()[0]||await browser.newPage();events=[];
     await page.route('**/*',async route=>{
-      try { const requestUrl=new URL(route.request().url()); if(!['http:','https:'].includes(requestUrl.protocol)){await route.abort('blockedbyclient');return;} await resolvePublic(requestUrl.hostname); await route.continue(); }
+      try { const requestUrl=new URL(route.request().url()); if(!['http:','https:'].includes(requestUrl.protocol)||isIP(requestUrl.hostname)!==4){await route.abort('blockedbyclient');return;} requireSecurityAuthorization(requestUrl.hostname,Number(requestUrl.port||(requestUrl.protocol==='https:'?443:80)),'browser',false); await route.continue(); }
       catch { await route.abort('blockedbyclient'); }
     });
     const safeLogUrl=(raw:string)=>{try{const value=new URL(raw);value.search='';value.hash='';return value.toString();}catch{return '[unparseable URL]';}};
@@ -205,7 +275,10 @@ export async function callSecurityWorkbenchTool(name:string,args:Record<string,u
   if(name==='mycomind_security_host_inventory')return inventory();
   if(name==='mycomind_security_scan_code')return scanCode(String(args.path||''));
   if(name==='mycomind_security_inspect_site')return inspectSite(String(args.url||''));
-  if(name==='mycomind_security_nmap_scan')return scanNmap(String(args.host||''));
+  if(name==='mycomind_security_nmap_scan')return scanNmap(String(args.host||''),args.ports);
+  if(name==='mycomind_security_testssl_scan')return testTls(String(args.host||''),args.port);
+  if(name==='mycomind_security_dependency_scan')return scanGrype(String(args.path||''));
+  if(name==='mycomind_security_host_audit')return hostAudit();
   if(name==='mycomind_security_packet_capture')return capture(args);
   if(name==='mycomind_security_browser_open')return browserOpen(String(args.url||''));
   if(name==='mycomind_security_browser_inspect') {
@@ -217,7 +290,7 @@ export async function callSecurityWorkbenchTool(name:string,args:Record<string,u
     const selector=String(args.selector||'');
     const link=await page.locator(selector).first().evaluate((element:any)=>({tag:String(element.tagName||'').toLowerCase(),href:element.getAttribute('href')||''}));
     if(link.tag!=='a'||!link.href)throw new Error('Only ordinary links can be followed; buttons and form submissions are not activated.');
-    const target=new URL(link.href,page.url());await resolvePublic(target.hostname);
+    const target=new URL(link.href,page.url());if(isIP(target.hostname)!==4)throw new Error('Only authorized IP-literal lab destinations can be followed.');requireSecurityAuthorization(target.hostname,Number(target.port||(target.protocol==='https:'?443:80)),'browser',false);
     await page.goto(target.toString(),{waitUntil:'domcontentloaded',timeout:30000});
     return {url:page.url(),title:await page.title()};
   }
